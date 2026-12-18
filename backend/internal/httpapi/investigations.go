@@ -31,6 +31,7 @@ func registerInvestigationRoutes(api *gin.RouterGroup, service *investigation.Se
 			return
 		}
 		created, err := service.Create(c.Request.Context(), investigation.CreateInput{
+			RequestID: c.GetString("request_id"),
 			ProjectID: c.Param("projectID"),
 			Title: req.Title,
 			ProblemStatement: req.ProblemStatement,
