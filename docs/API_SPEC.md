@@ -10,22 +10,30 @@ Base path: `/api/v1`. JSON over HTTP. Accept/generate a request ID and return `X
 - `POST /api/v1/projects`: create a project (requires PostgreSQL).
 - `GET /api/v1/projects?limit=50&offset=0`: list projects with bounded pagination.
 - `GET /api/v1/projects/{id}`: get a project by UUID.
+- `POST /api/v1/projects/{projectId}/repositories`: register an HTTPS GitHub or GitLab repository; registration does not clone or fetch.
+- `GET /api/v1/projects/{projectId}/repositories?limit=50&offset=0`: list registered repositories.
+- `GET /api/v1/repositories/{id}`: get one registered repository.
+- `GET /api/v1/repositories/{id}/files?commit_sha={fullSHA}&path={relativePath}`: read a UTF-8 file from the pre-populated mirror at an exact commit and persist a redacted `GIT_BLOB` evidence snapshot. This route is enabled only when PostgreSQL and `GIT_MIRROR_ROOT` are configured.
 - `POST /api/v1/logs/search`: typed anchor search (request/trace/business ID or service) with a maximum seven-day window and 100-hit limit; persists redacted evidence snapshots.
-- `POST /api/v1/logs/search`: execute a bounded typed-anchor search and persist each returned redacted log as an evidence snapshot (requires PostgreSQL and configured Elasticsearch).
 - `POST /api/v1/projects/{projectId}/investigations`: create a bounded human-submitted investigation intake record.
 - `GET /api/v1/investigations/{id}`: retrieve an intake record.
 
 ## Planned contracts (not yet implemented)
 
-The project registry endpoints above are implemented. The following contracts remain planned until handlers, persistence, authorization and tests are present:
-- Projects: `POST /projects`, `GET /projects`, `GET /projects/{id}`, `GET|PUT /projects/{id}/boundary`.
-- Sources: `POST /projects/{id}/repositories`, `POST /repositories/{id}/sync`, `POST /projects/{id}/connections`, `POST /connections/{id}/test`.
-- Code: `POST /projects/{id}/code-analysis`, snapshots, symbols, callers/callees and impact-analysis endpoints.
+The following contracts remain planned until handlers, persistence, authorization and tests are present:
+- Sources: `POST /repositories/{id}/sync`, `POST /projects/{id}/connections`, `POST /connections/{id}/test`.
+- Code: repository-wide indexing, snapshots, symbols, callers/callees and impact-analysis endpoints.
 - Requirements: requirement-analysis, requirements, claims and review endpoints.
 - Logs: cross-service correlation, timeline aggregation and saved search endpoints.
-- Investigations: create, retrieve, lifecycle actions, steps, hypotheses and report.
+- Investigations: lifecycle actions, steps, hypotheses and report.
 - Governance: evidence, reanchor/invalidate, conflicts, negative knowledge and snapshots.
 - Patrol: schedule CRUD, manual run and run status.
+
+## Repository registration
+
+The initial registrar accepts only HTTPS URLs hosted on `github.com` or `gitlab.com`. Credentials, ports, query strings, fragments, local paths and arbitrary hosts are rejected. GitHub repository URLs use the `owner/repository` form; GitLab subgroup paths are supported. The remote URL is metadata only: the API never clones, fetches or executes code.
+
+Operators pre-populate the configured mirror root outside the API. Each mirror directory is named with its registered repository UUID and may be either a normal clone or bare mirror. The analysis reader accepts only a full commit SHA, a safe relative path and a bounded text blob. Source files are treated as untrusted data; common credential assignments, bearer tokens, GitHub tokens and PEM private-key blocks are redacted before the evidence payload is stored and returned. Evidence preserves the original content SHA-256 as its source anchor, while the payload hash covers the redacted snapshot.
 
 ## Error envelope
 ```json
