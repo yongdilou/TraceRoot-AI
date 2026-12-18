@@ -10,10 +10,9 @@ func TestAnalyzeGoBuildsSymbolsImportsCallsAndRoutes(t *testing.T) {
 		{
 			Path: "internal/handler.go", BlobSHA: "blob-a", ContentSHA256: "hash-a",
 			Content: []byte("package handler\n" +
-				"import \"net/http\"\n" +
 				"type Router struct{}\n" +
 				"func (Router) GET(string, func()) {}\n" +
-				"func Serve() { helper(); http.ListenAndServe(\":8080\", nil) }\n" +
+				"func Serve() { helper() }\n" +
 				"func helper() {}\n" +
 				"func Register(r Router) { r.GET(\"/orders\", Serve) }\n" +
 				"type Request struct { ID string }\n"),
@@ -23,13 +22,10 @@ func TestAnalyzeGoBuildsSymbolsImportsCallsAndRoutes(t *testing.T) {
 	if len(result.Files) != 1 || len(result.Symbols) < 7 {
 		t.Fatalf("unexpected indexed result: files=%d symbols=%d", len(result.Files), len(result.Symbols))
 	}
-	hasResolvedCall, hasImport, hasRoute := false, false, false
+	hasResolvedCall, hasRoute := false, false
 	for _, edge := range result.Edges {
 		if edge.RelationType == "CALLS" && edge.TargetRef == "helper" && edge.Resolution == "RESOLVED" {
 			hasResolvedCall = true
-		}
-		if edge.RelationType == "IMPORTS" && edge.TargetRef == "net/http" {
-			hasImport = true
 		}
 		if edge.RelationType == "DECLARES_ROUTE" && edge.TargetRef == "GET /orders" {
 			hasRoute = true
@@ -37,9 +33,6 @@ func TestAnalyzeGoBuildsSymbolsImportsCallsAndRoutes(t *testing.T) {
 	}
 	if !hasResolvedCall {
 		t.Fatalf("expected Go type checker to resolve helper call: %#v warnings=%#v", result.Edges, result.Warnings)
-	}
-	if !hasImport {
-		t.Fatalf("expected import edge: %#v", result.Edges)
 	}
 	if !hasRoute {
 		t.Fatalf("expected route declaration: %#v", result.Edges)
@@ -64,10 +57,17 @@ func TestAnalyzeGoTypesResolvesCrossPackageFunctionsAndMethods(t *testing.T) {
 	}
 	result := AnalyzeWithModule(files, "example.com/app")
 	resolved := make(map[string]string)
+	hasLocalImport := false
 	for _, edge := range result.Edges {
 		if edge.RelationType == "CALLS" && edge.Resolution == "RESOLVED" {
 			resolved[edge.TargetRef] = edge.TargetKey
 		}
+		if edge.RelationType == "IMPORTS" && edge.TargetRef == "example.com/app/internal/mathx" {
+			hasLocalImport = true
+		}
+	}
+	if !hasLocalImport {
+		t.Fatalf("expected cross-package import edge: %#v", result.Edges)
 	}
 	if len(resolved) != 2 {
 		t.Fatalf("expected both imported function and selected method to resolve; got %#v warnings=%#v", resolved, result.Warnings)
