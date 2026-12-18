@@ -9,6 +9,8 @@ import (
 	"strings"
 )
 
+var hypothesisTestKeyPattern = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
+
 var (
 	ErrLifecycleUnavailable = errors.New("investigation lifecycle repository is not configured")
 	ErrHypothesisNotFound   = errors.New("hypothesis not found")
@@ -22,25 +24,6 @@ var (
 	ErrEvidenceNotActive = errors.New("evidence must be active to attach to a hypothesis test")
 	ErrInvalidHypothesisTestTransition = errors.New("invalid hypothesis test result transition")
 )
-
-var hypothesisTestKeyPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}package investigation
-
-import (
-	"context"
-	"encoding/json"
-	"errors"
-	"fmt"
-	"regexp"
-	"strings"
-)
-
-var (
-	ErrLifecycleUnavailable = errors.New("investigation lifecycle repository is not configured")
-	ErrHypothesisNotFound   = errors.New("hypothesis not found")
-	ErrEvidenceNotFound     = errors.New("evidence not found")
-	ErrInvalidTransition    = errors.New("invalid hypothesis status transition")
-	ErrInsufficientEvidence = errors.New("hypothesis status requires discriminating evidence")
-	)
 
 type HypothesisStatus string
 
@@ -326,28 +309,39 @@ func (s *Service) ListHypotheses(ctx context.Context, investigationID string) ([
 
 
 func (s *Service) HypothesisTestsEnabled() bool {
-	if s == nil || s.repository == nil { return false }
+	if s == nil || s.repository == nil {
+		return false
+	}
 	_, ok := s.repository.(HypothesisTestRepository)
 	return ok
 }
 
 func (s *Service) hypothesisTestRepository() (HypothesisTestRepository, error) {
-	if s == nil || s.repository == nil { return nil, ErrLifecycleUnavailable }
+	if s == nil || s.repository == nil {
+		return nil, ErrLifecycleUnavailable
+	}
 	repository, ok := s.repository.(HypothesisTestRepository)
-	if !ok { return nil, ErrLifecycleUnavailable }
+	if !ok {
+		return nil, ErrLifecycleUnavailable
+	}
 	return repository, nil
 }
 
 func (s *Service) CreateHypothesisTest(ctx context.Context, investigationID, hypothesisID string, input CreateHypothesisTestInput) (HypothesisTest, error) {
 	repository, err := s.hypothesisTestRepository()
-	if err != nil { return HypothesisTest{}, err }
-	investigationID, hypothesisID = strings.TrimSpace(investigationID), strings.TrimSpace(hypothesisID)
+	if err != nil {
+		return HypothesisTest{}, err
+	}
+	investigationID = strings.TrimSpace(investigationID)
+	hypothesisID = strings.TrimSpace(hypothesisID)
 	input.TestKey = strings.TrimSpace(input.TestKey)
 	input.TestKind = HypothesisTestKind(strings.ToUpper(strings.TrimSpace(string(input.TestKind))))
 	input.Proposition = strings.TrimSpace(input.Proposition)
 	input.ExpectedIfTrue = strings.TrimSpace(input.ExpectedIfTrue)
 	input.ExpectedIfFalse = strings.TrimSpace(input.ExpectedIfFalse)
-	if !isUUID(investigationID) { return HypothesisTest{}, ErrNotFound }
+	if !isUUID(investigationID) {
+		return HypothesisTest{}, ErrNotFound
+	}
 	if !isUUID(hypothesisID) || !hypothesisTestKeyPattern.MatchString(input.TestKey) ||
 		!validHypothesisTestKind(input.TestKind) ||
 		len(input.Proposition) < 10 || len(input.Proposition) > 4000 ||
@@ -355,17 +349,25 @@ func (s *Service) CreateHypothesisTest(ctx context.Context, investigationID, hyp
 		return HypothesisTest{}, ErrInvalidInput
 	}
 	input.Method, err = normalizeHypothesisTestMethod(input.Method)
-	if err != nil { return HypothesisTest{}, err }
+	if err != nil {
+		return HypothesisTest{}, err
+	}
 	return repository.CreateHypothesisTest(ctx, investigationID, hypothesisID, input)
 }
 
 func (s *Service) RecordHypothesisTestResult(ctx context.Context, investigationID, hypothesisID, testID string, input RecordHypothesisTestResultInput) (HypothesisTest, error) {
 	repository, err := s.hypothesisTestRepository()
-	if err != nil { return HypothesisTest{}, err }
-	investigationID, hypothesisID, testID = strings.TrimSpace(investigationID), strings.TrimSpace(hypothesisID), strings.TrimSpace(testID)
+	if err != nil {
+		return HypothesisTest{}, err
+	}
+	investigationID = strings.TrimSpace(investigationID)
+	hypothesisID = strings.TrimSpace(hypothesisID)
+	testID = strings.TrimSpace(testID)
 	input.ResultStatus = HypothesisTestResultStatus(strings.ToUpper(strings.TrimSpace(string(input.ResultStatus))))
 	input.ResultNote = strings.TrimSpace(input.ResultNote)
-	if !isUUID(investigationID) { return HypothesisTest{}, ErrNotFound }
+	if !isUUID(investigationID) {
+		return HypothesisTest{}, ErrNotFound
+	}
 	if !isUUID(hypothesisID) || !isUUID(testID) || !validRecordedTestResult(input.ResultStatus) ||
 		len(input.ResultNote) < 10 || len(input.ResultNote) > 2000 {
 		return HypothesisTest{}, ErrInvalidInput
@@ -375,12 +377,18 @@ func (s *Service) RecordHypothesisTestResult(ctx context.Context, investigationI
 
 func (s *Service) AttachHypothesisTestEvidence(ctx context.Context, investigationID, hypothesisID, testID string, input AttachHypothesisTestEvidenceInput) (HypothesisTestEvidence, error) {
 	repository, err := s.hypothesisTestRepository()
-	if err != nil { return HypothesisTestEvidence{}, err }
-	investigationID, hypothesisID, testID = strings.TrimSpace(investigationID), strings.TrimSpace(hypothesisID), strings.TrimSpace(testID)
+	if err != nil {
+		return HypothesisTestEvidence{}, err
+	}
+	investigationID = strings.TrimSpace(investigationID)
+	hypothesisID = strings.TrimSpace(hypothesisID)
+	testID = strings.TrimSpace(testID)
 	input.EvidenceID = strings.TrimSpace(input.EvidenceID)
 	input.RelationType = HypothesisTestEvidenceRelation(strings.ToUpper(strings.TrimSpace(string(input.RelationType))))
 	input.Rationale = strings.TrimSpace(input.Rationale)
-	if !isUUID(investigationID) { return HypothesisTestEvidence{}, ErrNotFound }
+	if !isUUID(investigationID) {
+		return HypothesisTestEvidence{}, ErrNotFound
+	}
 	if !isUUID(hypothesisID) || !isUUID(testID) || !isUUID(input.EvidenceID) ||
 		!validHypothesisTestEvidenceRelation(input.RelationType) ||
 		len(input.Rationale) < 10 || len(input.Rationale) > 2000 {
@@ -391,16 +399,29 @@ func (s *Service) AttachHypothesisTestEvidence(ctx context.Context, investigatio
 
 func (s *Service) ListHypothesisTests(ctx context.Context, investigationID, hypothesisID string) ([]HypothesisTestDetail, error) {
 	repository, err := s.hypothesisTestRepository()
-	if err != nil { return nil, err }
-	investigationID, hypothesisID = strings.TrimSpace(investigationID), strings.TrimSpace(hypothesisID)
-	if !isUUID(investigationID) { return nil, ErrNotFound }
-	if !isUUID(hypothesisID) { return nil, ErrInvalidInput }
+	if err != nil {
+		return nil, err
+	}
+	investigationID = strings.TrimSpace(investigationID)
+	hypothesisID = strings.TrimSpace(hypothesisID)
+	if !isUUID(investigationID) {
+		return nil, ErrNotFound
+	}
+	if !isUUID(hypothesisID) {
+		return nil, ErrInvalidInput
+	}
 	items, err := repository.ListHypothesisTests(ctx, investigationID, hypothesisID)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	for i := range items {
 		items[i].EvidenceTruncated = len(items[i].Evidence) > 200
-		if items[i].EvidenceTruncated { items[i].Evidence = items[i].Evidence[:200] }
-		if items[i].Evidence == nil { items[i].Evidence = []HypothesisTestEvidence{} }
+		if items[i].EvidenceTruncated {
+			items[i].Evidence = items[i].Evidence[:200]
+		}
+		if items[i].Evidence == nil {
+			items[i].Evidence = []HypothesisTestEvidence{}
+		}
 	}
 	return items, nil
 }
@@ -411,7 +432,8 @@ func validHypothesisTestKind(value HypothesisTestKind) bool {
 		HypothesisTestStaticAnalysis, HypothesisTestDeploymentCheck, HypothesisTestReproduction,
 		HypothesisTestHumanReview, HypothesisTestOther:
 		return true
-	default: return false
+	default:
+		return false
 	}
 }
 
@@ -420,7 +442,8 @@ func validRecordedTestResult(value HypothesisTestResultStatus) bool {
 	case HypothesisTestPass, HypothesisTestFail, HypothesisTestInconclusive,
 		HypothesisTestBlocked, HypothesisTestStale:
 		return true
-	default: return false
+	default:
+		return false
 	}
 }
 
@@ -429,19 +452,26 @@ func validHypothesisTestEvidenceRelation(value HypothesisTestEvidenceRelation) b
 	case HypothesisTestSupports, HypothesisTestContradicts,
 		HypothesisTestContextualizes, HypothesisTestObservedDuring:
 		return true
-	default: return false
+	default:
+		return false
 	}
 }
 
 func normalizeHypothesisTestMethod(raw json.RawMessage) (json.RawMessage, error) {
-	if len(raw) == 0 { return json.RawMessage("{}"), nil }
-	if len(raw) > 16<<10 { return nil, ErrInvalidInput }
+	if len(raw) == 0 {
+		return json.RawMessage("{}"), nil
+	}
+	if len(raw) > 16<<10 {
+		return nil, ErrInvalidInput
+	}
 	var value map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &value); err != nil || value == nil {
 		return nil, fmt.Errorf("%w: method must be a JSON object", ErrInvalidInput)
 	}
 	canonical, err := json.Marshal(value)
-	if err != nil { return nil, fmt.Errorf("%w: method must be a JSON object", ErrInvalidInput) }
+	if err != nil {
+		return nil, fmt.Errorf("%w: method must be a JSON object", ErrInvalidInput)
+	}
 	return canonical, nil
 }
 
