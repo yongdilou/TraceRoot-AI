@@ -1,11 +1,16 @@
 # Code Reverse Engineering and Continuous Optimization
 
+This document defines the intended reverse-engineering architecture. Current parser coverage and implemented APIs are detailed in API_SPEC.md.
+
 ## Objective
+
 Recover an evidence-backed cross-layer map:
-`Frontend route → page/component/state → API client → HTTP/gRPC contract → backend route → handler → service → repository → DB/Redis/ES/MQ`.
+Frontend route → page/component/state → API client → HTTP/gRPC contract → backend route → handler → service → repository → DB/Redis/ES/MQ.
+
 Connect runtime logs and deployments only where identifiers and coverage justify the edge.
 
 ## Frontend pipeline
+
 1. Discover package/workspace structure and build tooling.
 2. Parse Vue SFC, TypeScript and JavaScript modules.
 3. Extract routes, lazy components, nested route metadata and dynamic-registration uncertainty.
@@ -14,11 +19,10 @@ Connect runtime logs and deployments only where identifiers and coverage justify
 6. Map page/component to API call and endpoint.
 7. Record unmatched API, backend route without client match, type/enum/permission mismatch.
 
-The first bounded scanner emits `CALLS_API` edges for literal `fetch('/path')` calls, named `axios/api/http/client` method calls, and literal-path `request<T>('/path', init)` / `apiRequest('/path', init)` wrappers. Fetch and request wrappers default to GET; a literal `method` option is honored. Backtick path interpolation is normalized to a path parameter. Static Gin-style `Group('/prefix')` assignments in the same function are expanded before route matching. A route receiver is treated as a root engine only when its parameter type is recognizably `Engine`/`Router` or it is assigned from `gin.Default()`/`gin.New()`; externally supplied or unknown group receivers are left unresolved. A unique HTTP-method + normalized-path match emits `MATCHES_ROUTE` from the frontend source file to the backend route-registration function. The existing `ROUTE_HANDLES` edge then links that registration function to its handler when Go type information can resolve it.
-
-This is a structural candidate link, not proof of request/response schema, authorization, middleware, or business-semantic compatibility. Dynamic URL variables, arbitrary API wrappers, unknown base URLs, external URL origins, dynamic group prefixes, route aliases, generated clients and non-literal route declarations remain unresolved or are not extracted. Duplicate backend declarations produce an ambiguous match. The scanner is not a TypeScript compiler or a complete JavaScript parser. Filenames, labels and comments are clues, not authoritative semantics.
+The current bounded scanner is conservative and incomplete. It extracts selected literal API calls, declarations/imports/routes and some route matches. It is not a TypeScript compiler or full semantic parser. Dynamic wrappers, generated clients, aliases, base URL/gateway rewrites and runtime registration may remain unresolved.
 
 ## Go backend pipeline
+
 1. Discover modules, packages, commands and service entrypoints.
 2. Parse with Go AST and go/types.
 3. Extract Gin routes, middleware, gRPC services and protobuf contracts.
@@ -28,16 +32,14 @@ This is a structural candidate link, not proof of request/response schema, autho
 7. Extract structs, tags, enums, interfaces, method sets and dependency injection.
 8. Mark reflection, dynamic registration and unresolved interface dispatch instead of fabricating edges.
 
-The initial SQL pass extracts statically evaluable SQL string literals and same-file package constants from selected Go database methods (`Exec`, `ExecContext`, `Query`, `QueryContext`, `QueryRow`, `QueryRowContext`, `Prepare`, `Raw`, and selected common wrappers). It emits a `SQL_OPERATION` symbol and a resolved `EXECUTES_SQL` edge from the enclosing function. It stores a statement SHA-256, verb, READ/WRITE/DDL/UNKNOWN classification, table-name summary and call-site; it does not persist the raw SQL or bound parameter values. Dynamic SQL, local variables, cross-file constants, ORM chains that do not expose a static query string, and complex CTE semantics remain unresolved or unextracted. CTE (`WITH`) is intentionally classified UNKNOWN until a full SQL parser is used.
-
-The bounded call-chain endpoint walks only resolved Go `CALLS` edges and attaches resolved `EXECUTES_SQL` edges for reached functions. It is scoped to one repository commit and requires an exact symbol key. It has a maximum depth of 12 and a maximum of 200 nodes; truncated results are labelled. This reveals statically resolved paths, not guaranteed runtime execution order or branch reachability.
-
-Pay special attention to empty slices, nil pointers, zero values, conditional filters, ignored errors, pagination defaults, races and partial writes.
+The initial SQL pass extracts selected statically evaluable SQL strings. Dynamic SQL, cross-file constants, complex CTE semantics and many ORM chains remain unresolved. A bounded call-chain is static, commit-pinned structure, not runtime proof.
 
 ## API contract matching
-Prefer OpenAPI/Protobuf; typed request/response; route registrations and handler binding; frontend API client; runtime observations. Match path, method, field names, types, optionality and enums. Unmatched endpoints become gap records.
+
+Prefer OpenAPI/Protobuf; typed request/response; route registrations and handler binding; frontend API client; runtime observations. Match path, method, field names, types, optionality and enums. Unmatched endpoints become gap candidates, not automatic defects; external callers may exist.
 
 ## Requirement taxonomy
+
 - AS_IS_OBSERVED: directly observed implementation/runtime behavior.
 - AS_IS_INFERRED: interpretation from multiple evidence items.
 - APPROVED_BUSINESS_RULE: reviewed by an authorized business rule owner.
@@ -47,34 +49,20 @@ Prefer OpenAPI/Protobuf; typed request/response; route registrations and handler
 
 Code explains what it does, not why it should do it. External rule engines, configuration, feature flags, spreadsheets, SOPs, contracts, external systems and human actions belong in the Project Boundary Charter.
 
-## Atomic claims and tests
-Break compound prose into one proposition per Claim; state conditions and counterexamples. Characterization tests describe current behavior, not correctness. Contract tests validate approved interfaces. Property/invariant tests require approved business invariants. Do not execute repository tests by default. Authorized execution uses an ephemeral sandbox with no network/secrets, read-only source, resource limits and cleanup.
+## Atomic claims and executable specifications
 
-## Incremental analysis
-File cache: blob hash + parser version + parser config hash. Symbol cache: AST hash + dependency context hash. LLM cache: normalized input hash + provider/model version + prompt version + output schema version. Reparse changed files and calculate impact closure. Public type, protobuf, API, model, repository-query, permission and state-machine changes expand closure. Parser upgrades trigger full reparse/reanchoring. Periodic full reconciliation detects incremental drift. Publish immutable snapshots atomically.
+Split compound statements into atomic claims with scope, conditions and falsification criteria. Characterization tests document current behavior; they do not prove correctness. Contract tests validate an approved interface. Property/invariant tests require an approved normative rule. Do not execute repository tests by default. Authorized execution requires an ephemeral no-network/no-secret sandbox with strict quotas and cleanup.
 
-## Coverage
-Report coverage by language/module/file/symbol, route-to-API, API-to-handler, call-edge resolution, runtime trace, entity correlation, sampling and retention. A single percentage must not imply full system understanding.
+## Continuous change
+
+File cache: blob hash + parser version + parser config hash. Symbol cache: AST hash + dependency context hash. LLM cache: normalized input hash + provider/model + prompt + output schema + inference parameters. Reparse changed files, calculate impact closure, revalidate dependent claims, reanchor evidence and publish new immutable snapshots atomically. Parser upgrades trigger full reparse/reconciliation. Failed reconciliation preserves the previous active snapshot.
+
+## Coverage and trust
+
+Report coverage by language/module/file/symbol, route-to-API, API-to-handler, call-edge resolution, runtime trace, entity correlation, sampling, retention and deployment mapping. A single percentage must never imply full system understanding.
+
+AST proves source structure, not business correctness. Comments, README, logs and fixtures remain untrusted text. LLM summaries do not increase source authority or evidence independence. Approval does not clear taint. Conflicting static/runtime/deployment evidence creates a Conflict record. Missing logs remain unknown unless coverage supports a bounded negative inference.
 
 ## First implementation slice
-Start with logistics investigation: parse relevant Go symbols; follow OrderChange → PickingLineList → PickingList; inspect empty-ID filter construction, sort/page defaults and downstream update. Expand after evidence and evaluation pass.
 
-
-## Protobuf and generated gRPC contract slice
-
-The bounded Proto parser indexes .proto package/import declarations, messages, enums, services and unary/streaming RPC methods. Fully qualified request/response references are matched by exact name; unqualified references resolve only within the declaring Proto package. Cross-package name-only guesses remain unresolved. Generated Go interface matching also requires message simple names to be unique in the indexed snapshot. For generated Go files ending in _grpc.pb.go, client/server interface methods are linked only when service name, method name, request type and response type match a Proto RPC.
-
-These edges describe generated interface signatures, not concrete server registration or runtime behavior. The current parser does not fully interpret nested message declarations, custom options, every language-specific code-generation convention or complex import roots. Concrete implementation registration, interceptors, authorization, client invocation and runtime RPC execution remain unproven.
-
-## Runtime log version correlation
-
-Log search supports exact-term filters for a full Git commit SHA, deployment ID and environment. Configure Elasticsearch field paths to match the deployed log mapping. These values narrow runtime evidence by metadata emitted by the source system; they do not independently verify deployment inventory or prove which commit was actually running. A missing version field remains missing evidence, not an inferred link.
-
-
-## Runtime trace to static code reconciliation
-
-The foundation now accepts OTLP/HTTP JSON at `POST /api/v1/otel/v1/traces` and stores normalized spans as untrusted evidence. It retains Trace/Span/Parent IDs, service and deployment metadata, timing, status, and a small allowlist of RPC/HTTP/database/messaging attributes. The original OTLP request, events and arbitrary attributes are not persisted. Each export batch and its span index are written in one PostgreSQL transaction.
-
-Static linkage is conservative and commit-pinned. Resource `service.name` must exactly match a registered repository name within the selected project; a full reported commit SHA must match an indexed snapshot. A gRPC span links to a Proto RPC only when the exact `rpc.service` and `rpc.method` pair resolves to one symbol in that snapshot. Missing or conflicting metadata stays unresolved; multiple candidates stay ambiguous.
-
-This is a correlation between untrusted telemetry declarations and a static source snapshot, not attestation of the running binary. The Trace Explorer reconstructs parent/child rows from `parent_span_id` and displays relative timing bars per returned trace. Missing parents are flagged as absent from the current result set because the bounded query may be incomplete; cycles and ambiguous duplicate span IDs are displayed as detached roots rather than traversed recursively. HTTP server spans can link to a unique Gin route-registration symbol only when `http.request.method` and `http.route` exactly match a resolved `DECLARES_ROUTE` edge in the matched snapshot. The parser's separate `ROUTE_HANDLES` relation remains the structural clue to the registered handler argument; the runtime correlation does not claim final-handler execution. The system still does not infer missing RPC metadata from span names, process OTLP events/links, accept OTLP protobuf/gRPC transport, or infer business rules from observed spans. The receiver has no built-in authentication and must remain private or sit behind an authenticated collector gateway.
+Start with logistics investigation: parse relevant Go symbols; follow OrderChange → PickingLineList → PickingList; inspect empty-ID filter construction, sort/page defaults and downstream update. Expand after evaluation passes.
