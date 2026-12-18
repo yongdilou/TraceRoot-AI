@@ -59,7 +59,7 @@ func (r *InvestigationRepository) Create(
 	}
 	if _, err := appendInvestigationEventTx(ctx, tx, result.ID,
 		investigationevent.EventInvestigationCreated, investigationevent.ActorSystem, "api",
-		"", result.ID, eventPayload); err != nil {
+		input.RequestID, result.ID, eventPayload); err != nil {
 		return investigation.Investigation{}, err
 	}
 
