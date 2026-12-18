@@ -47,5 +47,6 @@ type Result struct {
 	Symbols       []Symbol
 	Edges         []Edge
 	Warnings      []string
+	TypeCheckedPackages int
 	Partial       bool
 }
