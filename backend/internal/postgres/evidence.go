@@ -98,6 +98,9 @@ func queryAnchorHash(search logsearch.NormalizedSearch) string {
 		"trace_id": search.TraceID,
 		"business_id": search.BusinessID,
 		"service": search.Service,
+		"commit_sha": search.CommitSHA,
+		"deployment_id": search.DeploymentID,
+		"environment": search.Environment,
 		"from": search.From,
 		"to": search.To,
 	}
