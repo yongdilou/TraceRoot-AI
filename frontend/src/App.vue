@@ -11,7 +11,7 @@ type CodePage<T> = { items:T[]; total:number; limit:number; offset:number };
 type CallChain = { root:{symbol_key:string;name:string;qualified_name:string;path:string}; nodes:CodeSymbol[]; edges:CodeEdge[]; max_depth:number; max_nodes:number; truncated:boolean };
 type Capabilities = { implemented:string[]; planned:string[]; note:string };
 type LogEvent = { evidence_id:string; index:string; document_id:string; source:Record<string,unknown> };
-type RuntimeSpan = { evidence_id:string; trace_id:string; span_id:string; parent_span_id:string; service_name:string; service_namespace:string; service_version:string; deployment_id:string; environment:string; commit_sha:string; name:string; kind:number; status_code:number; start_time:string; end_time:string; duration_ns:number; attributes:Record<string,string>; snapshot_id:string; snapshot_match_status:string; symbol_key:string; symbol_match_status:string };
+type RuntimeSpan = { evidence_id:string; trace_id:string; span_id:string; parent_span_id:string; service_name:string; service_namespace:string; service_version:string; deployment_id:string; environment:string; commit_sha:string; name:string; kind:number; status_code:number; start_time:string; end_time:string; duration_ns:number; attributes:Record<string,string>; snapshot_id:string; snapshot_match_status:string; symbol_key:string; symbol_kind:string; symbol_match_status:string };
 type RuntimeSpanPage = { items:RuntimeSpan[]; count:number };
 const apiStatus=ref("Checking");
 const capabilities=ref<Capabilities|null>(null);
@@ -24,6 +24,64 @@ const createdInvestigation=ref<{id:string;status:string}|null>(null);
 const logEvents=ref<LogEvent[]>([]);
 const runtimeSpans=ref<RuntimeSpan[]>([]);
 const runtimeFilter=reactive({traceID:"",serviceName:"",limit:100});
+type RuntimeTimelineRow = { key:string; span:RuntimeSpan; depth:number; orphaned:boolean; leftPct:number; widthPct:number; groupStart:boolean };
+const runtimeTimelineRows = computed<RuntimeTimelineRow[]>(()=>{
+ const groups=new Map<string,RuntimeSpan[]>();
+ for(const span of runtimeSpans.value){
+  const items=groups.get(span.trace_id)??[];
+  items.push(span);groups.set(span.trace_id,items);
+ }
+ const orderedGroups=[...groups.entries()].sort((a,b)=>{
+  const aStart=Math.min(...a[1].map(item=>Date.parse(item.start_time)||0));
+  const bStart=Math.min(...b[1].map(item=>Date.parse(item.start_time)||0));
+  return aStart-bStart;
+ });
+ const rows:RuntimeTimelineRow[]=[];
+ for(const [,spans] of orderedGroups){
+  const groupStartIndex=rows.length;
+  const sorted=[...spans].sort((a,b)=>Date.parse(a.start_time)-Date.parse(b.start_time));
+  const spanKeys=new Map<RuntimeSpan,string>();
+  const byID=new Map<string,RuntimeSpan[]>();
+  for(const span of sorted){
+   spanKeys.set(span,span.evidence_id+":"+span.span_id);
+   const sameID=byID.get(span.span_id)??[];sameID.push(span);byID.set(span.span_id,sameID);
+  }
+  const children=new Map<string,RuntimeSpan[]>();
+  const roots:{span:RuntimeSpan;orphaned:boolean}[]=[];
+  for(const span of sorted){
+   const parentID=span.parent_span_id;
+   if(!parentID){roots.push({span,orphaned:false});continue;}
+   const parents=byID.get(parentID)??[];
+   if(parents.length===1&&parents[0]!==span){
+    const parentKey=spanKeys.get(parents[0])!;
+    const nested=children.get(parentKey)??[];nested.push(span);children.set(parentKey,nested);
+   }else{
+    roots.push({span,orphaned:true});
+   }
+  }
+  for(const nested of children.values())nested.sort((a,b)=>Date.parse(a.start_time)-Date.parse(b.start_time));
+  roots.sort((a,b)=>Date.parse(a.span.start_time)-Date.parse(b.span.start_time));
+  const startMs=Math.min(...sorted.map(item=>Date.parse(item.start_time)||0));
+  const endMs=Math.max(...sorted.map(item=>Date.parse(item.end_time)||startMs));
+  const wallMs=Math.max(1,endMs-startMs);
+  const visited=new Set<string>();
+  const append=(span:RuntimeSpan,depth:number,orphaned:boolean)=>{
+   const key=spanKeys.get(span)!;
+   if(visited.has(key))return;
+   visited.add(key);
+   const spanStart=Date.parse(span.start_time)||startMs;
+   const offset=Math.max(0,Math.min(100,((spanStart-startMs)/wallMs)*100));
+   const durationMs=Math.max(0,span.duration_ns/1000000);
+   const width=Math.max(0,Math.min(100-offset,Math.max(0.7,(durationMs/wallMs)*100)));
+   rows.push({key,span,depth,orphaned,leftPct:offset,widthPct:width,groupStart:rows.length===groupStartIndex});
+   for(const child of children.get(key)??[])append(child,depth+1,false);
+  };
+  for(const root of roots)append(root.span,0,root.orphaned);
+  // A cycle or ambiguous parent is kept visible as a detached root, never recursed indefinitely.
+  for(const span of sorted)if(!visited.has(spanKeys.get(span)!))append(span,0,true);
+ }
+ return rows;
+});
 const canRuntimeTrace=computed(()=>capabilities.value?.implemented.includes("otlp_http_json_trace_ingest")??false);
 const canLog=computed(()=>capabilities.value?.implemented.includes("bounded_log_search_with_evidence_capture")??false);
 const canInvestigate=computed(()=>capabilities.value?.implemented.includes("investigation_intake")??false);
@@ -182,7 +240,7 @@ async function searchRuntimeSpans(){
   if(runtimeFilter.serviceName.trim())query.set("service_name",runtimeFilter.serviceName.trim());
   const result=await request<RuntimeSpanPage>(`/api/v1/projects/${selectedProjectId.value}/runtime-spans?${query.toString()}`);
   runtimeSpans.value=result.items??[];
-  message.value=`Loaded ${result.count} runtime span(s). Static snapshot and RPC links are shown only when exact matches exist.`;
+  message.value=`Loaded ${result.count} runtime span(s). Parent/child rows and timing bars are built from the returned trace IDs; static RPC or Gin route links require exact matches.`;
  }catch(e){error.value=e instanceof Error?e.message:"Runtime span query failed.";}finally{busy.runtime=false;}
 }
 async function searchLogs(){
@@ -388,19 +446,31 @@ onMounted(bootstrap);
     </form>
    </article>
    <article v-else class="panel muted-panel"><h3>Runtime trace receiver is not enabled</h3><p>Configure PostgreSQL and apply migration 006. The OTLP HTTP JSON receiver is enabled with the database service.</p></article>
-   <div v-if="runtimeSpans.length" class="event-list">
-    <article v-for="span in runtimeSpans" :key="span.evidence_id+span.trace_id+span.span_id" class="event-card">
-     <div class="event-head"><div><strong>{{span.name}}</strong><small>{{span.service_name}}<span v-if="span.service_version"> · {{span.service_version}}</span></small></div><span class="tag enabled">{{span.status_code===2?"Span error":span.status_code===1?"Span OK":"Status unset"}}</span></div>
-     <div class="evidence-id">Evidence: <code>{{span.evidence_id}}</code> · Trace: <code>{{span.trace_id}}</code></div>
-     <div class="runtime-chips"><span>{{span.environment||"environment unknown"}}</span><span>{{span.deployment_id||"deployment unknown"}}</span><span>{{(span.duration_ns/1000000).toFixed(3)}} ms</span></div>
-     <div class="graph-item">
-      <small>Code snapshot: {{span.snapshot_match_status}}<span v-if="span.snapshot_id"> · {{span.snapshot_id}}</span></small>
-      <small>Proto RPC: {{span.symbol_match_status}}<span v-if="span.symbol_key"> · {{span.symbol_key}}</span></small>
-      <small v-if="span.commit_sha">Reported commit: <code>{{span.commit_sha}}</code></small>
-      <small v-if="span.attributes['rpc.service']||span.attributes['rpc.method']">RPC: {{span.attributes['rpc.service']||"unknown service"}} / {{span.attributes['rpc.method']||"unknown method"}}</small>
-     </div>
-     <small>{{new Date(span.start_time).toLocaleString()}} · {{span.span_id}}</small>
-    </article>
+   <div v-if="runtimeSpans.length" class="trace-waterfall">
+    <div class="trace-waterfall-note">Waterfall timing is relative within each returned trace. A missing parent may simply be outside the current query limit.</div>
+    <div v-for="row in runtimeTimelineRows" :key="row.key">
+     <div v-if="row.groupStart" class="trace-group-heading">Trace <code>{{row.span.trace_id}}</code></div>
+     <article class="event-card trace-span-card">
+      <div class="trace-span-row">
+       <div class="trace-span-label" :style="{paddingLeft:Math.min(row.depth,8)*15+'px'}">
+        <span class="trace-tree-glyph">{{row.depth?'↳':'●'}}</span>
+        <div class="trace-span-title"><strong>{{row.span.name}}</strong><small>{{row.span.service_name}}<span v-if="row.span.service_version"> · {{row.span.service_version}}</span></small></div>
+        <span class="tag" :class="{warning:row.span.status_code===2,enabled:row.span.status_code!==2}">{{row.span.status_code===2?"Error":row.span.status_code===1?"OK":"Unset"}}</span>
+       </div>
+       <div class="trace-bar-track"><div class="trace-bar" :class="{failed:row.span.status_code===2}" :style="{left:row.leftPct+'%',width:row.widthPct+'%'}"></div></div>
+      </div>
+      <small v-if="row.orphaned" class="trace-orphan-note">Parent span is not present in this result set; the trace may be truncated or the parent ID may be ambiguous.</small>
+      <div class="runtime-chips"><span>{{row.span.environment||"environment unknown"}}</span><span>{{row.span.deployment_id||"deployment unknown"}}</span><span>{{(row.span.duration_ns/1000000).toFixed(3)}} ms</span><span>Kind {{row.span.kind}}</span></div>
+      <div class="graph-item">
+       <small>Code snapshot: {{row.span.snapshot_match_status}}<span v-if="row.span.snapshot_id"> · {{row.span.snapshot_id}}</span></small>
+       <small>{{row.span.symbol_kind==="PROTO_RPC"?"Proto RPC":"Gin route registration / static symbol"}}: {{row.span.symbol_match_status}}<span v-if="row.span.symbol_key"> · {{row.span.symbol_key}}</span></small>
+       <small v-if="row.span.commit_sha">Reported commit: <code>{{row.span.commit_sha}}</code></small>
+       <small v-if="row.span.attributes['rpc.service']||row.span.attributes['rpc.method']">RPC: {{row.span.attributes['rpc.service']||"unknown service"}} / {{row.span.attributes['rpc.method']||"unknown method"}}</small>
+       <small v-if="row.span.attributes['http.request.method']||row.span.attributes['http.route']">HTTP: {{row.span.attributes['http.request.method']||"unknown method"}} {{row.span.attributes['http.route']||"route template unavailable"}}</small>
+      </div>
+      <div class="evidence-id">Evidence: <code>{{row.span.evidence_id}}</code> · {{new Date(row.span.start_time).toLocaleString()}} · Span <code>{{row.span.span_id}}</code><span v-if="row.span.parent_span_id"> · Parent <code>{{row.span.parent_span_id}}</code></span></div>
+     </article>
+    </div>
    </div>
    <p v-else-if="canRuntimeTrace" class="muted empty-state">No span results yet. Configure an OTLP/HTTP JSON exporter and query by Trace ID or service name.</p>
   </section>
