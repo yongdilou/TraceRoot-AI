@@ -13,6 +13,13 @@ Projects and boundary charters; repositories, source snapshots, files, symbols a
 
 Never collapse these into one status.
 
+## Investigation event ledger
+
+- `investigation_events` is an append-only, per-investigation sequence. Every event records actor type/identity, request/correlation IDs, occurrence time, canonical JSON payload, previous hash and SHA-256 event hash.
+- The application locks the parent investigation row before allocating a sequence number. Investigation intake and its first `INVESTIGATION_CREATED` event are committed in one transaction.
+- Event payload is stored as canonical JSON text so PostgreSQL JSON normalization cannot change the bytes covered by the event digest. A database trigger rejects row UPDATE/DELETE operations for the application role; it is not a digital signature or protection against a database superuser.
+- `hypothesis_evidence` and `hypothesis_test_evidence` carry `project_id` and use composite foreign keys. Cross-project evidence/hypothesis/test associations are rejected by PostgreSQL, not merely by API validation.
+
 ## Evidence anchors
 Code: repository + commit SHA + file blob SHA + symbol identity/hash; line number is a display hint.
 Log: cluster/index + document ID + query/time range + redacted snapshot URI + content hash + collection metadata.
