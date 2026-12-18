@@ -382,6 +382,8 @@ func exprName(expr ast.Expr) string {
 		return exprName(value.X)
 	case *ast.IndexListExpr:
 		return exprName(value.X)
+	case *ast.StarExpr:
+		return "*" + exprName(value.X)
 	case *ast.ParenExpr:
 		return exprName(value.X)
 	case *ast.FuncLit:
