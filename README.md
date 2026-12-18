@@ -10,7 +10,11 @@ TraceRoot is designed to say **“I don't know”** when evidence is insufficien
 
 This branch establishes product requirements, architecture, trust charter, code reverse-engineering design, API/data contracts, Go and Vue application shells, PostgreSQL schema, read-only connector boundaries, Docker Compose and CI.
 
-The project registry CRUD, human investigation intake and bounded log-search/evidence-capture path are the first database-backed vertical slices. The ES connector is enabled only when an operator configures its origin, allowlisted indices and read-only credentials. A commit-pinned Git blob reader is implemented as a tested internal adapter; repository registration and API exposure remain planned. This is still a foundation release, not a claim that autonomous root-cause analysis or full-project semantic understanding is already complete.
+Working database-backed slices include project CRUD, repository registration, human investigation intake, bounded Elasticsearch search with redacted evidence capture, and commit-pinned Git file reads that persist redacted code evidence. Repository registration stores an HTTPS GitHub/GitLab remote reference only; it does not clone, fetch, or execute code. The Git read route is enabled only when operators provide a pre-populated, read-only local mirror root. The code reader requires a registered repository UUID, full commit SHA and safe relative file path.
+
+The code reader returns UTF-8 text only, bounds blob size and redacts common secret patterns before returning or persisting the snapshot. Evidence retains the original Git blob/content hashes as its source anchor and stores a separate hash for the redacted payload.
+
+This is still a foundation release, not a claim that autonomous root-cause analysis, complete AST indexing, cross-layer semantic understanding or production security controls are already complete.
 
 ## Quick start
 
@@ -23,6 +27,10 @@ docker compose up --build
 
 - API: http://localhost:8080/healthz
 - Web: http://localhost:5173
+
+## Optional read-only Git mirror
+
+Set `GIT_MIRROR_HOST_PATH` to a host directory containing one mirror folder per registered repository UUID. Mount it read-only through Compose. Set `GIT_MIRROR_ROOT=/var/lib/traceroot/git-mirrors` to enable the code reader. No clone/fetch endpoint is exposed; mirror ingestion remains a separate operator-controlled process. Apply migration `003_repository_registry_indexes.sql` to an existing database; new Compose volumes load all migration SQL files during initialization.
 
 ## Documentation
 
