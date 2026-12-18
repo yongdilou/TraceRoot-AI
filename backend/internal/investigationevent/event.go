@@ -45,6 +45,9 @@ const (
 	EventToolStepBlocked EventType = "TOOL_STEP_BLOCKED"
 	EventToolStepFailed EventType = "TOOL_STEP_FAILED"
 	EventToolStepTimedOut EventType = "TOOL_STEP_TIMED_OUT"
+	EventHypothesisTestCreated EventType = "HYPOTHESIS_TEST_CREATED"
+	EventHypothesisTestResultRecorded EventType = "HYPOTHESIS_TEST_RESULT_RECORDED"
+	EventHypothesisTestEvidenceAttached EventType = "HYPOTHESIS_TEST_EVIDENCE_ATTACHED"
 )
 
 var (
@@ -194,7 +197,8 @@ func validEventType(v EventType) bool {
 		EventReviewRequested, EventReviewDecided, EventInvestigationComplete, EventInvestigationUnknown,
 		EventInvestigationBlocked, EventInvestigationRunStarted, EventInvestigationRunInconclusive,
 		EventInvestigationRunBlocked, EventToolStepSucceeded, EventToolStepSkipped, EventToolStepBlocked,
-		EventToolStepFailed, EventToolStepTimedOut:
+		EventToolStepFailed, EventToolStepTimedOut, EventHypothesisTestCreated,
+		EventHypothesisTestResultRecorded, EventHypothesisTestEvidenceAttached:
 		return true
 	default:
 		return false

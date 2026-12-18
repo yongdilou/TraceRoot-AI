@@ -78,6 +78,7 @@ func NewRouter(deps Dependencies) *gin.Engine {
 	registerInvestigationRoutes(api, deps.InvestigationService)
 	registerInvestigationRunRoutes(api, deps.InvestigationRunner)
 	registerInvestigationLifecycleRoutes(api, deps.InvestigationService)
+	registerHypothesisTestRoutes(api, deps.InvestigationService)
 	registerEvidenceLifecycleRoutes(api, deps.EvidenceLifecycleService)
 	registerClaimRoutes(api, deps.ClaimService)
 	api.GET("/meta", func(c *gin.Context) {
@@ -124,6 +125,9 @@ func NewRouter(deps Dependencies) *gin.Engine {
 			}
 			if deps.InvestigationService.LifecycleEnabled() {
 				implemented = append(implemented, "hypothesis_evidence_lifecycle", "hypothesis_status_transitions", "investigation_hypothesis_report_read")
+			}
+			if deps.InvestigationService.HypothesisTestsEnabled() {
+				implemented = append(implemented, "hypothesis_test_lifecycle", "hypothesis_test_evidence_assessments", "immutable_hypothesis_test_results")
 			}
 		}
 		if deps.InvestigationRunner != nil && deps.InvestigationRunner.Enabled() {

@@ -45,9 +45,21 @@
 - [x] Query budget, shared 25-second connector deadline, capped result counts and no arbitrary shell/URL/SQL/ES DSL/Git commands.
 - [x] Per-run UUID, append-only tool-step rows and matching hash-chained event entries.
 - [x] Explicit SKIPPED/BLOCKED/FAILED/TIMED_OUT outcomes; no fabricated root cause.
-- [ ] Hypothesis-guided evidence planning and discriminating-test suggestions with evaluation.
+- [x] Hypothesis test definitions with explicit expected-if-true/false observations and stable test keys.
+- [x] Single-write PASS/FAIL/INCONCLUSIVE/BLOCKED/STALE outcomes with required rationale and ANONYMOUS actor metadata.
+- [x] Append-only test-evidence links with typed relation, content hash and taint metadata; atomic hash-chain events.
+- [ ] Automated hypothesis-guided test planning and discriminating-test suggestions with evaluation.
 - [ ] LLM-based causal synthesis with calibrated uncertainty and contradiction handling.
 - [ ] Asynchronous job execution, recurring patrol and code-change reconciliation.
 
+## V1.7 Hypothesis test governance
+- [x] Create/read hypothesis tests with stable test keys and typed test kinds.
+- [x] Record one immutable result with an explanatory note; reruns/corrections require a new test key.
+- [x] Attach only ACTIVE project-scoped evidence to test execution records.
+- [x] Preserve event history for test definition, result and evidence attachment.
+- [x] Keep test outcome, hypothesis status and Claim epistemic/approval/validation states independent.
+- [ ] Authenticated reviewer identity and verified human-review workflow.
+- [ ] Automated test execution; current API records declared test methods and outcomes but does not execute them.
+
 ## Explicit non-deliverables
-Autonomous root-cause analysis, complete project understanding, calibrated model confidence and production security certification are not claimed complete. A successful V1.6 collection pass is still INCONCLUSIVE / NOT_EVALUATED until evidence is assessed against explicit hypotheses and validated against ground truth.
+Autonomous root-cause analysis, complete project understanding, calibrated model confidence and production security certification are not claimed complete. A successful V1.6 collection pass is still INCONCLUSIVE / NOT_EVALUATED until evidence is assessed against explicit hypotheses and validated against ground truth. V1.7 test PASS/FAIL records are scoped test observations, not automatic hypothesis decisions or business truth.

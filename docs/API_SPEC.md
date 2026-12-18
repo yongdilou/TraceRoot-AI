@@ -26,6 +26,10 @@ Base path: `/api/v1`. JSON over HTTP. Accept/generate a request ID and return `X
 - `GET /api/v1/investigations/{id}/events?after=0&limit=50`: retrieve the append-only event timeline in sequence order. `after` is an exclusive sequence cursor; `limit` defaults to 50 and is capped at 100. Each event includes its SHA-256 digest and previous-event digest.
 - `POST /api/v1/investigations/{id}/run`: manually trigger a deterministic bounded evidence-collection pass using only the saved anchors and budget.
 - `GET /api/v1/investigations/{id}/steps?limit=50&run_id={runId}`: retrieve append-only tool-step summaries; `run_id` is optional and scopes the results to one run.
+- `POST /api/v1/investigations/{id}/hypotheses/{hypothesisID}/tests`: create a discriminating-test definition with a stable test key and expected observations.
+- `PATCH /api/v1/investigations/{id}/hypotheses/{hypothesisID}/tests/{testID}/result`: record a test outcome once, with an explanatory note.
+- `POST /api/v1/investigations/{id}/hypotheses/{hypothesisID}/tests/{testID}/evidence`: attach ACTIVE project-scoped evidence to a test.
+- `GET /api/v1/investigations/{id}/hypotheses/{hypothesisID}/tests`: retrieve the bounded test and evidence manifest.
 
 ## Planned contracts (not yet implemented)
 
@@ -224,3 +228,19 @@ The run has a unique `run_id`; use it to distinguish concurrent or historical ru
 A completed collection is reported as `INCONCLUSIVE` with `causal_conclusion=NOT_EVALUATED`. It does not infer root cause, manufacture hypotheses, attach SUPPORTS/CONTRADICTS judgments, promote Claims, or resolve conflicts. Hypothesis assessment, Claim changes and reviewer decisions remain separate governed actions. Autonomous causal reasoning and scheduled patrol are not implemented.
 
 Authentication and per-project API authorization are not yet complete. Keep the API on a private/local network or behind an authenticated gateway; do not publicly expose it.
+
+
+## Hypothesis test lifecycle (V1.7)
+
+A hypothesis can contain named discriminating-test records. The API records a test definition, one outcome and the evidence observed during that test. It does not automatically infer what the outcome means for the hypothesis.
+
+- `POST /api/v1/investigations/{id}/hypotheses/{hypothesisID}/tests`: create a definition with `test_key`, `test_kind`, `proposition`, optional `expected_if_true`, `expected_if_false` and optional JSON-object `method`. New tests start as `NOT_RUN`.
+- `PATCH /api/v1/investigations/{id}/hypotheses/{hypothesisID}/tests/{testID}/result`: record `PASS`, `FAIL`, `INCONCLUSIVE`, `BLOCKED` or `STALE`, with a required 10-2000 character `result_note`. Only one result can be recorded; a rerun/correction requires a new `test_key`.
+- `POST /api/v1/investigations/{id}/hypotheses/{hypothesisID}/tests/{testID}/evidence`: attach an ACTIVE evidence record using `evidence_id`, `relation_type` (`SUPPORTS`, `CONTRADICTS`, `CONTEXTUALIZES`, `OBSERVED_DURING`) and a rationale.
+- `GET /api/v1/investigations/{id}/hypotheses/{hypothesisID}/tests`: read test outcomes and evidence links.
+
+Test kinds: `LOG_QUERY`, `TRACE_CORRELATION`, `SOURCE_INSPECTION`, `STATIC_ANALYSIS`, `DEPLOYMENT_CHECK`, `REPRODUCTION`, `HUMAN_REVIEW`, `OTHER`. The kind is descriptive metadata and does not execute the method object. Every result actor is stored as `ANONYMOUS` until authentication exists.
+
+Test definitions cannot be rewritten, result records are single-write, and test-evidence links are append-only. Each write and its corresponding Investigation hash-chain event are committed in one transaction. Only ACTIVE same-project evidence can be attached.
+
+PASS/FAIL is the outcome of the declared test proposition only. It does not automatically change hypothesis status, create or promote a Claim, approve a business rule, or establish deployed behavior. Hypothesis assessment and Claim governance remain separate, explicit actions.

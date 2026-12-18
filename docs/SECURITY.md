@@ -63,3 +63,10 @@ The manual investigation run is a deterministic evidence-collection pass, not an
 All external source operations in one run share a connector context with a maximum 25-second deadline; run-start, step and completion audit writes use the separate database request context. All external connector calls consume the persisted query budget. Tool inputs are typed fields; users cannot supply arbitrary shell commands, URLs, SQL, Elasticsearch DSL, Git commands or executable code. Each step is appended to `investigation_steps` and the hash-chained investigation event ledger; step rows cannot be updated or deleted. Connector failures and missing scope are recorded as SKIPPED/BLOCKED/FAILED/TIMED_OUT. The runner does not create causal hypotheses, assert SUPPORTS/CONTRADICTS, promote Claims or declare a root cause.
 
 These controls are defense in depth, not a substitute for identity and project authorization. Authentication and RBAC/ABAC are not complete, so the API remains restricted to a private/local development environment and must not be publicly exposed.
+
+
+## Hypothesis test result boundary
+
+Hypothesis test definitions and outcomes are records of declared propositions and reported observations; the API does not execute the `method` JSON object as a command or tool invocation. Definitions cannot be rewritten. A result may be recorded once from `NOT_RUN` to a terminal outcome and requires an explanatory note; a rerun or correction must use a new test key. Test rows and test-evidence links cannot be deleted or rewritten.
+
+All result actors are stored as `ANONYMOUS` while authentication is absent. A test kind such as `HUMAN_REVIEW` is only a category, not proof that a verified human performed the review. PASS/FAIL does not change hypothesis status or Claim epistemic/approval/validation state. Test evidence must be ACTIVE and in the same project; its content hash, lifecycle status and taint labels are exposed in the evidence manifest. The relation describes how evidence relates to the test, not a truth assertion.

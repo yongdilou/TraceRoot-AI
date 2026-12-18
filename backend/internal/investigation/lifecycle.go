@@ -2,8 +2,10 @@ package investigation
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 )
 
@@ -14,7 +16,31 @@ var (
 	ErrInvalidTransition    = errors.New("invalid hypothesis status transition")
 	ErrInsufficientEvidence = errors.New("hypothesis status requires discriminating evidence")
 	ErrConflictingEvidence  = errors.New("hypothesis has active evidence in both directions")
+	ErrHypothesisTestNotFound = errors.New("hypothesis test not found")
+	ErrHypothesisTestConflict = errors.New("hypothesis test key already exists")
+	ErrHypothesisTestAlreadyRecorded = errors.New("hypothesis test result is already recorded")
+	ErrEvidenceNotActive = errors.New("evidence must be active to attach to a hypothesis test")
+	ErrInvalidHypothesisTestTransition = errors.New("invalid hypothesis test result transition")
 )
+
+var hypothesisTestKeyPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}package investigation
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"strings"
+)
+
+var (
+	ErrLifecycleUnavailable = errors.New("investigation lifecycle repository is not configured")
+	ErrHypothesisNotFound   = errors.New("hypothesis not found")
+	ErrEvidenceNotFound     = errors.New("evidence not found")
+	ErrInvalidTransition    = errors.New("invalid hypothesis status transition")
+	ErrInsufficientEvidence = errors.New("hypothesis status requires discriminating evidence")
+	)
 
 type HypothesisStatus string
 
@@ -84,6 +110,99 @@ type AttachEvidenceInput struct {
 	EvidenceID   string
 	RelationType EvidenceRelation
 	Rationale    string
+}
+
+
+type HypothesisTestKind string
+type HypothesisTestResultStatus string
+type HypothesisTestEvidenceRelation string
+
+const (
+	HypothesisTestLogQuery HypothesisTestKind = "LOG_QUERY"
+	HypothesisTestTraceCorrelation HypothesisTestKind = "TRACE_CORRELATION"
+	HypothesisTestSourceInspection HypothesisTestKind = "SOURCE_INSPECTION"
+	HypothesisTestStaticAnalysis HypothesisTestKind = "STATIC_ANALYSIS"
+	HypothesisTestDeploymentCheck HypothesisTestKind = "DEPLOYMENT_CHECK"
+	HypothesisTestReproduction HypothesisTestKind = "REPRODUCTION"
+	HypothesisTestHumanReview HypothesisTestKind = "HUMAN_REVIEW"
+	HypothesisTestOther HypothesisTestKind = "OTHER"
+
+	HypothesisTestNotRun HypothesisTestResultStatus = "NOT_RUN"
+	HypothesisTestPass HypothesisTestResultStatus = "PASS"
+	HypothesisTestFail HypothesisTestResultStatus = "FAIL"
+	HypothesisTestInconclusive HypothesisTestResultStatus = "INCONCLUSIVE"
+	HypothesisTestBlocked HypothesisTestResultStatus = "BLOCKED"
+	HypothesisTestStale HypothesisTestResultStatus = "STALE"
+
+	HypothesisTestSupports HypothesisTestEvidenceRelation = "SUPPORTS"
+	HypothesisTestContradicts HypothesisTestEvidenceRelation = "CONTRADICTS"
+	HypothesisTestContextualizes HypothesisTestEvidenceRelation = "CONTEXTUALIZES"
+	HypothesisTestObservedDuring HypothesisTestEvidenceRelation = "OBSERVED_DURING"
+)
+
+type HypothesisTest struct {
+	ID string `json:"id"`
+	HypothesisID string `json:"hypothesis_id"`
+	ProjectID string `json:"project_id"`
+	TestKey string `json:"test_key"`
+	TestKind HypothesisTestKind `json:"test_kind"`
+	Proposition string `json:"proposition"`
+	ExpectedIfTrue string `json:"expected_if_true"`
+	ExpectedIfFalse string `json:"expected_if_false"`
+	ResultStatus HypothesisTestResultStatus `json:"result_status"`
+	Method json.RawMessage `json:"method"`
+	ResultNote string `json:"result_note,omitempty"`
+	PerformedByType string `json:"performed_by_type"`
+	PerformedAt string `json:"performed_at,omitempty"`
+	CreatedAt string `json:"created_at"`
+}
+
+type HypothesisTestEvidence struct {
+	TestID string `json:"test_id"`
+	EvidenceID string `json:"evidence_id"`
+	RelationType HypothesisTestEvidenceRelation `json:"relation_type"`
+	Rationale string `json:"rationale"`
+	EvidenceType string `json:"evidence_type"`
+	ContentHash string `json:"content_hash"`
+	LifecycleStatus string `json:"lifecycle_status"`
+	TaintLabels []string `json:"taint_labels"`
+	CreatedAt string `json:"created_at"`
+}
+
+type HypothesisTestDetail struct {
+	HypothesisTest
+	Evidence []HypothesisTestEvidence `json:"evidence"`
+	EvidenceTruncated bool `json:"evidence_truncated"`
+}
+
+type CreateHypothesisTestInput struct {
+	RequestID string
+	TestKey string
+	TestKind HypothesisTestKind
+	Proposition string
+	ExpectedIfTrue string
+	ExpectedIfFalse string
+	Method json.RawMessage
+}
+
+type RecordHypothesisTestResultInput struct {
+	RequestID string
+	ResultStatus HypothesisTestResultStatus
+	ResultNote string
+}
+
+type AttachHypothesisTestEvidenceInput struct {
+	RequestID string
+	EvidenceID string
+	RelationType HypothesisTestEvidenceRelation
+	Rationale string
+}
+
+type HypothesisTestRepository interface {
+	CreateHypothesisTest(ctx context.Context, investigationID, hypothesisID string, input CreateHypothesisTestInput) (HypothesisTest, error)
+	RecordHypothesisTestResult(ctx context.Context, investigationID, hypothesisID, testID string, input RecordHypothesisTestResultInput) (HypothesisTest, error)
+	AttachHypothesisTestEvidence(ctx context.Context, investigationID, hypothesisID, testID string, input AttachHypothesisTestEvidenceInput) (HypothesisTestEvidence, error)
+	ListHypothesisTests(ctx context.Context, investigationID, hypothesisID string) ([]HypothesisTestDetail, error)
 }
 
 type LifecycleRepository interface {
@@ -203,6 +322,127 @@ func (s *Service) ListHypotheses(ctx context.Context, investigationID string) ([
 		details = append(details, HypothesisDetail{Hypothesis: item, Evidence: evidence, EvidenceTruncated: evidenceTruncated})
 	}
 	return details, nil
+}
+
+
+func (s *Service) HypothesisTestsEnabled() bool {
+	if s == nil || s.repository == nil { return false }
+	_, ok := s.repository.(HypothesisTestRepository)
+	return ok
+}
+
+func (s *Service) hypothesisTestRepository() (HypothesisTestRepository, error) {
+	if s == nil || s.repository == nil { return nil, ErrLifecycleUnavailable }
+	repository, ok := s.repository.(HypothesisTestRepository)
+	if !ok { return nil, ErrLifecycleUnavailable }
+	return repository, nil
+}
+
+func (s *Service) CreateHypothesisTest(ctx context.Context, investigationID, hypothesisID string, input CreateHypothesisTestInput) (HypothesisTest, error) {
+	repository, err := s.hypothesisTestRepository()
+	if err != nil { return HypothesisTest{}, err }
+	investigationID, hypothesisID = strings.TrimSpace(investigationID), strings.TrimSpace(hypothesisID)
+	input.TestKey = strings.TrimSpace(input.TestKey)
+	input.TestKind = HypothesisTestKind(strings.ToUpper(strings.TrimSpace(string(input.TestKind))))
+	input.Proposition = strings.TrimSpace(input.Proposition)
+	input.ExpectedIfTrue = strings.TrimSpace(input.ExpectedIfTrue)
+	input.ExpectedIfFalse = strings.TrimSpace(input.ExpectedIfFalse)
+	if !isUUID(investigationID) { return HypothesisTest{}, ErrNotFound }
+	if !isUUID(hypothesisID) || !hypothesisTestKeyPattern.MatchString(input.TestKey) ||
+		!validHypothesisTestKind(input.TestKind) ||
+		len(input.Proposition) < 10 || len(input.Proposition) > 4000 ||
+		len(input.ExpectedIfTrue) > 4000 || len(input.ExpectedIfFalse) > 4000 {
+		return HypothesisTest{}, ErrInvalidInput
+	}
+	input.Method, err = normalizeHypothesisTestMethod(input.Method)
+	if err != nil { return HypothesisTest{}, err }
+	return repository.CreateHypothesisTest(ctx, investigationID, hypothesisID, input)
+}
+
+func (s *Service) RecordHypothesisTestResult(ctx context.Context, investigationID, hypothesisID, testID string, input RecordHypothesisTestResultInput) (HypothesisTest, error) {
+	repository, err := s.hypothesisTestRepository()
+	if err != nil { return HypothesisTest{}, err }
+	investigationID, hypothesisID, testID = strings.TrimSpace(investigationID), strings.TrimSpace(hypothesisID), strings.TrimSpace(testID)
+	input.ResultStatus = HypothesisTestResultStatus(strings.ToUpper(strings.TrimSpace(string(input.ResultStatus))))
+	input.ResultNote = strings.TrimSpace(input.ResultNote)
+	if !isUUID(investigationID) { return HypothesisTest{}, ErrNotFound }
+	if !isUUID(hypothesisID) || !isUUID(testID) || !validRecordedTestResult(input.ResultStatus) ||
+		len(input.ResultNote) < 10 || len(input.ResultNote) > 2000 {
+		return HypothesisTest{}, ErrInvalidInput
+	}
+	return repository.RecordHypothesisTestResult(ctx, investigationID, hypothesisID, testID, input)
+}
+
+func (s *Service) AttachHypothesisTestEvidence(ctx context.Context, investigationID, hypothesisID, testID string, input AttachHypothesisTestEvidenceInput) (HypothesisTestEvidence, error) {
+	repository, err := s.hypothesisTestRepository()
+	if err != nil { return HypothesisTestEvidence{}, err }
+	investigationID, hypothesisID, testID = strings.TrimSpace(investigationID), strings.TrimSpace(hypothesisID), strings.TrimSpace(testID)
+	input.EvidenceID = strings.TrimSpace(input.EvidenceID)
+	input.RelationType = HypothesisTestEvidenceRelation(strings.ToUpper(strings.TrimSpace(string(input.RelationType))))
+	input.Rationale = strings.TrimSpace(input.Rationale)
+	if !isUUID(investigationID) { return HypothesisTestEvidence{}, ErrNotFound }
+	if !isUUID(hypothesisID) || !isUUID(testID) || !isUUID(input.EvidenceID) ||
+		!validHypothesisTestEvidenceRelation(input.RelationType) ||
+		len(input.Rationale) < 10 || len(input.Rationale) > 2000 {
+		return HypothesisTestEvidence{}, ErrInvalidInput
+	}
+	return repository.AttachHypothesisTestEvidence(ctx, investigationID, hypothesisID, testID, input)
+}
+
+func (s *Service) ListHypothesisTests(ctx context.Context, investigationID, hypothesisID string) ([]HypothesisTestDetail, error) {
+	repository, err := s.hypothesisTestRepository()
+	if err != nil { return nil, err }
+	investigationID, hypothesisID = strings.TrimSpace(investigationID), strings.TrimSpace(hypothesisID)
+	if !isUUID(investigationID) { return nil, ErrNotFound }
+	if !isUUID(hypothesisID) { return nil, ErrInvalidInput }
+	items, err := repository.ListHypothesisTests(ctx, investigationID, hypothesisID)
+	if err != nil { return nil, err }
+	for i := range items {
+		items[i].EvidenceTruncated = len(items[i].Evidence) > 200
+		if items[i].EvidenceTruncated { items[i].Evidence = items[i].Evidence[:200] }
+		if items[i].Evidence == nil { items[i].Evidence = []HypothesisTestEvidence{} }
+	}
+	return items, nil
+}
+
+func validHypothesisTestKind(value HypothesisTestKind) bool {
+	switch value {
+	case HypothesisTestLogQuery, HypothesisTestTraceCorrelation, HypothesisTestSourceInspection,
+		HypothesisTestStaticAnalysis, HypothesisTestDeploymentCheck, HypothesisTestReproduction,
+		HypothesisTestHumanReview, HypothesisTestOther:
+		return true
+	default: return false
+	}
+}
+
+func validRecordedTestResult(value HypothesisTestResultStatus) bool {
+	switch value {
+	case HypothesisTestPass, HypothesisTestFail, HypothesisTestInconclusive,
+		HypothesisTestBlocked, HypothesisTestStale:
+		return true
+	default: return false
+	}
+}
+
+func validHypothesisTestEvidenceRelation(value HypothesisTestEvidenceRelation) bool {
+	switch value {
+	case HypothesisTestSupports, HypothesisTestContradicts,
+		HypothesisTestContextualizes, HypothesisTestObservedDuring:
+		return true
+	default: return false
+	}
+}
+
+func normalizeHypothesisTestMethod(raw json.RawMessage) (json.RawMessage, error) {
+	if len(raw) == 0 { return json.RawMessage("{}"), nil }
+	if len(raw) > 16<<10 { return nil, ErrInvalidInput }
+	var value map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &value); err != nil || value == nil {
+		return nil, fmt.Errorf("%w: method must be a JSON object", ErrInvalidInput)
+	}
+	canonical, err := json.Marshal(value)
+	if err != nil { return nil, fmt.Errorf("%w: method must be a JSON object", ErrInvalidInput) }
+	return canonical, nil
 }
 
 func CanTransitionHypothesisStatus(current, next HypothesisStatus) bool {
