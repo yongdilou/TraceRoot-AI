@@ -8,11 +8,14 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/project"
 )
 
 type Dependencies struct {
-	DB     *pgxpool.Pool
-	Logger *slog.Logger
+	DB             *pgxpool.Pool
+	ProjectService *project.Service
+	Logger         *slog.Logger
 }
 
 func NewRouter(deps Dependencies) *gin.Engine {
@@ -45,6 +48,7 @@ func NewRouter(deps Dependencies) *gin.Engine {
 	})
 
 	api := router.Group("/api/v1")
+	registerProjectRoutes(api, deps.ProjectService)
 	api.GET("/meta", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{
 			"name": "TraceRoot AI", "api_version": "v1", "release": "foundation",
