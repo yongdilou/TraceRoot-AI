@@ -192,7 +192,7 @@ func TestAnalyzeExtractsFrontendAPICallsAndMatchesGinGroupRoute(t *testing.T) {
 		{
 			Path: "frontend/src/orders.ts",
 			Content: []byte("export async function loadOrder(id) { return fetch(\x60/api/v1/orders/\x24{id}\x60, { method: 'GET' }); }\n" +
-				"export function updateOrder(id, body) { return request<{ data: unknown }>(\x60/api/v1/orders/\x24{id}\x60, { method: 'POST', body }); }\n"),
+				"export function updateOrder(id, body) { return request<CodePage<CodeSymbol>>(\x60/api/v1/orders/\x24{id}\x60, { method: 'POST', body }); }\n"),
 		},
 		{
 			Path: "backend/routes.go",
