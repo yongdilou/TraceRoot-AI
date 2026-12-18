@@ -182,3 +182,4 @@ onMounted(bootstrap);
   <footer>TraceRoot AI · Foundation release · Unknown is a valid result.</footer>
  </main>
 </div>
+</template>
