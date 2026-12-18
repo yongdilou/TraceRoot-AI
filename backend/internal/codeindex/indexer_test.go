@@ -22,7 +22,7 @@ func TestAnalyzeGoBuildsSymbolsImportsCallsAndRoutes(t *testing.T) {
 	if len(result.Files) != 1 || len(result.Symbols) < 7 {
 		t.Fatalf("unexpected indexed result: files=%d symbols=%d", len(result.Files), len(result.Symbols))
 	}
-	hasResolvedCall, hasRoute := false, false
+	hasResolvedCall, hasRoute, hasRouteHandler := false, false, false
 	for _, edge := range result.Edges {
 		if edge.RelationType == "CALLS" && edge.TargetRef == "helper" && edge.Resolution == "RESOLVED" {
 			hasResolvedCall = true
@@ -30,12 +30,18 @@ func TestAnalyzeGoBuildsSymbolsImportsCallsAndRoutes(t *testing.T) {
 		if edge.RelationType == "DECLARES_ROUTE" && edge.TargetRef == "GET /orders" {
 			hasRoute = true
 		}
+		if edge.RelationType == "ROUTE_HANDLES" && edge.TargetRef == "Serve" && edge.Resolution == "RESOLVED" {
+			hasRouteHandler = true
+		}
 	}
 	if !hasResolvedCall {
 		t.Fatalf("expected Go type checker to resolve helper call: %#v warnings=%#v", result.Edges, result.Warnings)
 	}
 	if !hasRoute {
 		t.Fatalf("expected route declaration: %#v", result.Edges)
+	}
+	if !hasRouteHandler {
+		t.Fatalf("expected route handler to resolve to Serve: %#v", result.Edges)
 	}
 }
 
@@ -46,13 +52,20 @@ func TestAnalyzeGoTypesResolvesCrossPackageFunctionsAndMethods(t *testing.T) {
 			Content: []byte("package mathx\n" +
 				"type Calc struct{}\n" +
 				"func Add(a, b int) int { return a + b }\n" +
-				"func (Calc) Multiply(a, b int) int { return a * b }\n"),
+				"func (Calc) Multiply(a, b int) int { return a * b }\n" +
+				"type Context struct{}\n" +
+				"type OrderHandler struct{}\n" +
+				"func (OrderHandler) GetOrders(*Context) {}\n"),
 		},
 		{
 			Path: "service/compute.go",
 			Content: []byte("package service\n" +
 				"import \"example.com/app/internal/mathx\"\n" +
-				"func Compute(c mathx.Calc) int { return mathx.Add(2, 3) + c.Multiply(4, 5) }\n"),
+				"type Router struct{}\n" +
+				"type HandlerFunc func(*mathx.Context)\n" +
+				"func (Router) GET(string, HandlerFunc) {}\n" +
+				"func Compute(c mathx.Calc) int { return mathx.Add(2, 3) + c.Multiply(4, 5) }\n" +
+				"func Register(r Router, h mathx.OrderHandler) { r.GET(\"/orders\", h.GetOrders) }\n"),
 		},
 	}
 	result := AnalyzeWithModule(files, "example.com/app")
@@ -72,8 +85,17 @@ func TestAnalyzeGoTypesResolvesCrossPackageFunctionsAndMethods(t *testing.T) {
 	if result.TypeCheckedPackages != 2 {
 		t.Fatalf("expected both local packages to type-check, got %d warnings=%#v", result.TypeCheckedPackages, result.Warnings)
 	}
-	if len(resolved) != 2 {
-		t.Fatalf("expected both imported function and selected method to resolve; got %#v warnings=%#v", resolved, result.Warnings)
+	if len(resolved) != 3 {
+		t.Fatalf("expected imported function, method and router call to resolve; got %#v warnings=%#v", resolved, result.Warnings)
+	}
+	var routeHandlerResolved bool
+	for _, edge := range result.Edges {
+		if edge.RelationType == "ROUTE_HANDLES" && edge.TargetRef == "h.GetOrders" && edge.Resolution == "RESOLVED" && strings.Contains(edge.TargetKey, "internal/mathx/calc.go") {
+			routeHandlerResolved = true
+		}
+	}
+	if !routeHandlerResolved {
+		t.Fatalf("expected route-to-handler edge to resolve across packages: %#v", result.Edges)
 	}
 	if !strings.Contains(resolved["mathx.Add"], "internal/mathx/calc.go") {
 		t.Fatalf("package-qualified call did not resolve to local source symbol: %#v", resolved)
