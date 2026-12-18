@@ -6,6 +6,7 @@
 - [x] PostgreSQL initial schema and project/repository registry APIs.
 - [x] Bounded Elasticsearch search with redacted evidence snapshots.
 - [x] Commit-pinned Git text-file reads from pre-populated local mirrors, with redacted code evidence.
+- [x] Bounded commit-scoped source inventory and structural indexing for Go AST plus Vue/TypeScript/JavaScript declarations and import/route edges.
 - [x] Read-only ES/Git policy boundaries and tests.
 - [x] Docker Compose mirror mount and CI baseline.
 - [ ] Automated, operator-approved Git mirror ingestion and real ES 7.7.1 integration test.
@@ -16,7 +17,10 @@
 Project/source registry; bounded ES search; request/business ID correlation; commit-pinned source navigation; Claim/Hypothesis/Evidence persistence; auditable steps; report export; two golden cases (logistics bulk owner update and invoice amount recalculation).
 
 ## V1.2 Code intelligence
-Go AST/go-types; Vue SFC/TypeScript parsing; symbol/route indexes; API-to-handler and handler-to-service mapping; commit-scoped Code Graph with unresolved edges.
+- [x] Initial commit-scoped source file, symbol and edge tables with parser-versioned snapshots.
+- [x] Go AST extraction for packages, functions/methods, types, struct fields, imports, local function calls and literal HTTP route declarations.
+- [x] Vue SFC script extraction and conservative TypeScript/JavaScript declaration/import/route scanning.
+- [ ] Full go/types resolution; TypeScript compiler-backed parsing; API-to-handler and handler-to-service semantic mapping; cross-layer graph queries and impact analysis.
 
 ## V1.3 Requirement reverse engineering
 Page/API/backend flow extraction; atomic claims; observed/inferred/approved/target/unknown separation; review workflow; observability coverage.
