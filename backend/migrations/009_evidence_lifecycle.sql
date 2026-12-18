@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS evidence_lifecycle_events (
     actor_type TEXT NOT NULL CHECK (actor_type IN ('HUMAN','AGENT','SYSTEM','CONNECTOR','ANONYMOUS')),
     actor_id TEXT NOT NULL DEFAULT '',
     occurred_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    transaction_id BIGINT NOT NULL DEFAULT txid_current(),
     request_id TEXT NOT NULL DEFAULT '',
     previous_event_hash TEXT,
     event_hash TEXT NOT NULL,
@@ -66,6 +67,7 @@ BEGIN
     WHERE e.evidence_id = OLD.id
       AND e.from_status = OLD.lifecycle_status
       AND e.to_status = NEW.lifecycle_status
+      AND e.transaction_id = txid_current()
   ) THEN
     RAISE EXCEPTION 'evidence lifecycle transition requires an appended lifecycle event';
   END IF;

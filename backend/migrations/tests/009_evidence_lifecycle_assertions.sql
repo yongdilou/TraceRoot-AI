@@ -7,6 +7,7 @@ DECLARE
     hypothesis_a UUID;
     evidence_a UUID;
     evidence_b UUID;
+    evidence_c UUID;
     event_a UUID;
     rejected BOOLEAN;
 BEGIN
@@ -100,6 +101,29 @@ BEGIN
     END;
     IF NOT rejected THEN
         RAISE EXCEPTION 'evidence lifecycle status changed without an event';
+    END IF;
+
+    INSERT INTO evidence (project_id, evidence_type, content_hash)
+    VALUES (project_a, 'TEST_EVIDENCE', repeat('2', 64))
+    RETURNING id INTO evidence_c;
+
+    INSERT INTO evidence_lifecycle_events (
+        evidence_id, sequence_no, event_type, from_status, to_status,
+        reason, actor_type, transaction_id, event_hash
+    ) VALUES (
+        evidence_c, 1, 'MARKED_STALE', 'ACTIVE', 'STALE',
+        'This event was not recorded in the current state transition transaction.',
+        'ANONYMOUS', txid_current() - 1, repeat('3', 64)
+    );
+
+    rejected := FALSE;
+    BEGIN
+        UPDATE evidence SET lifecycle_status = 'STALE' WHERE id = evidence_c;
+    EXCEPTION WHEN raise_exception THEN
+        rejected := TRUE;
+    END;
+    IF NOT rejected THEN
+        RAISE EXCEPTION 'evidence lifecycle status changed using an event from another transaction';
     END IF;
 END;
 $traceroot_assertions$;

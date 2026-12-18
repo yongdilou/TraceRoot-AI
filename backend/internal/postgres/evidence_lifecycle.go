@@ -113,6 +113,64 @@ func (r *EvidenceLifecycleRepository) Transition(ctx context.Context, input evid
 		return evidencelifecycle.Event{}, err
 	}
 
+	// Reconcile Claims that depend on this source. This path only demotes certainty:
+	// it never promotes a Claim merely because contradicting evidence disappeared.
+	claimRows, err := tx.Query(ctx,
+		"SELECT DISTINCT ce.claim_id::text FROM claim_evidence ce "+
+			"WHERE ce.evidence_id = $1 AND ce.project_id = $2 ORDER BY ce.claim_id::text",
+		input.EvidenceID, input.ProjectID)
+	if err != nil { return evidencelifecycle.Event{}, err }
+	claimIDs := make([]string, 0)
+	for claimRows.Next() {
+		var claimID string
+		if err := claimRows.Scan(&claimID); err != nil { claimRows.Close(); return evidencelifecycle.Event{}, err }
+		claimIDs = append(claimIDs, claimID)
+	}
+	if err := claimRows.Err(); err != nil { claimRows.Close(); return evidencelifecycle.Event{}, err }
+	claimRows.Close()
+
+	for _, claimID := range claimIDs {
+		var previous string
+		if err := tx.QueryRow(ctx, "SELECT epistemic_status FROM claims WHERE id = $1 FOR UPDATE", claimID).Scan(&previous); err != nil {
+			return evidencelifecycle.Event{}, err
+		}
+		var supporting, contradicting int
+		if err := tx.QueryRow(ctx,
+			"SELECT COUNT(*) FILTER (WHERE ce.relation_type = 'SUPPORTS'), COUNT(*) FILTER (WHERE ce.relation_type = 'CONTRADICTS') "+
+				"FROM claim_evidence ce JOIN evidence e ON e.id = ce.evidence_id AND e.project_id = ce.project_id "+
+				"WHERE ce.claim_id = $1 AND e.lifecycle_status = 'ACTIVE'",
+			claimID).Scan(&supporting, &contradicting); err != nil {
+			return evidencelifecycle.Event{}, err
+		}
+		next := previous
+		switch previous {
+		case "OBSERVED", "INFERRED", "EVIDENCE_SUPPORTED":
+			if supporting == 0 { next = "UNKNOWN" } else if contradicting > 0 { next = "CONTESTED" }
+		case "CONTESTED":
+			if supporting == 0 { next = "UNKNOWN" }
+		case "REFUTED":
+			if contradicting == 0 { next = "UNKNOWN" } else if supporting > 0 { next = "CONTESTED" }
+		}
+		if next != previous {
+			if _, err := tx.Exec(ctx,
+				"UPDATE claims SET epistemic_status = $1, updated_at = now() WHERE id = $2",
+				next, claimID); err != nil {
+				return evidencelifecycle.Event{}, err
+			}
+		}
+		claimPayload, marshalErr := json.Marshal(map[string]string{
+			"evidence_id": input.EvidenceID,
+			"evidence_to_status": string(input.ToStatus),
+			"previous_epistemic_status": previous,
+			"epistemic_status": next,
+			"reason": input.Reason,
+		})
+		if marshalErr != nil { return evidencelifecycle.Event{}, marshalErr }
+		if _, err := appendClaimEventTx(ctx, tx, claimID, "EVIDENCE_LIFECYCLE_CHANGED", input.RequestID, claimPayload); err != nil {
+			return evidencelifecycle.Event{}, fmt.Errorf("append Claim evidence lifecycle event: %w", err)
+		}
+	}
+
 	// Every investigation relying on this evidence receives an immutable event
 	// in its own investigation timeline. The hypothesis status is not silently
 	// rewritten: readers can see the now-inactive source and decide whether a
