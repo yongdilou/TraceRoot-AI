@@ -36,6 +36,7 @@ type Budget struct {
 }
 
 type CreateInput struct {
+	RequestID       string
 	ProjectID       string
 	Title           string
 	ProblemStatement string
