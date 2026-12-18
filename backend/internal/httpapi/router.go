@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/logsearch"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/investigation"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/project"
 )
 
@@ -17,6 +18,7 @@ type Dependencies struct {
 	DB             *pgxpool.Pool
 	ProjectService *project.Service
 	LogSearch      *logsearch.Service
+	InvestigationService *investigation.Service
 	Logger         *slog.Logger
 }
 
@@ -52,6 +54,7 @@ func NewRouter(deps Dependencies) *gin.Engine {
 	api := router.Group("/api/v1")
 	registerProjectRoutes(api, deps.ProjectService)
 	registerLogRoutes(api, deps.LogSearch)
+	registerInvestigationRoutes(api, deps.InvestigationService)
 	api.GET("/meta", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{
 			"name": "TraceRoot AI", "api_version": "v1", "release": "foundation",
@@ -67,6 +70,9 @@ func NewRouter(deps Dependencies) *gin.Engine {
 		}
 		if deps.LogSearch != nil {
 			implemented = append(implemented, "bounded_log_search_with_evidence_capture")
+		}
+		if deps.InvestigationService != nil {
+			implemented = append(implemented, "investigation_intake")
 		}
 		c.JSON(http.StatusOK, gin.H{
 			"implemented": implemented,
