@@ -1,0 +1,68 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/config"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/httpapi"
+)
+
+func main() {
+	cfg := config.Load()
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel}))
+	slog.SetDefault(logger)
+
+	var pool *pgxpool.Pool
+	if cfg.DatabaseURL != "" {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		created, err := pgxpool.New(ctx, cfg.DatabaseURL)
+		if err != nil {
+			logger.Error("create database pool", "error", err)
+			os.Exit(1)
+		}
+		if err := created.Ping(ctx); err != nil {
+			logger.Error("database is unavailable", "error", err)
+			created.Close()
+			os.Exit(1)
+		}
+		pool = created
+		defer pool.Close()
+	}
+
+	router := httpapi.NewRouter(httpapi.Dependencies{DB: pool, Logger: logger})
+	server := &http.Server{
+		Addr: cfg.HTTPAddr, Handler: router,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout: 15 * time.Second,
+		WriteTimeout: 30 * time.Second,
+		IdleTimeout: 60 * time.Second,
+	}
+
+	go func() {
+		logger.Info("TraceRoot API listening", "addr", cfg.HTTPAddr, "env", cfg.AppEnv)
+		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			logger.Error("http server stopped", "error", err)
+			os.Exit(1)
+		}
+	}()
+
+	stop, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer cancel()
+	<-stop.Done()
+
+	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer shutdownCancel()
+	if err := server.Shutdown(shutdownCtx); err != nil {
+		logger.Error("graceful shutdown failed", "error", err)
+	}
+}
