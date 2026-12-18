@@ -13,14 +13,19 @@ type Capabilities = { implemented:string[]; planned:string[]; note:string };
 type LogEvent = { evidence_id:string; index:string; document_id:string; source:Record<string,unknown> };
 type RuntimeSpan = { evidence_id:string; trace_id:string; span_id:string; parent_span_id:string; service_name:string; service_namespace:string; service_version:string; deployment_id:string; environment:string; commit_sha:string; name:string; kind:number; status_code:number; start_time:string; end_time:string; duration_ns:number; attributes:Record<string,string>; snapshot_id:string; snapshot_match_status:string; symbol_key:string; symbol_kind:string; symbol_match_status:string };
 type RuntimeSpanPage = { items:RuntimeSpan[]; count:number };
+type InvestigationEvent = { id:string; investigation_id:string; sequence_no:number; event_type:string; actor_type:string; actor_id:string; occurred_at:string; request_id?:string; correlation_id?:string; payload:Record<string,unknown>; previous_event_hash?:string; event_hash:string };
+type InvestigationEventPage = { items:InvestigationEvent[]; after:number; next_after?:number; has_more:boolean };
 const apiStatus=ref("Checking");
 const capabilities=ref<Capabilities|null>(null);
 const projects=ref<Project[]>([]);
 const selectedProjectId=ref("");
-const busy=reactive({project:false,repository:false,code:false,index:false,graph:false,chain:false,investigation:false,logs:false,runtime:false});
+const busy=reactive({project:false,repository:false,code:false,index:false,graph:false,chain:false,investigation:false,events:false,logs:false,runtime:false});
 const message=ref("");
 const error=ref("");
 const createdInvestigation=ref<{id:string;status:string}|null>(null);
+const investigationEvents=ref<InvestigationEvent[]>([]);
+const eventNextAfter=ref(0);
+const eventHasMore=ref(false);
 const logEvents=ref<LogEvent[]>([]);
 const runtimeSpans=ref<RuntimeSpan[]>([]);
 const runtimeFilter=reactive({traceID:"",serviceName:"",limit:100});
@@ -85,6 +90,7 @@ const runtimeTimelineRows = computed<RuntimeTimelineRow[]>(()=>{
 const canRuntimeTrace=computed(()=>capabilities.value?.implemented.includes("otlp_http_json_trace_ingest")??false);
 const canLog=computed(()=>capabilities.value?.implemented.includes("bounded_log_search_with_evidence_capture")??false);
 const canInvestigate=computed(()=>capabilities.value?.implemented.includes("investigation_intake")??false);
+const canInvestigationEvents=computed(()=>capabilities.value?.implemented.includes("investigation_event_timeline")??false);
 const canProject=computed(()=>capabilities.value?.implemented.includes("project_registry_crud")??false);
 const canRepository=computed(()=>capabilities.value?.implemented.includes("repository_registry_crud")??false);
 const canCodeRead=computed(()=>capabilities.value?.implemented.includes("commit_pinned_code_read_with_evidence_capture")??false);
@@ -118,6 +124,7 @@ watch(selectedProjectId, async (value, previous) => {
  logEvents.value=[];
  runtimeSpans.value=[];
  createdInvestigation.value=null;
+ investigationEvents.value=[];eventNextAfter.value=0;eventHasMore.value=false;
  if(value && canRepository.value) await loadRepositories();
 });
 
@@ -214,6 +221,18 @@ async function indexSourceTree(){
   await loadCodeGraph();
  }catch(e){error.value=e instanceof Error?e.message:"Source indexing failed.";}finally{busy.index=false;}
 }
+async function loadInvestigationEvents(reset=true){
+ if(!createdInvestigation.value||!canInvestigationEvents.value)return;
+ busy.events=true;error.value="";
+ try{
+  const after=reset?0:eventNextAfter.value;
+  const query=new URLSearchParams({after:String(after),limit:"50"});
+  const page=await request<InvestigationEventPage>(`/api/v1/investigations/${createdInvestigation.value.id}/events?${query.toString()}`);
+  investigationEvents.value=reset?(page.items??[]):[...investigationEvents.value,...(page.items??[])];
+  eventNextAfter.value=page.next_after??after;
+  eventHasMore.value=page.has_more;
+ }catch(e){error.value=e instanceof Error?e.message:"Investigation event timeline could not be loaded.";}finally{busy.events=false;}
+}
 async function createInvestigation(){
  if(!selectedProjectId.value){error.value="Create or select a project first.";return;}
  busy.investigation=true;error.value="";message.value="";
@@ -228,7 +247,9 @@ async function createInvestigation(){
    })
   });
   createdInvestigation.value=result;issue.title="";issue.problem="";
-  message.value="Investigation intake created. Autonomous analysis has not started.";
+  investigationEvents.value=[];eventNextAfter.value=0;eventHasMore.value=false;
+  message.value="Investigation intake created. Its initial event was recorded; autonomous analysis has not started.";
+  await loadInvestigationEvents(true);
  }catch(e){error.value=e instanceof Error?e.message:"Investigation creation failed.";}finally{busy.investigation=false;}
 }
 async function searchRuntimeSpans(){
@@ -401,6 +422,23 @@ onMounted(bootstrap);
      <div class="full actions"><button type="submit" :disabled="busy.investigation||!selectedProjectId">{{busy.investigation?"Creating…":"Create investigation record"}}</button><span class="muted">Creates an intake record only. It does not start autonomous analysis.</span></div>
     </form>
     <div v-if="createdInvestigation" class="result-strip"><span>Latest record</span><code>{{createdInvestigation.id}}</code><span class="tag">{{createdInvestigation.status}}</span></div>
+    <div v-if="createdInvestigation&&canInvestigationEvents" class="investigation-timeline">
+     <div class="event-head">
+      <div><strong>Investigation audit timeline</strong><small>Append-only sequence · SHA-256 linked events</small></div>
+      <button type="button" class="secondary-button" :disabled="busy.events" @click="loadInvestigationEvents(true)">{{busy.events?"Loading…":"Refresh"}}</button>
+     </div>
+     <article v-for="event in investigationEvents" :key="event.id" class="event-card">
+      <div class="event-head">
+       <div><strong>#{{event.sequence_no}} · {{event.event_type}}</strong><small>{{new Date(event.occurred_at).toLocaleString()}} · {{event.actor_type}} / {{event.actor_id||"unspecified actor"}}</small></div>
+       <span class="tag enabled">Recorded</span>
+      </div>
+      <div class="runtime-chips"><span v-if="event.request_id">Request {{event.request_id}}</span><span v-if="event.correlation_id">Correlation {{event.correlation_id}}</span></div>
+      <pre>{{JSON.stringify(event.payload,null,2)}}</pre>
+      <div class="evidence-id">Event hash: <code>{{event.event_hash}}</code><span v-if="event.previous_event_hash"> · Previous: <code>{{event.previous_event_hash}}</code></span></div>
+     </article>
+     <div v-if="!investigationEvents.length&&!busy.events" class="muted empty-state">No event rows were returned for this investigation.</div>
+     <div v-if="eventHasMore" class="actions"><button type="button" class="secondary-button" :disabled="busy.events" @click="loadInvestigationEvents(false)">{{busy.events?"Loading…":"Load more events"}}</button></div>
+    </div>
    </article>
    <article v-else class="panel muted-panel"><p>Investigation intake is unavailable until the database is configured.</p></article>
   </section>
