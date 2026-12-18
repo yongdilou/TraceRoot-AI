@@ -43,3 +43,14 @@ func TestNewRejectsMissingPreviousHash(t *testing.T) {
 	_, err := New("investigation-1", 2, EventStatusChanged, ActorSystem, "test", time.Now(), "", "", nil, "")
 	if !errors.Is(err, ErrInvalidEvent) { t.Fatalf("expected invalid event, got %v", err) }
 }
+
+
+func TestNewRejectsNonObjectAndTrailingJSON(t *testing.T) {
+	for _, payload := range []string{`[]`, `null`, `{"a":1} {"b":2}`} {
+		_, err := New("investigation-1", 1, EventStatusChanged, ActorSystem, "test",
+			time.Now().UTC(), "", "", json.RawMessage(payload), "")
+		if !errors.Is(err, ErrInvalidEvent) {
+			t.Fatalf("expected invalid event for payload %q, got %v", payload, err)
+		}
+	}
+}
