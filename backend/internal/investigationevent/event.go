@@ -210,11 +210,14 @@ func canonicalizePayload(raw json.RawMessage) (json.RawMessage, error) {
 	if len(bytes.TrimSpace(raw)) == 0 {
 		return json.RawMessage("{}"), nil
 	}
-	var value any
+	var value map[string]any
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.UseNumber()
 	if err := decoder.Decode(&value); err != nil {
 		return nil, err
+	}
+	if value == nil {
+		return nil, errors.New("event payload must be a JSON object")
 	}
 	var extra any
 	if err := decoder.Decode(&extra); err != io.EOF {
