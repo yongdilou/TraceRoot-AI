@@ -31,3 +31,7 @@ RBAC+ABAC; secret manager; TLS outside local development; rate limits and bounde
 
 ## Adversarial verification
 Test write APIs, unapproved indices, expanded time windows, project-scope bypass, prompt injection in README/logs, secret access, hook execution and budget exhaustion. Confirm source credentials themselves cannot write.
+
+## Foundation deployment limitation
+
+The first release does not yet include user authentication or full RBAC/ABAC enforcement. Docker Compose therefore binds published ports to 127.0.0.1 and is intended for local development only. Do not expose this stack to a shared network or production environment until identity, authorization, TLS, secret management and audit policies are implemented and reviewed.
