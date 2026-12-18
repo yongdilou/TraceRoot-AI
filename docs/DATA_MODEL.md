@@ -21,10 +21,10 @@ Snapshots are immutable and redacted before model submission.
 
 ## Commit-scoped structural index
 
-- `source_snapshots` identifies repository + commit SHA + tree SHA + parser version.
+- `source_snapshots` identifies repository + commit SHA + tree SHA + parser version and stores `type_checked_packages`, the number of Go packages that completed type checking for this snapshot.
 - `code_source_files` records each indexed path, Git blob SHA, content SHA-256, language, size and parse status.
 - `code_symbols` stores file/package/function/method/type/field/component declarations with stable snapshot-local keys and source line hints.
-- `code_edges` stores typed `IMPORTS`, `CALLS` and `DECLARES_ROUTE` relationships. `resolution_status` is `RESOLVED`, `UNRESOLVED` or `AMBIGUOUS`; unresolved references remain visible instead of being guessed into links.
+- `code_edges` stores typed `IMPORTS`, `CALLS` and `DECLARES_ROUTE` relationships. `resolution_status` is `RESOLVED`, `UNRESOLVED` or `AMBIGUOUS`; unresolved references remain visible instead of being guessed into links. Go call edges become `RESOLVED` only when `go/types` maps the call object to a concrete source declaration in the same indexed snapshot.
 - Index writes are transactional per snapshot. Re-indexing the same commit replaces its derived source-file/symbol/edge rows and retains the stable snapshot record.
 - Structural indexing stores metadata and hashes, not complete source bodies. Parser version is part of the snapshot provenance.
 - Read endpoints scope every query through the registered repository UUID plus full commit SHA; symbol search and edge browsing use bounded pagination. Relation types and resolution statuses are allowlisted.
@@ -35,4 +35,4 @@ SUPPORTS, CONTRADICTS, QUALIFIES, DERIVED_FROM, CALLS, IMPLEMENTS, PRECEDES, SAM
 ## Retention and correction
 Evidence expiry changes lifecycle and triggers downstream impact evaluation. Claim revisions are append-only; current view points to a revision but prior revisions remain queryable. Reports store evidence manifests and snapshot references.
 
-Initial schema: `backend/migrations/001_initial.sql`. Later migrations are additive and reversible where practical.
+Initial schema: `backend/migrations/001_initial.sql`. Later migrations are additive and reversible where practical, including `003_repository_registry_indexes.sql`, `004_code_index.sql` and `005_go_type_resolution.sql`.
