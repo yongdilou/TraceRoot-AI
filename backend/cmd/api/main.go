@@ -76,7 +76,13 @@ func main() {
 			logsService = logsearch.NewService(
 				esClient,
 				postgres.NewEvidenceRepository(pool),
-				logsearch.DefaultFieldNames(),
+				logsearch.FieldNames{
+					Timestamp: cfg.ESTimestampField,
+					RequestID: cfg.ESRequestIDField,
+					TraceID: cfg.ESTraceIDField,
+					BusinessID: cfg.ESBusinessIDField,
+					Service: cfg.ESServiceField,
+				},
 			)
 		}
 	}
