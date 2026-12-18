@@ -1,0 +1,65 @@
+package httpapi
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type Dependencies struct {
+	DB     *pgxpool.Pool
+	Logger *slog.Logger
+}
+
+func NewRouter(deps Dependencies) *gin.Engine {
+	if deps.Logger == nil {
+		deps.Logger = slog.Default()
+	}
+	gin.SetMode(gin.ReleaseMode)
+	router := gin.New()
+	router.Use(gin.Recovery(), RequestID(), AccessLog(deps.Logger))
+
+	router.GET("/healthz", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"status": "ok"})
+	})
+	router.GET("/readyz", func(c *gin.Context) {
+		if deps.DB == nil {
+			c.JSON(http.StatusServiceUnavailable, gin.H{
+				"status": "not_ready", "reason": "database_not_configured",
+			})
+			return
+		}
+		ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
+		defer cancel()
+		if err := deps.DB.Ping(ctx); err != nil {
+			c.JSON(http.StatusServiceUnavailable, gin.H{
+				"status": "not_ready", "reason": "database_unavailable",
+			})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"status": "ready"})
+	})
+
+	api := router.Group("/api/v1")
+	api.GET("/meta", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{
+			"name": "TraceRoot AI", "api_version": "v1", "release": "foundation",
+		})
+	})
+	api.GET("/capabilities", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{
+			"implemented": []string{"health", "readiness", "metadata", "read_only_policy_validation"},
+			"planned": []string{
+				"project_registry", "elasticsearch_search", "git_forensics",
+				"code_graph", "requirement_reverse_engineering", "investigation_orchestrator",
+				"scheduled_patrol", "knowledge_reconciliation",
+			},
+			"note": "Planned capabilities are not represented as implemented functionality.",
+		})
+	})
+	return router
+}
