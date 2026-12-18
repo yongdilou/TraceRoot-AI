@@ -226,8 +226,10 @@ func firstBounded(values map[string]string, max int, keys ...string) string {
 }
 
 func boundedString(value string, max int) string {
+	// Do not truncate identity values: a shortened service or RPC field could
+	// accidentally match a different registered repository or static symbol.
 	if len(value) > max {
-		return value[:max]
+		return ""
 	}
 	return value
 }
