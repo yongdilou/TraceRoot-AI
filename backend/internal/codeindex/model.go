@@ -1,6 +1,6 @@
 package codeindex
 
-const ParserVersion = "go-ast-go-types-v3+vue-sfc-api-route-bridge-v1"
+const ParserVersion = "go-ast-go-types-v4+sql-operation-analysis-v1"
 
 type SourceFile struct {
 	Path          string

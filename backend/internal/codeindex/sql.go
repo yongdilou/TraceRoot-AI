@@ -13,7 +13,7 @@ import (
 
 var (
 	sqlVerbPattern = regexp.MustCompile("(?is)^\\s*(?:(?:--[^\\n]*(?:\\n|$))|(?:/\\*.*?\\*/\\s*))*?(SELECT|INSERT|UPDATE|DELETE|WITH|MERGE|REPLACE|CREATE|ALTER|DROP|TRUNCATE|CALL|EXPLAIN)\\b")
-	sqlTablePattern = regexp.MustCompile("(?i)\\b(?:FROM|JOIN|UPDATE|INTO|TABLE)\\s+([a-z_][a-z0-9_$]*(?:\\.[a-z_][a-z0-9_$]*)?)")
+	sqlTablePattern = regexp.MustCompile("(?i)\\b(?:FROM|JOIN|UPDATE|INTO|TABLE)\\s+(?:\\x60|\\\")?([a-z_][a-z0-9_$]*(?:\\.[a-z_][a-z0-9_$]*)?)(?:\\x60|\\\")?")
 )
 
 type sqlQuerySummary struct {

@@ -168,6 +168,9 @@ func analyzeGo(source SourceFile) ([]Symbol, []pendingEdge, string) {
 				Signature: signature,
 			})
 			if decl.Body != nil {
+				sqlSymbols, sqlEdges := extractGoSQLOperations(source.Path, fset, file, decl, key)
+				symbols = append(symbols, sqlSymbols...)
+				edges = append(edges, sqlEdges...)
 				groupPrefixes := staticRouteGroupPrefixes(decl.Body, decl.Type.Params)
 				ast.Inspect(decl.Body, func(node ast.Node) bool {
 				call, ok := node.(*ast.CallExpr)

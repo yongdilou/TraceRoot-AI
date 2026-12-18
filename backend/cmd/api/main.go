@@ -58,6 +58,8 @@ func main() {
 		projectService = project.NewService(postgres.NewProjectRepository(pool))
 		repositoryStore := postgres.NewRepositoryRepository(pool)
 		repositoryService = repository.NewService(repositoryStore)
+		codeIndexStore := postgres.NewCodeIndexRepository(pool)
+		codeGraphService = codegraph.NewService(repositoryService, codeIndexStore)
 
 		if cfg.GitMirrorRoot != "" {
 			gitClient, err := gitreadonly.NewClient(cfg.GitMirrorRoot, cfg.GitBinary, cfg.GitMaxBlobBytes)
@@ -74,7 +76,7 @@ func main() {
 				repositoryService,
 				gitClient,
 				gitClient,
-				postgres.NewCodeIndexRepository(pool),
+				codeIndexStore,
 			)
 		}
 	} else if cfg.GitMirrorRoot != "" {

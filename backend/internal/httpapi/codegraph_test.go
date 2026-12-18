@@ -36,6 +36,11 @@ func (codeGraphStoreStub) ListSymbols(context.Context,string,string,string,strin
 func (codeGraphStoreStub) ListEdges(context.Context,string,string,string,string,int,int)([]codegraph.Edge,int,error){
 	return []codegraph.Edge{{ID:"edge-1",RelationType:"CALLS",SourceName:"main",SourcePath:"main.go",TargetRef:"helper",ResolutionStatus:"RESOLVED",LineNumber:5}},1,nil
 }
+func (codeGraphStoreStub) TraceCallChain(context.Context,string,string,string,int,int)(codegraph.CallChain,error){
+	root:=codegraph.Symbol{ID:"symbol-1",Key:"go:main.go:FUNCTION:main",Kind:"FUNCTION",Name:"main",Path:"main.go",Language:"GO",LineStart:1}
+	db:=codegraph.Symbol{ID:"symbol-2",Key:"sql:main.go:main:5",Kind:"SQL_OPERATION",Name:"SELECT",Path:"main.go",Language:"GO",LineStart:5,Signature:"SQL SELECT · orders"}
+	return codegraph.CallChain{Root:root,Nodes:[]codegraph.Symbol{root,db},Edges:[]codegraph.Edge{{ID:"edge-sql",RelationType:"EXECUTES_SQL",SourceName:"main",SourcePath:"main.go",TargetName:"SELECT",TargetPath:"main.go",TargetRef:"SELECT orders",ResolutionStatus:"RESOLVED",LineNumber:5}},MaxDepth:6,MaxNodes:100},nil
+}
 
 func TestCodeGraphQueryRoutes(t *testing.T){
 	gin.SetMode(gin.TestMode)
@@ -64,6 +69,16 @@ func TestCodeGraphQueryRoutes(t *testing.T){
 	if err:=json.Unmarshal(edges.Body.Bytes(),&edgeBody);err!=nil{t.Fatal(err)}
 	edgeItems:=edgeBody["items"].([]any)
 	if edgeItems[0].(map[string]any)["relation_type"]!="CALLS"{t.Fatalf("unexpected edge payload: %#v",edgeBody)}
+
+	chain:=httptest.NewRecorder()
+	router.ServeHTTP(chain,httptest.NewRequest(http.MethodGet,
+		"/api/v1/repositories/"+codeGraphRepositoryID+"/call-chain?commit_sha="+codeGraphCommitSHA+"&symbol_key=go%3Amain.go%3AFUNCTION%3Amain",nil))
+	if chain.Code!=http.StatusOK{t.Fatalf("call-chain status %d: %s",chain.Code,chain.Body.String())}
+	var chainBody map[string]any
+	if err:=json.Unmarshal(chain.Body.Bytes(),&chainBody);err!=nil{t.Fatal(err)}
+	if chainBody["truncated"]!=false || len(chainBody["nodes"].([]any))!=2 {
+		t.Fatalf("unexpected call-chain payload: %#v",chainBody)
+	}
 }
 
 func TestCodeGraphRoutesRequireCommitSHA(t *testing.T){

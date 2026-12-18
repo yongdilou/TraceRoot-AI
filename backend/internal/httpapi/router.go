@@ -90,7 +90,7 @@ func NewRouter(deps Dependencies) *gin.Engine {
 			implemented = append(implemented, "commit_scoped_structural_code_indexing")
 		}
 		if deps.CodeGraphService != nil {
-			implemented = append(implemented, "commit_scoped_symbol_and_edge_queries")
+			implemented = append(implemented, "commit_scoped_symbol_and_edge_queries", "bounded_call_chain_traversal")
 		}
 		if deps.LogSearch != nil {
 			implemented = append(implemented, "bounded_log_search_with_evidence_capture")
