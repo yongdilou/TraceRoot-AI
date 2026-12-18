@@ -75,7 +75,7 @@ func TestAnalyzeGoTypesResolvesCrossPackageFunctionsAndMethods(t *testing.T) {
 		if edge.RelationType == "CALLS" && edge.Resolution == "RESOLVED" {
 			resolved[edge.TargetRef] = edge.TargetKey
 		}
-		if edge.RelationType == "IMPORTS" && edge.TargetRef == "example.com/app/internal/mathx" {
+		if edge.RelationType == "IMPORTS" && edge.TargetRef == "example.com/app/internal/mathx" && edge.Resolution == "RESOLVED" && edge.TargetKey != "" {
 			hasLocalImport = true
 		}
 	}
