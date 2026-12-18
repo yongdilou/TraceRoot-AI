@@ -7,12 +7,15 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/investigationevent"
 )
 
 var (
 	ErrInvalidInput = errors.New("invalid investigation input")
 	ErrNotFound = errors.New("investigation not found")
 	ErrProjectNotFound = errors.New("project not found")
+	ErrEventStoreUnavailable = errors.New("investigation event store is not configured")
 )
 
 type Anchors struct {
@@ -57,12 +60,42 @@ type Repository interface {
 	GetByID(ctx context.Context, id string) (Investigation, error)
 }
 
+type EventRepository interface {
+	List(ctx context.Context, investigationID string, after int64, limit int) (investigationevent.Page, error)
+}
+
 type Service struct {
 	repository Repository
+	events EventRepository
 }
 
 func NewService(repository Repository) *Service {
 	return &Service{repository: repository}
+}
+
+// NewServiceWithEvents enables the read-only audit timeline.
+func NewServiceWithEvents(repository Repository, events EventRepository) *Service {
+	return &Service{repository: repository, events: events}
+}
+
+func (s *Service) EventsEnabled() bool {
+	return s != nil && s.events != nil
+}
+
+func (s *Service) ListEvents(ctx context.Context, id string, after int64, limit int) (investigationevent.Page, error) {
+	if s == nil || s.repository == nil {
+		return investigationevent.Page{}, errors.New("investigation repository is not configured")
+	}
+	if !isUUID(strings.TrimSpace(id)) {
+		return investigationevent.Page{}, ErrNotFound
+	}
+	if s.events == nil {
+		return investigationevent.Page{}, ErrEventStoreUnavailable
+	}
+	if after < 0 || limit < 1 || limit > 100 {
+		return investigationevent.Page{}, ErrInvalidInput
+	}
+	return s.events.List(ctx, strings.TrimSpace(id), after, limit)
 }
 
 func (s *Service) Create(ctx context.Context, input CreateInput) (Investigation, error) {
