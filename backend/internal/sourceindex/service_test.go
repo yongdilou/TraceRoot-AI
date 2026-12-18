@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"strings"
 
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/codeindex"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/gitreadonly"
@@ -71,9 +72,10 @@ func TestIndexCreatesCommitScopedStructuralIndex(t *testing.T) {
 func TestIndexMarksTreeTruncationAsPartial(t *testing.T) {
 	tree:=&treeStub{tree:gitreadonly.TreeSnapshot{
 		RepositoryID:testRepositoryID,CommitSHA:testCommit,TreeSHA:"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-		Paths:[]string{"main.go"},Truncated:true,
+		Paths:[]string{"go.mod","main.go"},Truncated:true,
 	}}
 	files:=&fileStub{snapshots:map[string]gitreadonly.FileSnapshot{
+		"go.mod":{RepositoryID:testRepositoryID,CommitSHA:testCommit,Path:"go.mod",Content:[]byte("module example.com/project\n\ngo 1.24.0\n")},
 		"main.go":{RepositoryID:testRepositoryID,CommitSHA:testCommit,Path:"main.go",BlobSHA:"cccccccccccccccccccccccccccccccccccccccc",ContentSHA256:"hash",Content:[]byte("package main\n")},
 	}}
 	recorder:=&recorderStub{}
@@ -81,6 +83,10 @@ func TestIndexMarksTreeTruncationAsPartial(t *testing.T) {
 	response,err:=service.Index(context.Background(),testRepositoryID,testCommit,10)
 	if err!=nil{t.Fatal(err)}
 	if response.Status!="PARTIAL"||!response.Truncated{t.Fatalf("expected partial index: %#v",response)}
+	if response.TypeCheckedPackages!=0{t.Fatalf("incomplete snapshots must skip Go type checking: %#v",response)}
+	foundGuard:=false
+	for _,warning:=range response.Warnings{if strings.Contains(warning,"type-aware call resolution skipped"){foundGuard=true}}
+	if !foundGuard{t.Fatalf("expected explicit skipped-type-check warning: %#v",response.Warnings)}
 }
 
 func TestIndexRejectsUnsafeLimitsAndNonReadOnlyRepository(t *testing.T) {
