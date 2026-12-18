@@ -32,7 +32,13 @@ const log=reactive({index:"",from:localInput(new Date(Date.now()-15*60*1000)),to
 const codeRequest=reactive({commitSHA:"",path:""});
 
 watch(selectedProjectId, async (value, previous) => {
- if(value && value!==previous && canRepository.value) await loadRepositories();
+ if(value===previous) return;
+ repositories.value=[];
+ selectedRepositoryId.value="";
+ codeFile.value=null;
+ logEvents.value=[];
+ createdInvestigation.value=null;
+ if(value && canRepository.value) await loadRepositories();
 });
 
 async function request<T>(url:string,init?:RequestInit):Promise<T>{
