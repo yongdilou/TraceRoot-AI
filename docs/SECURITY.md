@@ -39,3 +39,7 @@ The first release does not yet include user authentication or full RBAC/ABAC enf
 ## Implemented bounded log search behavior
 
 The first log-search adapter accepts only a configured base origin and a non-empty index allowlist. Its API accepts typed anchors (request ID, trace ID, business ID or service) and a bounded RFC3339 time window; callers cannot submit arbitrary Elasticsearch DSL or URLs. The adapter rejects writes, scripts/runtime mappings, unapproved indices, redirects and oversized responses. Sensitive values in returned `_source` fields are redacted recursively before they are persisted as evidence payloads. Elasticsearch must still use a server-side read-only role; application checks are defense in depth.
+
+## Commit-pinned Git reader
+
+The read-only Git adapter resolves repositories only beneath the configured mirror root, accepts full commit SHA values (not branch names or symbolic refs), rejects unsafe relative paths and repository-root symlink escapes, and reads blobs via a fixed argv list without a shell. It disables system/global Git configuration, interactive prompts, hooks-by-implication, LFS smudge and network protocols for the reader process. It supports both working-tree clones and bare mirrors. Blob size is bounded.
