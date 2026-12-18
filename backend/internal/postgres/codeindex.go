@@ -43,12 +43,12 @@ func (r *CodeIndexRepository) CreateCodeIndex(
 	}
 	var snapshotID string
 	err = tx.QueryRow(ctx,
-		"INSERT INTO source_snapshots (repository_id, commit_sha, tree_sha, parser_version, status)\n"+
-			"VALUES ($1, $2, $3, $4, $5)\n"+
+		"INSERT INTO source_snapshots (repository_id, commit_sha, tree_sha, parser_version, status, type_checked_packages)\n"+
+			"VALUES ($1, $2, $3, $4, $5, $6)\n"+
 			"ON CONFLICT (repository_id, commit_sha)\n"+
-			"DO UPDATE SET tree_sha = EXCLUDED.tree_sha, parser_version = EXCLUDED.parser_version, status = EXCLUDED.status\n"+
+			"DO UPDATE SET tree_sha = EXCLUDED.tree_sha, parser_version = EXCLUDED.parser_version, status = EXCLUDED.status, type_checked_packages = EXCLUDED.type_checked_packages\n"+
 			"RETURNING id::text",
-		repositoryID, commitSHA, treeSHA, result.ParserVersion, status,
+		repositoryID, commitSHA, treeSHA, result.ParserVersion, status, result.TypeCheckedPackages,
 	).Scan(&snapshotID)
 	if err != nil {
 		return "", err
