@@ -10,6 +10,7 @@ Base path: `/api/v1`. JSON over HTTP. Accept/generate a request ID and return `X
 - `POST /api/v1/projects`: create a project (requires PostgreSQL).
 - `GET /api/v1/projects?limit=50&offset=0`: list projects with bounded pagination.
 - `GET /api/v1/projects/{id}`: get a project by UUID.
+- `POST /api/v1/logs/search`: execute a bounded, typed anchor search and persist each returned redacted log as an evidence snapshot (requires PostgreSQL and configured Elasticsearch).
 
 ## Planned contracts (not yet implemented)
 
@@ -18,7 +19,7 @@ The project registry endpoints above are implemented. The following contracts re
 - Sources: `POST /projects/{id}/repositories`, `POST /repositories/{id}/sync`, `POST /projects/{id}/connections`, `POST /connections/{id}/test`.
 - Code: `POST /projects/{id}/code-analysis`, snapshots, symbols, callers/callees and impact-analysis endpoints.
 - Requirements: requirement-analysis, requirements, claims and review endpoints.
-- Logs: search, correlate and timeline endpoints.
+- Logs: cross-service correlation, timeline aggregation and saved search endpoints.
 - Investigations: create, retrieve, lifecycle actions, steps, hypotheses and report.
 - Governance: evidence, reanchor/invalidate, conflicts, negative knowledge and snapshots.
 - Patrol: schedule CRUD, manual run and run status.
