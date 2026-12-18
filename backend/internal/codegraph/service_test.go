@@ -62,6 +62,9 @@ func TestFindEdgesAllowsOnlyKnownRelationsAndResolutions(t *testing.T){
 	if _,err:=service.FindEdges(context.Background(),repoID,commitID,"matches_route","",25,0);err!=nil{
 		t.Fatalf("expected MATCHES_ROUTE relation to be queryable, got %v",err)
 	}
+	if _,err:=service.FindEdges(context.Background(),repoID,commitID,"executes_sql","",25,0);err!=nil{
+		t.Fatalf("expected EXECUTES_SQL relation to be queryable, got %v",err)
+	}
 	if _,err:=service.FindEdges(context.Background(),repoID,commitID,"DELETE","",25,0);!errors.Is(err,ErrInvalidQuery){
 		t.Fatalf("expected relation whitelist rejection, got %v",err)
 	}
