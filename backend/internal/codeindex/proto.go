@@ -340,32 +340,53 @@ func protoStatementEnd(tokens []protoToken, start int) int {
 }
 
 func resolveProtoEdges(result *Result) {
-	messagesByFull:=make(map[string][]string)
-	messagesByName:=make(map[string][]string)
-	filesByPath:=make(map[string]string)
-	filePaths:=make(map[string]string)
-	for _,sym:=range result.Symbols {
-		if sym.Kind=="FILE" { filesByPath[sym.FilePath]=sym.Key; filePaths[sym.Key]=sym.FilePath }
-		if sym.Kind=="PROTO_MESSAGE" {
-			full:=strings.TrimPrefix(protoMeta(sym.Metadata,"proto_full_name"),".")
-			messagesByFull[full]=append(messagesByFull[full],sym.Key)
-			messagesByName[sym.Name]=append(messagesByName[sym.Name],sym.Key)
+	messagesByFull := make(map[string][]string)
+	filesByPath := make(map[string]string)
+	filePaths := make(map[string]string)
+	symbolsByKey := make(map[string]Symbol)
+	for _, sym := range result.Symbols {
+		symbolsByKey[sym.Key] = sym
+		if sym.Kind == "FILE" {
+			filesByPath[sym.FilePath] = sym.Key
+			filePaths[sym.Key] = sym.FilePath
+		}
+		if sym.Kind == "PROTO_MESSAGE" {
+			full := strings.TrimPrefix(protoMeta(sym.Metadata, "proto_full_name"), ".")
+			messagesByFull[full] = append(messagesByFull[full], sym.Key)
 		}
 	}
-	for i:=range result.Edges {
-		e:=&result.Edges[i]
-		switch e.RelationType {
-		case "RPC_REQUEST","RPC_RESPONSE":
-			ref:=strings.TrimPrefix(strings.TrimSpace(e.TargetRef),".")
-			candidates:=messagesByFull[ref]
-			if len(candidates)==0 { candidates=messagesByName[protoLeaf(ref)] }
-			if len(candidates)==1 { e.TargetKey=candidates[0];e.Resolution="RESOLVED" } else if len(candidates)>1 { e.Resolution="AMBIGUOUS" }
+	for i := range result.Edges {
+		edge := &result.Edges[i]
+		switch edge.RelationType {
+		case "RPC_REQUEST", "RPC_RESPONSE":
+			ref := strings.TrimPrefix(strings.TrimSpace(edge.TargetRef), ".")
+			candidates := messagesByFull[ref]
+			if !strings.Contains(ref, ".") {
+				sourcePackage := protoMeta(symbolsByKey[edge.SourceKey].Metadata, "proto_package")
+				if sourcePackage != "" {
+					// An unqualified type is resolved only in the declaring proto package.
+					candidates = messagesByFull[sourcePackage+"."+ref]
+				} else {
+					candidates = messagesByFull[ref]
+				}
+			}
+			if len(candidates) == 1 {
+				edge.TargetKey = candidates[0]
+				edge.Resolution = "RESOLVED"
+			} else if len(candidates) > 1 {
+				edge.Resolution = "AMBIGUOUS"
+			}
 		case "IMPORTS_PROTO":
-			source:=filePaths[e.SourceKey]
-			candidate:=path.Clean(path.Join(path.Dir(source),e.TargetRef))
-			target:=filesByPath[e.TargetRef]
-			if target=="" { target=filesByPath[candidate] }
-			if target!="" { e.TargetKey=target;e.Resolution="RESOLVED" }
+			source := filePaths[edge.SourceKey]
+			candidate := path.Clean(path.Join(path.Dir(source), edge.TargetRef))
+			target := filesByPath[edge.TargetRef]
+			if target == "" {
+				target = filesByPath[candidate]
+			}
+			if target != "" {
+				edge.TargetKey = target
+				edge.Resolution = "RESOLVED"
+			}
 		}
 	}
 }
@@ -382,12 +403,23 @@ func protoLeaf(value string) string {
 	return parts[len(parts)-1]
 }
 
-func linkGRPCInterfaces(files []SourceFile,result *Result) {
-	messageNames:=make(map[string]bool)
-	rpcs:=make(map[string][]Symbol)
-	for _,sym:=range result.Symbols {
-		if sym.Kind=="PROTO_MESSAGE" { messageNames[sym.Name]=true }
-		if sym.Kind=="PROTO_RPC" { rpcs[protoMeta(sym.Metadata,"service_name")+"."+sym.Name]=append(rpcs[protoMeta(sym.Metadata,"service_name")+"."+sym.Name],sym) }
+func linkGRPCInterfaces(files []SourceFile, result *Result) {
+	messageCounts := make(map[string]int)
+	messageNames := make(map[string]bool)
+	rpcs := make(map[string][]Symbol)
+	for _, sym := range result.Symbols {
+		if sym.Kind == "PROTO_MESSAGE" {
+			messageCounts[sym.Name]++
+		}
+		if sym.Kind == "PROTO_RPC" {
+			key := protoMeta(sym.Metadata, "service_name") + "." + sym.Name
+			rpcs[key] = append(rpcs[key], sym)
+		}
+	}
+	for name, count := range messageCounts {
+		if count == 1 {
+			messageNames[name] = true
+		}
 	}
 	if len(rpcs)==0 { return }
 	for _,source:=range files {
