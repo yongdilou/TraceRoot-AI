@@ -65,7 +65,7 @@ func NewRouter(deps Dependencies) *gin.Engine {
 		c.JSON(http.StatusOK, gin.H{
 			"implemented": implemented,
 			"planned": []string{
-				"project_registry", "elasticsearch_search", "git_forensics",
+				"elasticsearch_search", "git_forensics",
 				"code_graph", "requirement_reverse_engineering", "investigation_orchestrator",
 				"scheduled_patrol", "knowledge_reconciliation",
 			},
