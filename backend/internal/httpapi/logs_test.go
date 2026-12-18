@@ -61,6 +61,9 @@ func TestLogSearchRoutePersistsRedactedEvidence(t *testing.T) {
 		"from": now.Add(-10*time.Minute).Format(time.RFC3339),
 		"to": now.Format(time.RFC3339),
 		"request_id": "req-1",
+		"commit_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		"deployment_id": "deploy-1",
+		"environment": "staging",
 		"limit": 20,
 	}
 	body, _ := json.Marshal(payload)
@@ -72,6 +75,9 @@ func TestLogSearchRoutePersistsRedactedEvidence(t *testing.T) {
 	}
 	if searcher.index != "app-logs-2026" || recorder.called != 1 {
 		t.Fatalf("search/evidence not called: index=%q evidence=%d", searcher.index, recorder.called)
+	}
+	for _, expected := range []string{"git_commit_sha.keyword","deployment_id.keyword","environment.keyword"} {
+		if !strings.Contains(string(searcher.query), expected) { t.Fatalf("missing filter %q in %s", expected, searcher.query) }
 	}
 	if recorder.source["customer_email"] != "[REDACTED]" {
 		t.Fatalf("raw sensitive field reached evidence recorder: %#v", recorder.source)

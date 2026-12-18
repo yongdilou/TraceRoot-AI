@@ -116,6 +116,9 @@ func main() {
 					TraceID: cfg.ESTraceIDField,
 					BusinessID: cfg.ESBusinessIDField,
 					Service: cfg.ESServiceField,
+					CommitSHA: cfg.ESCommitSHAField,
+					DeploymentID: cfg.ESDeploymentIDField,
+					Environment: cfg.ESEnvironmentField,
 				},
 			)
 		}

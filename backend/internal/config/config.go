@@ -27,6 +27,9 @@ type Config struct {
 	ESTraceIDField         string
 	ESBusinessIDField      string
 	ESServiceField         string
+	ESCommitSHAField       string
+	ESDeploymentIDField    string
+	ESEnvironmentField     string
 
 	GitMirrorRoot    string
 	GitBinary        string
@@ -52,6 +55,9 @@ func Load() Config {
 		ESTraceIDField: get("ES_TRACE_ID_FIELD", "trace_id.keyword"),
 		ESBusinessIDField: get("ES_BUSINESS_ID_FIELD", "business_id.keyword"),
 		ESServiceField: get("ES_SERVICE_FIELD", "service.keyword"),
+		ESCommitSHAField: get("ES_COMMIT_SHA_FIELD", "git_commit_sha.keyword"),
+		ESDeploymentIDField: get("ES_DEPLOYMENT_ID_FIELD", "deployment_id.keyword"),
+		ESEnvironmentField: get("ES_ENVIRONMENT_FIELD", "environment.keyword"),
 		GitMirrorRoot: strings.TrimSpace(os.Getenv("GIT_MIRROR_ROOT")),
 		GitBinary: get("GIT_BINARY", "git"),
 		GitMaxBlobBytes: int64(intValue("GIT_MAX_BLOB_BYTES", 2<<20)),
