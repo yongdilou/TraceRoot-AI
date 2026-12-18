@@ -74,9 +74,9 @@ func appendInvestigationEventTx(ctx context.Context, tx pgx.Tx, investigationID 
 	}
 
 	err = tx.QueryRow(ctx,
-		"INSERT INTO investigation_events (investigation_id, sequence_no, event_type, actor_type, actor_id, request_id, correlation_id, payload, previous_event_hash, event_hash) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id::text, occurred_at",
+		"INSERT INTO investigation_events (investigation_id, sequence_no, event_type, actor_type, actor_id, occurred_at, request_id, correlation_id, payload, previous_event_hash, event_hash) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id::text, occurred_at",
 		event.InvestigationID, event.SequenceNo, string(event.EventType), string(event.ActorType),
-		event.ActorID, event.RequestID, event.CorrelationID, []byte(event.Payload),
+		event.ActorID, event.OccurredAt, event.RequestID, event.CorrelationID, []byte(event.Payload),
 		nullableHash(event.PreviousEventHash), event.EventHash,
 	).Scan(&event.ID, &event.OccurredAt)
 	if err != nil {
