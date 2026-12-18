@@ -9,6 +9,7 @@ type SnapshotSummary struct {
 	TreeSHA       string
 	ParserVersion string
 	Status        string
+	TypeCheckedPackages int
 	CreatedAt     time.Time
 	Files         int
 	Symbols       int
