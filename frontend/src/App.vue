@@ -5,13 +5,16 @@ type Project = { id:string; key:string; name:string; description:string; status:
 type Repository = { id:string; project_id:string; name:string; remote_url:string; default_branch:string; access_mode:string };
 type CodeFile = { evidence_id:string; repository_id:string; commit_sha:string; path:string; blob_sha:string; content_sha256:string; size_bytes:number; redacted:boolean; content:string };
 type CodeIndexResult = { snapshot_id:string; repository_id:string; commit_sha:string; tree_sha:string; parser_version:string; status:string; files_found:number; files_indexed:number; symbols:number; edges:number; truncated:boolean; warnings:string[] };
+type CodeSymbol = { id:string; symbol_key:string; kind:string; name:string; qualified_name:string; path:string; language:string; line_start:number; line_end:number; signature:string };
+type CodeEdge = { id:string; relation_type:string; source_name:string; source_qualified_name:string; source_path:string; target_name:string; target_qualified_name:string; target_path:string; target_ref:string; resolution_status:string; line_number:number };
+type CodePage<T> = { items:T[]; total:number; limit:number; offset:number };
 type Capabilities = { implemented:string[]; planned:string[]; note:string };
 type LogEvent = { evidence_id:string; index:string; document_id:string; source:Record<string,unknown> };
 const apiStatus=ref("Checking");
 const capabilities=ref<Capabilities|null>(null);
 const projects=ref<Project[]>([]);
 const selectedProjectId=ref("");
-const busy=reactive({project:false,repository:false,code:false,index:false,investigation:false,logs:false});
+const busy=reactive({project:false,repository:false,code:false,index:false,graph:false,investigation:false,logs:false});
 const message=ref("");
 const error=ref("");
 const createdInvestigation=ref<{id:string;status:string}|null>(null);
@@ -26,6 +29,10 @@ const repositories=ref<Repository[]>([]);
 const selectedRepositoryId=ref("");
 const codeFile=ref<CodeFile|null>(null);
 const codeIndexResult=ref<CodeIndexResult|null>(null);
+const codeSymbols=ref<CodeSymbol[]>([]);
+const codeEdges=ref<CodeEdge[]>([]);
+const symbolFilter=reactive({query:"",kind:""});
+const edgeRelation=ref("");
 
 function localInput(d:Date){const p=(n:number)=>String(n).padStart(2,"0");return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;}
 const projectForm=reactive({key:"",name:"",description:""});
@@ -40,6 +47,8 @@ watch(selectedProjectId, async (value, previous) => {
  selectedRepositoryId.value="";
  codeFile.value=null;
  codeIndexResult.value=null;
+ codeSymbols.value=[];
+ codeEdges.value=[];
  logEvents.value=[];
  createdInvestigation.value=null;
  if(value && canRepository.value) await loadRepositories();
@@ -49,6 +58,8 @@ watch(selectedRepositoryId, (value, previous) => {
  if(value!==previous){
   codeFile.value=null;
   codeIndexResult.value=null;
+  codeSymbols.value=[];
+  codeEdges.value=[];
  }
 });
 
@@ -103,6 +114,19 @@ async function readCodeFile(){
   message.value=`Code evidence captured: ${codeFile.value.evidence_id}`;
  }catch(e){error.value=e instanceof Error?e.message:"Pinned code read failed.";}finally{busy.code=false;}
 }
+async function loadCodeGraph(){
+ if(!selectedRepositoryId.value||!codeRequest.commitSHA){error.value="Select a repository and enter a full commit SHA.";return;}
+ busy.graph=true;error.value="";
+ try{
+  const symbolsQuery=new URLSearchParams({commit_sha:codeRequest.commitSHA,limit:"50",q:symbolFilter.query,kind:symbolFilter.kind});
+  const edgesQuery=new URLSearchParams({commit_sha:codeRequest.commitSHA,limit:"50",relation_type:edgeRelation.value});
+  const [symbols,edges]=await Promise.all([
+   request<CodePage<CodeSymbol>>(`/api/v1/repositories/${selectedRepositoryId.value}/symbols?${symbolsQuery.toString()}`),
+   request<CodePage<CodeEdge>>(`/api/v1/repositories/${selectedRepositoryId.value}/edges?${edgesQuery.toString()}`),
+  ]);
+  codeSymbols.value=symbols.items??[];codeEdges.value=edges.items??[];
+ }catch(e){error.value=e instanceof Error?e.message:"Code graph query failed.";}finally{busy.graph=false;}
+}
 async function indexSourceTree(){
  if(!selectedRepositoryId.value){error.value="Register or select a repository first.";return;}
  if(!codeRequest.commitSHA){error.value="Enter a full commit SHA first.";return;}
@@ -110,6 +134,7 @@ async function indexSourceTree(){
  try{
   codeIndexResult.value=await request<CodeIndexResult>(`/api/v1/repositories/${selectedRepositoryId.value}/index`,{method:"POST",body:JSON.stringify({commit_sha:codeRequest.commitSHA,max_files:100})});
   message.value=`Structural index ${codeIndexResult.value.status.toLowerCase()}: ${codeIndexResult.value.files_indexed} files, ${codeIndexResult.value.symbols} symbols, ${codeIndexResult.value.edges} relations.`;
+  await loadCodeGraph();
  }catch(e){error.value=e instanceof Error?e.message:"Source indexing failed.";}finally{busy.index=false;}
 }
 async function createInvestigation(){
@@ -236,6 +261,19 @@ onMounted(bootstrap);
       <div class="evidence-id">Snapshot ID: <code>{{codeIndexResult.snapshot_id}}</code></div>
       <p class="muted">Commit {{codeIndexResult.commit_sha}} · Tree {{codeIndexResult.tree_sha}} · {{codeIndexResult.files_found}} source file(s) discovered{{codeIndexResult.truncated?" · truncated by safety limit":""}}</p>
       <ul v-if="codeIndexResult.warnings.length" class="index-warnings"><li v-for="warning in codeIndexResult.warnings" :key="warning">{{warning}}</li></ul>
+     </div>
+     <div v-if="codeIndexResult" class="graph-browser">
+      <div class="graph-heading"><h3>Indexed symbols & relations</h3><button type="button" class="secondary-button" :disabled="busy.graph" @click="loadCodeGraph">{{busy.graph?"Loading…":"Refresh graph view"}}</button></div>
+      <div class="graph-filters">
+       <input v-model="symbolFilter.query" placeholder="Search symbol name"/>
+       <select v-model="symbolFilter.kind"><option value="">All symbol types</option><option value="FUNCTION">Function</option><option value="METHOD">Method</option><option value="STRUCT">Struct</option><option value="INTERFACE">Interface</option><option value="TYPE">Type</option><option value="COMPONENT">Vue component</option></select>
+       <select v-model="edgeRelation"><option value="">All relations</option><option value="CALLS">Calls</option><option value="IMPORTS">Imports</option><option value="DECLARES_ROUTE">Routes</option></select>
+       <button type="button" class="secondary-button" :disabled="busy.graph" @click="loadCodeGraph">Apply filters</button>
+      </div>
+      <div class="graph-columns">
+       <div><h4>Symbols · {{codeSymbols.length}}</h4><div v-for="symbol in codeSymbols" :key="symbol.id" class="graph-item"><strong>{{symbol.name}}</strong><span class="tag">{{symbol.kind}}</span><small>{{symbol.path}}:{{symbol.line_start}}</small><code>{{symbol.qualified_name}}</code></div><p v-if="!codeSymbols.length" class="muted">No symbols matched this filter.</p></div>
+       <div><h4>Relations · {{codeEdges.length}}</h4><div v-for="edge in codeEdges" :key="edge.id" class="graph-item"><strong>{{edge.source_name}} <span class="relation-arrow">→</span> {{edge.target_name||edge.target_ref}}</strong><span class="tag" :class="{enabled:edge.resolution_status==='RESOLVED',warning:edge.resolution_status!=='RESOLVED'}">{{edge.relation_type}} · {{edge.resolution_status}}</span><small>{{edge.source_path}}:{{edge.line_number}}</small></div><p v-if="!codeEdges.length" class="muted">No relations matched this filter.</p></div>
+      </div>
      </div>
      <div v-if="codeFile" class="code-result">
       <div class="code-meta"><span class="tag enabled">Evidence captured</span><span v-if="codeFile.redacted" class="tag warning">Secrets redacted</span></div>
