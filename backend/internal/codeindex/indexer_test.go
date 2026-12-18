@@ -69,6 +69,9 @@ func TestAnalyzeGoTypesResolvesCrossPackageFunctionsAndMethods(t *testing.T) {
 	if !hasLocalImport {
 		t.Fatalf("expected cross-package import edge: %#v", result.Edges)
 	}
+	if result.TypeCheckedPackages != 2 {
+		t.Fatalf("expected both local packages to type-check, got %d warnings=%#v", result.TypeCheckedPackages, result.Warnings)
+	}
 	if len(resolved) != 2 {
 		t.Fatalf("expected both imported function and selected method to resolve; got %#v warnings=%#v", resolved, result.Warnings)
 	}
@@ -85,7 +88,10 @@ func TestAnalyzeKeepsNameOnlyCallsUnresolvedWithoutModuleTypes(t *testing.T) {
 		{Path: "one/one.go", Content: []byte("package one\nfunc helper() {}\nfunc Call() { helper() }\n")},
 		{Path: "two/two.go", Content: []byte("package two\nfunc helper() {}\n")},
 	}
-	result := Analyze(files)
+	result := AnalyzeWithModule(files, "example.com/guard")
+	if result.TypeCheckedPackages != 1 {
+		t.Fatalf("expected only the unrelated package to type-check, got %d packages and warnings %#v", result.TypeCheckedPackages, result.Warnings)
+	}
 	for _, edge := range result.Edges {
 		if edge.RelationType == "CALLS" && edge.TargetRef == "helper" {
 			if edge.Resolution != "UNRESOLVED" || edge.TargetKey != "" {
