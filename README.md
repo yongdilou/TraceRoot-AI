@@ -1,5 +1,21 @@
 # TraceRoot AI
 
+## Final product and implementation blueprint
+
+The authoritative V5 product baseline is documented in the following specifications:
+
+- [Final product requirements](docs/FINAL_PRODUCT_SPEC.md)
+- [Trust and evidence governance](docs/TRUST_AND_EVIDENCE_GOVERNANCE.md)
+- [System Knowledge Model and reconciliation](docs/SYSTEM_KNOWLEDGE_MODEL.md)
+- [Agent workflows and tool policy](docs/AGENT_WORKFLOWS.md)
+- [Security and read-only enforcement](docs/SECURITY_AND_READ_ONLY_SPEC.md)
+- [Data and API contracts](docs/DATA_AND_API_CONTRACTS.md)
+- [Evaluation and acceptance](docs/EVALUATION_AND_ACCEPTANCE.md)
+- [AI coding implementation playbook](docs/AI_CODING_IMPLEMENTATION_PLAYBOOK.md)
+
+These documents are the product/engineering target, not a claim that every capability is currently implemented. See ROADMAP.md and API_SPEC.md for verified implementation status.
+
+
 > Evidence-driven engineering intelligence.
 
 **Core principle:** Understanding determines what the product can do; credibility maintenance determines how long it can survive.
