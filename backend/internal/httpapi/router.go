@@ -70,6 +70,7 @@ func NewRouter(deps Dependencies) *gin.Engine {
 	registerLogRoutes(api, deps.LogSearch)
 	registerRuntimeTraceRoutes(api, deps.RuntimeTraces)
 	registerInvestigationRoutes(api, deps.InvestigationService)
+	registerInvestigationLifecycleRoutes(api, deps.InvestigationService)
 	api.GET("/meta", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{
 			"name": "TraceRoot AI", "api_version": "v1", "release": "foundation",
@@ -105,6 +106,9 @@ func NewRouter(deps Dependencies) *gin.Engine {
 			implemented = append(implemented, "investigation_intake")
 			if deps.InvestigationService.EventsEnabled() {
 				implemented = append(implemented, "investigation_event_timeline")
+			}
+			if deps.InvestigationService.LifecycleEnabled() {
+				implemented = append(implemented, "hypothesis_evidence_lifecycle", "hypothesis_status_transitions", "investigation_hypothesis_report_read")
 			}
 		}
 		c.JSON(http.StatusOK, gin.H{

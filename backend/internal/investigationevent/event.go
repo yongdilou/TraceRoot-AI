@@ -19,6 +19,7 @@ const (
 	ActorAgent     ActorType = "AGENT"
 	ActorSystem    ActorType = "SYSTEM"
 	ActorConnector ActorType = "CONNECTOR"
+	ActorAnonymous ActorType = "ANONYMOUS"
 )
 
 const (
@@ -191,7 +192,7 @@ func validEventType(v EventType) bool {
 
 func validActor(v ActorType) bool {
 	switch v {
-	case ActorHuman, ActorAgent, ActorSystem, ActorConnector:
+	case ActorHuman, ActorAgent, ActorSystem, ActorConnector, ActorAnonymous:
 		return true
 	default:
 		return false
