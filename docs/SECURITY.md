@@ -35,3 +35,7 @@ Test write APIs, unapproved indices, expanded time windows, project-scope bypass
 ## Foundation deployment limitation
 
 The first release does not yet include user authentication or full RBAC/ABAC enforcement. Docker Compose therefore binds published ports to 127.0.0.1 and is intended for local development only. Do not expose this stack to a shared network or production environment until identity, authorization, TLS, secret management and audit policies are implemented and reviewed.
+
+## Implemented bounded log search behavior
+
+The first log-search adapter accepts only a configured base origin and a non-empty index allowlist. Its API accepts typed anchors (request ID, trace ID, business ID or service) and a bounded RFC3339 time window; callers cannot submit arbitrary Elasticsearch DSL or URLs. The adapter rejects writes, scripts/runtime mappings, unapproved indices, redirects and oversized responses. Sensitive values in returned `_source` fields are redacted recursively before they are persisted as evidence payloads. Elasticsearch must still use a server-side read-only role; application checks are defense in depth.
