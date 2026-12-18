@@ -79,16 +79,15 @@ func TestReadFileRejectsUnsafeReferences(t *testing.T) {
 }
 
 func TestReadFileRejectsRepositorySymlinkEscape(t *testing.T) {
-	root, commit, _, repoDir := newTestMirror(t)
+	root, commit, _, _ := newTestMirror(t)
 	outside := t.TempDir()
 	link := filepath.Join(root, "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
-	if err := os.Symlink(repoDir, link); err != nil { t.Skipf("symlink unavailable: %v", err) }
+	if err := os.Symlink(outside, link); err != nil { t.Skipf("symlink unavailable: %v", err) }
 	client, err := NewClient(root, "git", 1024)
 	if err != nil { t.Fatal(err) }
 	if _, err := client.ReadFile(context.Background(), "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", commit, "internal/handler.go"); err == nil {
 		t.Fatal("repository symlink must not escape configured mirror root")
 	}
-	_ = outside
 }
 
 func TestReadFileRejectsOversizedBlob(t *testing.T) {
