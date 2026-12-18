@@ -260,27 +260,35 @@ func resolveGoCallsWithTypes(files []SourceFile, modulePath string, result *Resu
 						if !ok {
 							return true
 						}
-						obj := calledObject(call, info)
-						fn, ok := obj.(*types.Func)
-						if !ok || fn.Pkg() == nil {
-							return true
-						}
-						targetPackage := checkedPackages[fn.Pkg().Path()]
-						if targetPackage == nil {
-							return true
-						}
-						targetKey := targetPackage.objects[fn.Pos()]
-						if targetKey == "" {
-							return true
-						}
 						line := group.fset.Position(call.Pos()).Line
-						targetRef := exprName(call.Fun)
-						for edgeIndex := range result.Edges {
-							edge := &result.Edges[edgeIndex]
-							if edge.RelationType == "CALLS" && edge.SourceKey == sourceKey &&
-								edge.LineNumber == line && edge.TargetRef == targetRef {
-								edge.TargetKey = targetKey
-								edge.Resolution = "RESOLVED"
+						resolveLocalReference := func(relationType string, targetRef string, expression ast.Expr) {
+							obj := referencedObject(expression, info)
+							fn, ok := obj.(*types.Func)
+							if !ok || fn.Pkg() == nil {
+								return
+							}
+							targetPackage := checkedPackages[fn.Pkg().Path()]
+							if targetPackage == nil {
+								return
+							}
+							targetKey := targetPackage.objects[fn.Pos()]
+							if targetKey == "" {
+								return
+							}
+							for edgeIndex := range result.Edges {
+								edge := &result.Edges[edgeIndex]
+								if edge.RelationType == relationType && edge.SourceKey == sourceKey &&
+									edge.LineNumber == line && edge.TargetRef == targetRef {
+									edge.TargetKey = targetKey
+									edge.Resolution = "RESOLVED"
+								}
+							}
+						}
+						resolveLocalReference("CALLS", exprName(call.Fun), call.Fun)
+						if len(call.Args) > 1 {
+							handlerRef := exprName(call.Args[1])
+							if handlerRef != "" {
+								resolveLocalReference("ROUTE_HANDLES", handlerRef, call.Args[1])
 							}
 						}
 						return true
@@ -299,35 +307,26 @@ func resolveGoCallsWithTypes(files []SourceFile, modulePath string, result *Resu
 	return checkedCount, warnings
 }
 
-func calledObject(call *ast.CallExpr, info *types.Info) types.Object {
-	switch fun := call.Fun.(type) {
+func referencedObject(expression ast.Expr, info *types.Info) types.Object {
+	switch value := expression.(type) {
 	case *ast.Ident:
-		return info.Uses[fun]
+		return info.Uses[value]
 	case *ast.SelectorExpr:
-		if selection := info.Selections[fun]; selection != nil {
+		if selection := info.Selections[value]; selection != nil {
 			return selection.Obj()
 		}
-		return info.Uses[fun.Sel]
+		return info.Uses[value.Sel]
 	case *ast.IndexExpr:
-		switch expression := fun.X.(type) {
-		case *ast.Ident:
-			return info.Uses[expression]
-		case *ast.SelectorExpr:
-			if selection := info.Selections[expression]; selection != nil {
-				return selection.Obj()
-			}
-			return info.Uses[expression.Sel]
-		}
+		return referencedObject(value.X, info)
 	case *ast.IndexListExpr:
-		switch expression := fun.X.(type) {
-		case *ast.Ident:
-			return info.Uses[expression]
-		case *ast.SelectorExpr:
-			if selection := info.Selections[expression]; selection != nil {
-				return selection.Obj()
-			}
-			return info.Uses[expression.Sel]
-		}
+		return referencedObject(value.X, info)
+	case *ast.ParenExpr:
+		return referencedObject(value.X, info)
+	default:
+		return nil
 	}
-	return nil
+}
+
+func calledObject(call *ast.CallExpr, info *types.Info) types.Object {
+	return referencedObject(call.Fun, info)
 }
