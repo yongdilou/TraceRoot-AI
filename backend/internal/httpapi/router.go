@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/investigation"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/codegraph"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/logsearch"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/project"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/repository"
@@ -23,6 +24,7 @@ type Dependencies struct {
 	RepositoryService    *repository.Service
 	CodeReadService      *sourcecode.Service
 	CodeIndexService     *sourceindex.Service
+	CodeGraphService     *codegraph.Service
 	LogSearch            *logsearch.Service
 	InvestigationService *investigation.Service
 	Logger               *slog.Logger
@@ -62,6 +64,7 @@ func NewRouter(deps Dependencies) *gin.Engine {
 	registerRepositoryRoutes(api, deps.RepositoryService)
 	registerCodeRoutes(api, deps.CodeReadService)
 	registerCodeIndexRoutes(api, deps.CodeIndexService)
+	registerCodeGraphRoutes(api, deps.CodeGraphService)
 	registerLogRoutes(api, deps.LogSearch)
 	registerInvestigationRoutes(api, deps.InvestigationService)
 	api.GET("/meta", func(c *gin.Context) {
@@ -85,6 +88,9 @@ func NewRouter(deps Dependencies) *gin.Engine {
 		}
 		if deps.CodeIndexService != nil {
 			implemented = append(implemented, "commit_scoped_structural_code_indexing")
+		}
+		if deps.CodeGraphService != nil {
+			implemented = append(implemented, "commit_scoped_symbol_and_edge_queries")
 		}
 		if deps.LogSearch != nil {
 			implemented = append(implemented, "bounded_log_search_with_evidence_capture")
