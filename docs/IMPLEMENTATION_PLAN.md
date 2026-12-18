@@ -1,29 +1,63 @@
 # AI Coding Implementation Plan
 
-## Operating mode
-Use vertical slices, not mass scaffolding. Inspect before changing. Implement one phase, run tests, report limitations and continue only after acceptance. Never present a stub, mock or planned contract as implemented.
+This plan supersedes earlier ordering that implied all code understanding must be complete before the first useful investigation can ship.
 
-## Sprints
-A — Bootstrap: Go API, config, logging, health/readiness, Vue shell, PostgreSQL, Redis, Docker Compose and CI.
+## Principles
+- Separate technical prerequisites from value delivery.
+- Build trust/source/read-only primitives first, then deliver a narrow investigation vertical slice.
+- Keep capability status as implemented, partial, planned or disabled.
+- Implement one vertical slice at a time; no mass scaffolding.
+- Every task has acceptance criteria, evidence, authorization, audit and tests.
 
-B — Project/source registry: project, repository, environment, service, index registry, secret references, connection tests, audit and boundary charter.
+## EPIC A — Security and deployment boundary (release gate)
+Authentication, RBAC/ABAC, secret references, authenticated OTLP, project-scoped access, TLS/egress, export controls and audit identity. Until complete, local-only deployment.
 
-C — Read-only ES: ES 7.7.1 adapter, query builder/policy, index/time/size allowlists, redaction and audit. Verify writes are denied by policy and credentials.
+## EPIC B — Provenance and taint enforcement
+Typed provenance, source authority scope, integrity method, independence groups, transformation lineage, taint propagation; review stores exact claim revision and evidence manifest. Approval never clears taint.
 
-D — Git forensics: controlled read-only mirror, commit/file/symbol lookup, log/show/diff/blame pinned to exact commit.
+## EPIC C — Investigation lifecycle
+Claim/Evidence APIs, hypothesis attach/list, discriminating checks, state transitions, reviewer decision, completion gate, resumable workflow and report evidence manifest.
 
-E — Investigation MVP: state machine, orchestrator, steps/checkpoints, hypotheses, supporting/contradicting evidence and reports. Validate both historical golden cases and unknown handling.
+## EPIC D — First value wedge: historic investigations
+End-to-end logistics and invoice cases with deployment mapping, timeline, code navigation, hypotheses, counter-evidence, unknowns and report. Smoke/evaluation baseline, not accuracy proof.
 
-F — Minimal Code Graph: Go AST/go-types and Vue/TS parser adapters, routes, symbols, APIs, selected cross-layer edges and parser versions.
+## EPIC E — Deployment and observability truth
+Per-instance deployment inventory, build/image identity, build provenance, config/flag snapshots, sampling/retention/coverage metrics and VERSION_UNRESOLVED handling.
 
-G — Requirement reverse engineering: atomic claims, taxonomy and review workflow. Approval must not auto-promote inferred content.
+## EPIC F — Evidence lifecycle and correction
+Redacted snapshots, blob/symbol anchors, reanchor events, stale/expired propagation, dependent report/test/suppression impact and atomic knowledge snapshot.
 
-H — Continuous reconciliation: Git change ingestion, impact closure, content-addressed caches, evidence reanchoring, immutable snapshots and full reconciliation.
+## EPIC G — Conflict and negative knowledge
+Conflict lifecycle, typed relation rules, expected behavior/false positive/accepted risk/inconclusive records, scoped expiry and invalidation.
 
-I — Patrol/governance: scheduler, anomaly fingerprints, negative knowledge, conflicts, correction propagation, shadow mode and evaluation dataset.
+## EPIC H — Code reverse engineering and requirements
+Extend current bounded indexer: TypeScript compiler-backed parsing, workspace support, handler/service/repository semantics, frontend action/state extraction, cross-layer contract graph, atomic requirement claims and review.
+
+## EPIC I — Continuous reconciliation
+Git change ingestion, base/target manifests, symbol hashes, impact closure, content-addressed cache, parser-upgrade full reparse, full reconciliation and atomic publish.
+
+## EPIC J — Patrol
+Schedules/time zones, durable checkpoints, log normalization, anomaly fingerprints, negative-knowledge gates, budgets, shadow mode and escalation.
+
+## EPIC K — Evaluation and attention/cost governance
+Positive/negative/hard-negative/unknown data, double annotation, calibration, reviewer queue economics, correction cost and human-vs-agent baseline.
+
+## Recommended execution order
+
+1. EPIC A security gate for any shared/production exposure.
+2. EPIC B provenance/taint enforcement.
+3. EPIC C investigation lifecycle and Claim/Evidence closure.
+4. EPIC D first two real investigations (value wedge).
+5. EPIC E deployment and observability truth.
+6. EPIC F evidence correction.
+7. EPIC G conflict and negative knowledge.
+8. EPIC H scoped code reverse engineering and requirements.
+9. EPIC I reconciliation.
+10. EPIC J patrol.
+11. EPIC K evaluation and economic tuning.
+
+Some parser work can proceed in parallel, but no production patrol or authoritative requirement drift should depend on unverified claims.
 
 ## Definition of done
-Acceptance criteria, updated domain/API contract, migration if needed, unit/integration/security tests, observability/audit, docs/run instructions and known limitations.
 
-## Coding-agent rules
-Read architecture and trust charter first. Inspect existing code. Do not add arbitrary shell or unrestricted HTTP tools. LLM output is candidate data; deterministic validators enforce schema and policy. Preserve unknown/conflicting/stale/tainted states. Characterization tests do not prove business correctness. Untrusted tests run only in an isolated sandbox. Use the smallest implementation that closes the current vertical slice.
+Acceptance criteria, additive migration, unit/integration/security tests, audit/metrics, docs, capability status and known limitations. Tests are only marked passed if run and observed.

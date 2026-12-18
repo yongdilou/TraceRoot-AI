@@ -1,7 +1,7 @@
 # Architecture
 
 ## Decisions
-Go modular monolith; API/worker/scheduler may be separate processes from one codebase. Vue 3 + TypeScript. PostgreSQL is transactional source of truth; Redis is cache/coordination. Elasticsearch is external log source through a constrained adapter. Git source mirrors are read-only for analysis; ingestion is separately controlled. Redacted evidence snapshots use encrypted object storage. LLM calls use provider adapters and policy-enforcing Tool Gateway. Relational typed graph tables first; consider graph DB only after measured need.
+Go modular monolith; API/worker/scheduler may be separate processes from one codebase. Vue 3 + TypeScript. PostgreSQL is transactional source of truth; Redis is cache/coordination. Elasticsearch is an external log source through a constrained adapter. Git source mirrors are read-only for analysis; ingestion is separately controlled. Redacted evidence snapshots use encrypted object storage. LLM calls use provider adapters and a policy-enforcing Tool Gateway. Relational typed graph tables first; consider a graph DB only after measured need.
 
 ## Planes
 - Source: Git, ES, deployment metadata, config/feature flags, tests and approved business documents.
@@ -28,17 +28,26 @@ flowchart TB
  SCHED[Scheduler] --> OUTBOX
 ```
 
-## Graphs
-Code Graph: repository, commit, file, symbol, package, route, handler, service, repository, model, proto, table/index, event and test. Edges include CONTAINS, DEFINES, CALLS, CALLS_API, IMPORTS, DECLARES_ROUTE, ROUTE_HANDLES, MATCHES_ROUTE, ROUTES_TO, READS_FROM, WRITES_TO, PUBLISHES, SUBSCRIBES and TESTS. Call cycles are valid.
+## Graphs and trust
 
-Business Graph: domain, capability, role, entity, process, activity, rule, state, event, requirement and exception. Edges include BELONGS_TO, TRIGGERS, TRANSITIONS_TO, REQUIRES, IMPLEMENTED_BY and APPROVED_BY.
+Code Graph describes repository/file/symbol/route/API/data-access structure. Business Graph describes domains, actors, processes, rules, entities and requirements. Runtime Graph describes deployments, instances, requests, traces, events and observations. All graph edges carry typed relation family, source evidence, snapshot and resolution status.
 
-Runtime Graph: environment, deployment, instance, request, trace, span, event, entity, log, query, error and data observation. Every inferred edge records correlation basis and uncertainty.
+Temporal precedence is not causality. Same-request is correlation, not causality. Code call cycles can be valid recursion. Relation constraints are validated per family.
 
-Relation families are structural, epistemic, temporal, causal, identity, provenance and governance. Temporal order alone does not prove causality. Validate cycles per relation family.
+Claim epistemic, approval, implementation validation and evidence lifecycle are separate. Provenance and taint propagate through derived content. Human review does not sanitize untrusted sources. Conflicts and negative knowledge are first-class records. Knowledge correction creates a new immutable revision and propagates revalidation.
 
 ## Deployment identity
-Prefer build metadata, image digest, build ID, VCS revision and per-instance deployment windows. Source fingerprinting is fallback, not proof. A rollout can run multiple commits; ambiguous mapping must produce a candidate set and VERSION_UNRESOLVED.
+
+Prefer signed build provenance, image digest, build ID, VCS revision and per-instance deployment windows. Source fingerprinting is fallback, not proof. A rollout can run multiple commits; ambiguous mapping must produce a candidate set and VERSION_UNRESOLVED.
 
 ## Reconciliation
+
 Reparse changed blobs, compute symbol hashes and dependency impact closure, reevaluate dependent claims/tests/reports, reanchor code evidence and publish a new immutable snapshot atomically. Parser upgrades trigger full reparse. Periodic full reconciliation detects incremental drift. On failure preserve previous active snapshot.
+
+## Security boundary
+
+Agent tools cannot expose arbitrary shell, URL, SQL, raw ES DSL, Git writes or credentials. ES source account and Git mirror are independently read-only. OTLP ingress needs authentication and project scoping before any shared/production exposure. The current foundation is local-development-only until AuthN/AuthZ and other release gates pass.
+
+## Current implementation status
+
+See API_SPEC.md and ROADMAP.md. A documented architecture is not proof that the component is implemented. Cross-layer semantic understanding, full deployment attestation, auth/RBAC, autonomous investigation and scheduled patrol remain incomplete until verified by code and tests.
