@@ -117,7 +117,7 @@ func (c *Client) resolveRepository(repositoryID string) (string, error) {
 
 func validRepoPath(value string) bool {
 	if value == "" || strings.HasPrefix(value, "/") || strings.Contains(value, "\\") ||
-		strings.ContainsRune(value, 0) || strings.ContainsAny(value, ":\\n\\r") {
+		strings.ContainsRune(value, 0) || strings.ContainsAny(value, ":\n\r") {
 		return false
 	}
 	clean := path.Clean(value)
@@ -192,31 +192,33 @@ func (c *Client) safeEnvironment() []string {
 
 func isGitRepository(dir string) bool {
 	gitDir := filepath.Join(dir, ".git")
+	var objectsDir string
 	if info, err := os.Lstat(gitDir); err == nil {
 		// Do not follow .git symlinks or support gitfile worktrees: either can
 		// redirect object reads outside the configured mirror root.
 		if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
 			return false
 		}
-		alternates := filepath.Join(gitDir, "objects", "info", "alternates")
-		if data, err := os.ReadFile(alternates); err == nil && len(bytes.TrimSpace(data)) > 0 {
-			return false
-		} else if err != nil && !os.IsNotExist(err) {
-			return false
-		}
-		return true
+		objectsDir = filepath.Join(gitDir, "objects")
 	} else if !os.IsNotExist(err) {
 		return false
+	} else {
+		// Also support bare mirrors; reject symlinks in control directories.
+		head, headErr := os.Lstat(filepath.Join(dir, "HEAD"))
+		objects, objectsErr := os.Lstat(filepath.Join(dir, "objects"))
+		refs, refsErr := os.Lstat(filepath.Join(dir, "refs"))
+		if headErr != nil || objectsErr != nil || refsErr != nil ||
+			!head.Mode().IsRegular() || head.Mode()&os.ModeSymlink != 0 ||
+			!objects.IsDir() || objects.Mode()&os.ModeSymlink != 0 ||
+			!refs.IsDir() || refs.Mode()&os.ModeSymlink != 0 {
+			return false
+		}
+		objectsDir = filepath.Join(dir, "objects")
 	}
-
-	// Also support bare mirrors; reject symlinks in their control directories.
-	head, headErr := os.Lstat(filepath.Join(dir, "HEAD"))
-	objects, objectsErr := os.Lstat(filepath.Join(dir, "objects"))
-	refs, refsErr := os.Lstat(filepath.Join(dir, "refs"))
-	if headErr != nil || objectsErr != nil || refsErr != nil {
+	// Alternates can make Git read object databases outside this mirror.
+	alternates := filepath.Join(objectsDir, "info", "alternates")
+	if _, err := os.Lstat(alternates); err == nil || !os.IsNotExist(err) {
 		return false
 	}
-	return head.Mode().IsRegular() && head.Mode()&os.ModeSymlink == 0 &&
-		objects.IsDir() && objects.Mode()&os.ModeSymlink == 0 &&
-		refs.IsDir() && refs.Mode()&os.ModeSymlink == 0
+	return true
 }
