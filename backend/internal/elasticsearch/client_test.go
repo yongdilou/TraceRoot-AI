@@ -73,3 +73,10 @@ func TestRedactSourceRecursively(t *testing.T) {
 	}
 	if source["customer_email"]!="user@example.com" { t.Fatal("redaction must not mutate caller-owned data") }
 }
+
+func TestNewClientRequiresAnExplicitIndexAllowlist(t *testing.T) {
+	_, err := NewClient(Config{BaseURL: "http://127.0.0.1:9200"})
+	if err == nil {
+		t.Fatal("empty index allowlist must fail closed")
+	}
+}
