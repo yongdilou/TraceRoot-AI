@@ -24,7 +24,7 @@ Snapshots are immutable and redacted before model submission.
 - `source_snapshots` identifies repository + commit SHA + tree SHA + parser version and stores `type_checked_packages`, the number of Go packages that completed type checking for this snapshot.
 - `code_source_files` records each indexed path, Git blob SHA, content SHA-256, language, size and parse status.
 - `code_symbols` stores file/package/function/method/type/field/component declarations with stable snapshot-local keys and source line hints.
-- `code_edges` stores typed `IMPORTS`, `CALLS` and `DECLARES_ROUTE` relationships. `resolution_status` is `RESOLVED`, `UNRESOLVED` or `AMBIGUOUS`; unresolved references remain visible instead of being guessed into links. Go call edges become `RESOLVED` only when `go/types` maps the call object to a concrete source declaration in the same indexed snapshot.
+- `code_edges` stores typed `IMPORTS`, `CALLS`, `DECLARES_ROUTE` and `ROUTE_HANDLES` relationships. `resolution_status` is `RESOLVED`, `UNRESOLVED` or `AMBIGUOUS`; unresolved references remain visible instead of being guessed into links. Go call and route-handler edges become `RESOLVED` only when `go/types` maps the referenced object to a concrete source declaration in the same indexed snapshot.
 - Index writes are transactional per snapshot. Re-indexing the same commit replaces its derived source-file/symbol/edge rows and retains the stable snapshot record.
 - Structural indexing stores metadata and hashes, not complete source bodies. Parser version is part of the snapshot provenance.
 - Read endpoints scope every query through the registered repository UUID plus full commit SHA; symbol search and edge browsing use bounded pagination. Relation types and resolution statuses are allowlisted.
