@@ -13,11 +13,11 @@ import (
 )
 
 var (
-	tsImportPattern = regexp.MustCompile("(?m)^\\s*import\\s+(?:[^;\\n]*?\\s+from\\s+)?[\"']([^\"']+)[\"']")
-	tsFunctionPattern = regexp.MustCompile("(?m)^\\s*(?:export\\s+)?(?:default\\s+)?(?:async\\s+)?function\\s+([A-Za-z_$][A-Za-z0-9_$]*)\\s*\\(")
-	tsClassPattern = regexp.MustCompile("(?m)^\\s*(?:export\\s+)?(?:abstract\\s+)?class\\s+([A-Za-z_$][A-Za-z0-9_$]*)")
-	tsTypePattern = regexp.MustCompile("(?m)^\\s*(?:export\\s+)?(?:interface|type)\\s+([A-Za-z_$][A-Za-z0-9_$]*)")
-	tsArrowPattern = regexp.MustCompile("(?m)^\\s*(?:export\\s+)?(?:const|let|var)\\s+([A-Za-z_$][A-Za-z0-9_$]*)\\s*=\\s*(?:async\\s*)?(?:\\([^;\\n]*?\\)|[A-Za-z_$][A-Za-z0-9_$]*)\\s*=>")
+	tsImportPattern = regexp.MustCompile("(?m)^[ \\t]*import\\s+(?:[^;\\n]*?\\s+from\\s+)?[\"']([^\"']+)[\"']")
+	tsFunctionPattern = regexp.MustCompile("(?m)^[ \\t]*(?:export\\s+)?(?:default\\s+)?(?:async\\s+)?function\\s+([A-Za-z_$][A-Za-z0-9_$]*)\\s*\\(")
+	tsClassPattern = regexp.MustCompile("(?m)^[ \\t]*(?:export\\s+)?(?:abstract\\s+)?class\\s+([A-Za-z_$][A-Za-z0-9_$]*)")
+	tsTypePattern = regexp.MustCompile("(?m)^[ \\t]*(?:export\\s+)?(?:interface|type)\\s+([A-Za-z_$][A-Za-z0-9_$]*)")
+	tsArrowPattern = regexp.MustCompile("(?m)^[ \\t]*(?:export\\s+)?(?:const|let|var)\\s+([A-Za-z_$][A-Za-z0-9_$]*)\\s*=\\s*(?:async\\s*)?(?:\\([^;\\n]*?\\)|[A-Za-z_$][A-Za-z0-9_$]*)\\s*=>")
 	tsRoutePattern = regexp.MustCompile("(?i)\\b(?:router|app|server)\\.(get|post|put|patch|delete|all)\\s*\\(\\s*[\"']([^\"']+)[\"']")
 )
 
