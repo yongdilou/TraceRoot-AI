@@ -45,6 +45,13 @@ watch(selectedProjectId, async (value, previous) => {
  if(value && canRepository.value) await loadRepositories();
 });
 
+watch(selectedRepositoryId, (value, previous) => {
+ if(value!==previous){
+  codeFile.value=null;
+  codeIndexResult.value=null;
+ }
+});
+
 async function request<T>(url:string,init?:RequestInit):Promise<T>{
  const res=await fetch(url,{...init,headers:{"Content-Type":"application/json",...(init?.headers??{})}});
  const body=await res.json().catch(()=>({}));
