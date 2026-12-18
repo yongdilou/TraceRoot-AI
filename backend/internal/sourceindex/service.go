@@ -52,6 +52,7 @@ type Response struct {
 	CommitSHA     string
 	TreeSHA       string
 	ParserVersion string
+	TypeCheckedPackages int
 	Status        string
 	FilesFound    int
 	FilesIndexed  int
@@ -171,7 +172,8 @@ func (s *Service) Index(ctx context.Context, repositoryID, commitSHA string, max
 	}
 	return Response{
 		SnapshotID: snapshotID, RepositoryID: registered.ID, CommitSHA: tree.CommitSHA,
-		TreeSHA: tree.TreeSHA, ParserVersion: result.ParserVersion, Status: status,
+		TreeSHA: tree.TreeSHA, ParserVersion: result.ParserVersion,
+		TypeCheckedPackages: result.TypeCheckedPackages, Status: status,
 		FilesFound: filesFound, FilesIndexed: len(result.Files),
 		Symbols: len(result.Symbols), Edges: len(result.Edges),
 		Truncated: truncated, Warnings: result.Warnings,
