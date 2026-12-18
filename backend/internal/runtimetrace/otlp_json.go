@@ -62,6 +62,7 @@ var allowedSpanAttributes = map[string]bool{
 	"rpc.service": true,
 	"rpc.method": true,
 	"http.request.method": true,
+	"http.route": true,
 	"http.response.status_code": true,
 	"db.system": true,
 	"db.operation.name": true,
@@ -154,8 +155,15 @@ func normalizeSpan(source otlpSpan, serviceName, namespace, version, deploymentI
 		if !allowedSpanAttributes[attribute.Key] || attribute.Value.StringValue == nil {
 			continue
 		}
-		value := boundedString(strings.TrimSpace(*attribute.Value.StringValue), 256)
+		maxLength := 256
+		if attribute.Key == "http.route" {
+			maxLength = 512
+		}
+		value := boundedString(strings.TrimSpace(*attribute.Value.StringValue), maxLength)
 		if value != "" {
+			if attribute.Key == "http.request.method" {
+				value = strings.ToUpper(value)
+			}
 			attributes[attribute.Key] = value
 		}
 	}
