@@ -33,6 +33,7 @@ func registerCodeGraphRoutes(api *gin.RouterGroup, service *codegraph.Service) {
 			"tree_sha": summary.TreeSHA,
 			"parser_version": summary.ParserVersion,
 			"status": summary.Status,
+			"type_checked_packages": summary.TypeCheckedPackages,
 			"created_at": summary.CreatedAt,
 			"files": summary.Files,
 			"symbols": summary.Symbols,
