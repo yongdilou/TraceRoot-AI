@@ -24,7 +24,6 @@ type packageGroup struct {
 	importPath string
 	fset       *token.FileSet
 	files      []*ast.File
-	sources    map[string]SourceFile
 	deps       map[string]bool
 	parseErr   error
 }
@@ -66,6 +65,7 @@ func AnalyzeWithModule(files []SourceFile, modulePath string) Result {
 		return result
 	}
 	checked, warnings := resolveGoCallsWithTypes(files, modulePath, &result)
+	result.TypeCheckedPackages = checked
 	if len(warnings) > 0 {
 		result.Partial = true
 		result.Warnings = append(result.Warnings, warnings...)
@@ -73,13 +73,11 @@ func AnalyzeWithModule(files []SourceFile, modulePath string) Result {
 			result.Warnings = result.Warnings[:50]
 		}
 	}
-	_ = checked
 	return result
 }
 
 func resolveGoCallsWithTypes(files []SourceFile, modulePath string, result *Result) (int, []string) {
 	groups := make(map[string]*packageGroup)
-	fileGroup := make(map[string]string)
 	warnings := make([]string, 0)
 
 	for _, source := range files {
@@ -103,7 +101,6 @@ func resolveGoCallsWithTypes(files []SourceFile, modulePath string, result *Resu
 			group = &packageGroup{
 				importPath: importPath,
 				fset: token.NewFileSet(),
-				sources: make(map[string]SourceFile),
 				deps: make(map[string]bool),
 			}
 			groups[key] = group
@@ -122,8 +119,6 @@ func resolveGoCallsWithTypes(files []SourceFile, modulePath string, result *Resu
 			group.parseErr = sharedErr
 		}
 		group.files = append(group.files, sharedFile)
-		group.sources[source.Path] = source
-		fileGroup[source.Path] = key
 		for _, imported := range sharedFile.Imports {
 			importPath, unquoteErr := strconv.Unquote(imported.Path.Value)
 			if unquoteErr == nil && (importPath == modulePath || strings.HasPrefix(importPath, modulePath+"/")) {
@@ -234,8 +229,6 @@ func resolveGoCallsWithTypes(files []SourceFile, modulePath string, result *Resu
 						kind = "METHOD"
 						qualified = exprName(fn.Recv.List[0].Type) + "." + fn.Name.Name
 					}
-					symbolKey := "go:" + astFile.Name.Name
-					_ = symbolKey
 					filePath := group.fset.Position(fn.Pos()).Filename
 					objectKeys[fn.Name.Pos()] = "go:" + filePath + ":" + kind + ":" + qualified + ":" + strconv.Itoa(start)
 				}
