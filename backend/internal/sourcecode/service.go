@@ -1,10 +1,10 @@
 package sourcecode
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"regexp"
-	"strings"
 	"unicode/utf8"
 
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/gitreadonly"
@@ -70,7 +70,7 @@ func (s *Service) ReadFile(ctx context.Context, repositoryID, commitSHA, filePat
 	if err != nil {
 		return File{}, err
 	}
-	if !utf8.Valid(snapshot.Content) {
+	if !utf8.Valid(snapshot.Content) || bytes.IndexByte(snapshot.Content, 0) >= 0 {
 		return File{}, ErrBinaryFile
 	}
 	content := redactSource(string(snapshot.Content))
@@ -96,5 +96,5 @@ func redactSource(content string) string {
 	redacted = credentialPattern.ReplaceAllString(redacted, "${1}[REDACTED]${3}")
 	redacted = bearerPattern.ReplaceAllString(redacted, "${1}[REDACTED]")
 	redacted = githubTokenPattern.ReplaceAllString(redacted, "[REDACTED GITHUB TOKEN]")
-	return strings.TrimSuffix(redacted, "\x00")
+	return redacted
 }
