@@ -24,6 +24,7 @@ import (
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/repository"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/sourcecode"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/sourceindex"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/runtimetrace"
 )
 
 func main() {
@@ -84,8 +85,10 @@ func main() {
 	}
 
 	var investigationService *investigation.Service
+	var runtimeTraceService *runtimetrace.Service
 	if pool != nil {
 		investigationService = investigation.NewService(postgres.NewInvestigationRepository(pool))
+		runtimeTraceService = runtimetrace.NewService(postgres.NewEvidenceRepository(pool))
 	}
 
 	var logsService *logsearch.Service
@@ -132,6 +135,7 @@ func main() {
 		CodeIndexService: codeIndexService,
 		CodeGraphService: codeGraphService,
 		LogSearch: logsService,
+		RuntimeTraces: runtimeTraceService,
 		InvestigationService: investigationService,
 		Logger: logger,
 	})
