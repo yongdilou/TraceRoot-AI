@@ -48,3 +48,28 @@ func TestNormalizeRejectsInvalidProjectAndLimit(t *testing.T) {
 	base.Limit=101
 	if _,err:=Normalize(base); err==nil { t.Fatal("expected excessive limit rejection") }
 }
+
+func TestNormalizeRejectsMultiIndexAndWildcardInputs(t *testing.T) {
+	now:=time.Now().UTC()
+	for _, index:=range []string{"app-*","app-a,secret","app/a","UpperCase","../logs"} {
+		input:=SearchInput{
+			ProjectID:"d9428888-122b-4c91-b2c5-7e4f2e7f4c11",
+			Index:index,From:now.Add(-time.Minute).Format(time.RFC3339),
+			To:now.Format(time.RFC3339),RequestID:"req",
+		}
+		if _,err:=Normalize(input);err==nil {t.Fatalf("expected index %q to be rejected",index)}
+	}
+}
+
+func TestBuildQueryRejectsUnsafeConfiguredFieldNames(t *testing.T) {
+	now:=time.Now().UTC()
+	input,err:=Normalize(SearchInput{
+		ProjectID:"d9428888-122b-4c91-b2c5-7e4f2e7f4c11",Index:"app-logs",
+		From:now.Add(-time.Minute).Format(time.RFC3339),To:now.Format(time.RFC3339),
+		RequestID:"req",
+	})
+	if err!=nil {t.Fatal(err)}
+	fields:=DefaultFieldNames()
+	fields.RequestID="request_id] } , \"match_all\": {"
+	if _,err:=BuildQuery(input,fields);err==nil {t.Fatal("unsafe configured field name must be rejected")}
+}
