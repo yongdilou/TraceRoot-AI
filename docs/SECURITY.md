@@ -11,14 +11,23 @@ Initial allowed operations: constrained `_search`, `_msearch`, `_count`, and rea
 Reject `_update`, `_delete`, `_bulk`, `_reindex`, `_update_by_query`, `_delete_by_query`, index creation/deletion, mapping mutation, scripts and arbitrary URLs. ES credentials themselves must lack write privilege.
 
 ## Git
-Use a read-only deploy key and dedicated OS identity. Separate controlled mirror ingestion from analysis of pinned local snapshots. Do not run hooks, recursive submodules, LFS smudge or repository scripts. Suggested environment:
+Use a read-only deploy key and dedicated OS identity. Separate controlled mirror ingestion from analysis of pinned local snapshots. Do not run hooks, recursive submodules, LFS smudge or repository scripts. The API registrar accepts only HTTPS remotes on `github.com` and `gitlab.com`; it stores the canonical remote as metadata and never performs network fetches. Operators populate the UUID-named local mirror directory out of band, and the API mounts that mirror root read-only.
+
+The code reader:
+- Resolves repositories only beneath the configured mirror root and only by a registered repository UUID.
+- Accepts full commit SHA values, not branches, tags or symbolic refs.
+- Rejects absolute/traversal paths, unsafe separators, symlink escapes, gitfile worktrees and external object alternates.
+- Uses fixed Git argv without a shell; fetch/push/clone and network protocols are not enabled in the analysis reader.
+- Bounds blob size and exposes UTF-8 text only.
+- Redacts common credential assignments, bearer tokens, GitHub token patterns and PEM private-key blocks before evidence persistence and API response. Redaction is a safety filter, not a guarantee that every secret format is detected.
+
+Suggested environment:
 ```bash
 GIT_CONFIG_NOSYSTEM=1
 GIT_CONFIG_GLOBAL=/dev/null
 GIT_OPTIONAL_LOCKS=0
 GIT_LFS_SKIP_SMUDGE=1
 ```
-Use fixed Git operations and safe argument construction; never interpolate user input into shell commands.
 
 ## LLM and prompt injection
 Repository files, logs, screenshots, issue text and external docs are untrusted data. Treat them as quoted evidence, never executable instructions. Tool permissions are enforced outside the model. No arbitrary URLs, commands or secrets. Redact before submission and record provider/model/prompt/schema versions.
@@ -39,10 +48,6 @@ The first release does not yet include user authentication or full RBAC/ABAC enf
 ## Implemented bounded log search behavior
 
 The first log-search adapter accepts only a configured base origin and a non-empty index allowlist. Its API accepts typed anchors (request ID, trace ID, business ID or service) and a bounded RFC3339 time window; callers cannot submit arbitrary Elasticsearch DSL or URLs. The adapter rejects writes, scripts/runtime mappings, unapproved indices, redirects and oversized responses. Sensitive values in returned `_source` fields are redacted recursively before they are persisted as evidence payloads. Elasticsearch must still use a server-side read-only role; application checks are defense in depth.
-
-## Commit-pinned Git reader
-
-The read-only Git adapter resolves repositories only beneath the configured mirror root, accepts full commit SHA values (not branch names or symbolic refs), rejects unsafe relative paths and repository-root symlink escapes, and reads blobs via a fixed argv list without a shell. It disables system/global Git configuration, interactive prompts, hooks-by-implication, LFS smudge and network protocols for the reader process. It supports both working-tree clones and bare mirrors. Blob size is bounded.
 
 ## Investigation intake boundary
 
