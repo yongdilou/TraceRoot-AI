@@ -60,7 +60,8 @@ BEGIN
       ADD CONSTRAINT fk_hypotheses_investigation_project
       FOREIGN KEY (investigation_id, project_id) REFERENCES investigations(id, project_id);
   END IF;
-END $traceroot_migration$;
+END;
+$traceroot_migration$;
 
 CREATE TABLE IF NOT EXISTS hypothesis_evidence (
     hypothesis_id UUID NOT NULL,
