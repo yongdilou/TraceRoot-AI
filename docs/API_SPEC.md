@@ -14,6 +14,7 @@ Base path: `/api/v1`. JSON over HTTP. Accept/generate a request ID and return `X
 - `GET /api/v1/projects/{projectId}/repositories?limit=50&offset=0`: list registered repositories.
 - `GET /api/v1/repositories/{id}`: get one registered repository.
 - `GET /api/v1/repositories/{id}/files?commit_sha={fullSHA}&path={relativePath}`: read a UTF-8 file from the pre-populated mirror at an exact commit and persist a redacted `GIT_BLOB` evidence snapshot. This route is enabled only when PostgreSQL and `GIT_MIRROR_ROOT` are configured.
+- `POST /api/v1/repositories/{id}/index`: build or refresh a bounded structural index for one exact commit; persists the source snapshot, source files, symbols and typed edges. Enabled only when PostgreSQL and `GIT_MIRROR_ROOT` are configured.
 - `POST /api/v1/logs/search`: typed anchor search (request/trace/business ID or service) with a maximum seven-day window and 100-hit limit; persists redacted evidence snapshots.
 - `POST /api/v1/projects/{projectId}/investigations`: create a bounded human-submitted investigation intake record.
 - `GET /api/v1/investigations/{id}`: retrieve an intake record.
@@ -22,7 +23,7 @@ Base path: `/api/v1`. JSON over HTTP. Accept/generate a request ID and return `X
 
 The following contracts remain planned until handlers, persistence, authorization and tests are present:
 - Sources: `POST /repositories/{id}/sync`, `POST /projects/{id}/connections`, `POST /connections/{id}/test`.
-- Code: repository-wide indexing, snapshots, symbols, callers/callees and impact-analysis endpoints.
+- Code: cross-layer semantic graph queries, callers/callees API, impact analysis, go/types and TypeScript compiler-backed resolution.
 - Requirements: requirement-analysis, requirements, claims and review endpoints.
 - Logs: cross-service correlation, timeline aggregation and saved search endpoints.
 - Investigations: lifecycle actions, steps, hypotheses and report.
@@ -35,6 +36,41 @@ The initial registrar accepts only HTTPS URLs hosted on `github.com` or `gitlab.
 
 Operators pre-populate the configured mirror root outside the API. Each mirror directory is named with its registered repository UUID and may be either a normal clone or bare mirror. The analysis reader accepts only a full commit SHA, a safe relative path and a bounded text blob. Source files are treated as untrusted data; common credential assignments, bearer tokens, GitHub tokens and PEM private-key blocks are redacted before the evidence payload is stored and returned. Evidence preserves the original content SHA-256 as its source anchor, while the payload hash covers the redacted snapshot.
 
+## Commit-scoped structural source index
+
+Request:
+
+```json
+{
+  "commit_sha": "40-or-64-character-full-commit-sha",
+  "max_files": 100
+}
+```
+
+`max_files` defaults to 100 and may not exceed 300. The reader lists at most 1,000 Git tree entries (tree output capped at 8 MiB), reads only supported source extensions (.go, .vue, .ts, .tsx, .js, .jsx), and caps aggregate source content at 32 MiB per run. Per-file blob size is also bounded by `GIT_MAX_BLOB_BYTES` (2 MiB by default). A truncated or partially parsed run is stored with status `PARTIAL`; warnings describe skipped files and parser limitations.
+
+The first parser version uses Go's standard AST parser for packages, functions/methods, types, struct fields, import paths, calls and literal HTTP route declarations. Plain Go function calls are resolved only when exactly one same-snapshot declaration is found. Selector calls, imports and external package symbols remain explicitly unresolved. Vue single-file components expose the first `<script>` block; TypeScript/JavaScript declarations, imports and literal route patterns use a conservative structural scanner, not a TypeScript compiler or type checker.
+
+Each index is pinned to `repository_id + commit_sha + tree_sha + parser_version`. The tables `code_source_files`, `code_symbols` and `code_edges` store blob/content hashes, names, source line hints and typed relationships. They do not store full source text. Re-running an index for the same repository commit transactionally replaces derived rows while preserving the stable `source_snapshots` record.
+
+Example response:
+
+```json
+{
+  "snapshot_id": "uuid",
+  "repository_id": "uuid",
+  "commit_sha": "full-sha",
+  "tree_sha": "tree-sha",
+  "parser_version": "go-ast-v1+vue-sfc-structure-v1",
+  "status": "INDEXED",
+  "files_found": 42,
+  "files_indexed": 42,
+  "symbols": 318,
+  "edges": 204,
+  "truncated": false,
+  "warnings": []
+}
+```
 ## Error envelope
 ```json
 {
