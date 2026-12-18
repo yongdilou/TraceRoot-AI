@@ -98,3 +98,28 @@ func TestReadFileRejectsOversizedBlob(t *testing.T) {
 		t.Fatalf("expected oversized blob rejection, got %v", err)
 	}
 }
+
+func TestReadFileSupportsBareMirrors(t *testing.T) {
+	root:=t.TempDir()
+	work:=t.TempDir()
+	repoDir:=filepath.Join(work,"worktree")
+	if err:=os.MkdirAll(repoDir,0o700);err!=nil{t.Fatal(err)}
+	gitTestCommand(t,repoDir,"init","-q")
+	gitTestCommand(t,repoDir,"config","user.name","TraceRoot Test")
+	gitTestCommand(t,repoDir,"config","user.email","traceroot-test@example.invalid")
+	if err:=os.WriteFile(filepath.Join(repoDir,"sample.go"),[]byte("package sample\n"),0o600);err!=nil{t.Fatal(err)}
+	gitTestCommand(t,repoDir,"add","sample.go")
+	gitTestCommand(t,repoDir,"commit","-qm","first")
+	commit:=gitTestCommand(t,repoDir,"rev-parse","HEAD")
+	bare:=filepath.Join(root,testRepositoryID)
+	if err:=os.MkdirAll(bare,0o700);err!=nil{t.Fatal(err)}
+	gitTestCommand(t,bare,"init","--bare","-q")
+	gitTestCommand(t,repoDir,"remote","add","mirror",bare)
+	gitTestCommand(t,repoDir,"push","mirror","HEAD:refs/heads/main")
+
+	client,err:=NewClient(root,"git",1024)
+	if err!=nil{t.Fatal(err)}
+	snapshot,err:=client.ReadFile(context.Background(),testRepositoryID,commit,"sample.go")
+	if err!=nil{t.Fatal(err)}
+	if string(snapshot.Content)!="package sample\n"{t.Fatalf("unexpected bare mirror content %q",snapshot.Content)}
+}
