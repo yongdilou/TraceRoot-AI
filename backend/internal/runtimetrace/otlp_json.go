@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"regexp"
 	"strconv"
 	"strings"
@@ -85,6 +84,7 @@ func ParseOTLPJSON(data []byte) ([]Span, error) {
 	}
 
 	spans := make([]Span, 0)
+	seenSpanIDs := make(map[string]bool)
 	for _, resourceGroup := range payload.ResourceSpans {
 		resource := stringAttributes(resourceGroup.Resource.Attributes)
 		serviceName := boundedString(resource["service.name"], 256)
@@ -106,6 +106,11 @@ func ParseOTLPJSON(data []byte) ([]Span, error) {
 				if err != nil {
 					return nil, err
 				}
+				uniqueKey := span.TraceID + ":" + span.SpanID
+				if seenSpanIDs[uniqueKey] {
+					return nil, fmt.Errorf("%w: duplicate traceId/spanId in one export batch", ErrInvalidOTLP)
+				}
+				seenSpanIDs[uniqueKey] = true
 				spans = append(spans, span)
 			}
 		}
@@ -178,7 +183,7 @@ func parseUnixNano(raw json.RawMessage) (uint64, error) {
 		}
 	}
 	nanos, err := strconv.ParseUint(value, 10, 64)
-	if err != nil || nanos == 0 || nanos > math.MaxInt64 {
+	if err != nil || nanos == 0 || nanos > uint64(1<<63-1) {
 		return 0, ErrInvalidOTLP
 	}
 	return nanos, nil
