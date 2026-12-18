@@ -5,6 +5,7 @@ import (
 	"go/parser"
 	"go/token"
 	"path"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -443,12 +444,29 @@ func linkGRPCInterfaces(files []SourceFile,result *Result) {
 	}
 }
 
-func firstProtoType(fields *ast.FieldList,known map[string]bool) string {
-	if fields==nil { return "" }
-	for _,field:=range fields.List {
-		leaves:=make(map[string]bool)
-		collectTypeLeaves(field.Type,leaves,0)
-		for name:=range leaves { if known[name] { return name } }
+func firstProtoType(fields *ast.FieldList, known map[string]bool) string {
+	if fields == nil {
+		return ""
+	}
+	for _, field := range fields.List {
+		// The context.Context parameter is transport metadata, not a proto message.
+		if selector, ok := field.Type.(*ast.SelectorExpr); ok {
+			if pkg, ok := selector.X.(*ast.Ident); ok && pkg.Name == "context" && selector.Sel.Name == "Context" {
+				continue
+			}
+		}
+		leaves := make(map[string]bool)
+		collectTypeLeaves(field.Type, leaves, 0)
+		candidates := make([]string, 0, len(leaves))
+		for name := range leaves {
+			if known[name] {
+				candidates = append(candidates, name)
+			}
+		}
+		sort.Strings(candidates)
+		if len(candidates) > 0 {
+			return candidates[0]
+		}
 	}
 	return ""
 }
