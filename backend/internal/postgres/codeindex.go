@@ -140,7 +140,7 @@ func (r *CodeIndexRepository) GetSnapshotSummary(ctx context.Context, repository
 	var summary codegraph.SnapshotSummary
 	err := r.db.QueryRow(ctx,
 		"SELECT s.id::text, s.repository_id::text, s.commit_sha, COALESCE(s.tree_sha, ''), "+
-			"COALESCE(s.parser_version, ''), s.status, s.created_at, "+
+			"COALESCE(s.parser_version, ''), s.status, s.type_checked_packages, s.created_at, "+
 			"(SELECT count(*) FROM code_source_files f WHERE f.snapshot_id = s.id), "+
 			"(SELECT count(*) FROM code_symbols sym WHERE sym.snapshot_id = s.id), "+
 			"(SELECT count(*) FROM code_edges e WHERE e.snapshot_id = s.id) "+
@@ -148,7 +148,7 @@ func (r *CodeIndexRepository) GetSnapshotSummary(ctx context.Context, repository
 		repositoryID, commitSHA,
 	).Scan(
 		&summary.SnapshotID, &summary.RepositoryID, &summary.CommitSHA, &summary.TreeSHA,
-		&summary.ParserVersion, &summary.Status, &summary.CreatedAt,
+		&summary.ParserVersion, &summary.Status, &summary.TypeCheckedPackages, &summary.CreatedAt,
 		&summary.Files, &summary.Symbols, &summary.Edges,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
