@@ -39,7 +39,6 @@ CREATE INDEX IF NOT EXISTS idx_investigation_events_type_time
 
 -- Carry the project key into hypothesis rows so relationship tables can enforce
 -- tenant boundaries with composite foreign keys, not only application checks.
-ALTER TABLE investigations ADD COLUMN IF NOT EXISTS event_schema_version INTEGER NOT NULL DEFAULT 1;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_investigations_id_project_unique
   ON investigations(id, project_id);
 
@@ -97,7 +96,6 @@ CREATE TABLE IF NOT EXISTS hypothesis_tests (
     result_status TEXT NOT NULL DEFAULT 'NOT_RUN' CHECK (result_status IN (
       'NOT_RUN','PASS','FAIL','INCONCLUSIVE','BLOCKED','STALE'
     )),
-    evidence_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
     method JSONB NOT NULL DEFAULT '{}'::jsonb,
     performed_by_type TEXT NOT NULL CHECK (performed_by_type IN ('HUMAN','AGENT','SYSTEM')),
     performed_by TEXT NOT NULL DEFAULT '',
@@ -134,3 +132,19 @@ COMMENT ON TABLE hypothesis_evidence IS
   'Explicit evidence-to-hypothesis relations. Relation rows are assessments, not proof of truth.';
 COMMENT ON TABLE hypothesis_tests IS
   'Falsification and discriminating checks with explicit inconclusive/blocked states.';
+
+
+-- Prevent ordinary application credentials from rewriting or deleting audit history.
+CREATE OR REPLACE FUNCTION reject_investigation_event_mutation()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  RAISE EXCEPTION 'investigation_events is append-only';
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_investigation_events_no_update ON investigation_events;
+CREATE TRIGGER trg_investigation_events_no_update
+BEFORE UPDATE OR DELETE ON investigation_events
+FOR EACH ROW EXECUTE FUNCTION reject_investigation_event_mutation();
