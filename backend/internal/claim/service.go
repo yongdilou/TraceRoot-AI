@@ -298,3 +298,18 @@ func isUUID(value string) bool {
 	}
 	return true
 }
+
+func ValidateEvidenceForEpistemicStatus(next claimdomain.EpistemicStatus, supporting, contradicting int) error {
+	switch next {
+	case claimdomain.EpistemicObserved, claimdomain.EpistemicInferred,
+		claimdomain.EpistemicEvidenceSupported:
+		if supporting == 0 { return ErrInsufficientEvidence }
+		if contradicting > 0 { return ErrConflictingEvidence }
+	case claimdomain.EpistemicRefuted:
+		if contradicting == 0 { return ErrInsufficientEvidence }
+		if supporting > 0 { return ErrConflictingEvidence }
+	case claimdomain.EpistemicContested:
+		if supporting == 0 || contradicting == 0 { return ErrInsufficientEvidence }
+	}
+	return nil
+}

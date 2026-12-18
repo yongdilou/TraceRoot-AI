@@ -230,18 +230,8 @@ func (r *ClaimRepository) SetEpistemicStatus(ctx context.Context, claimID string
 		claimID).Scan(&supporting, &contradicting)
 	if err != nil { return claimapp.Claim{}, err }
 
-	switch next {
-	case claimdomain.EpistemicObserved, claimdomain.EpistemicInferred:
-		if supporting == 0 { return claimapp.Claim{}, claimapp.ErrInsufficientEvidence }
-		if contradicting > 0 { return claimapp.Claim{}, claimapp.ErrConflictingEvidence }
-	case claimdomain.EpistemicEvidenceSupported:
-		if supporting == 0 { return claimapp.Claim{}, claimapp.ErrInsufficientEvidence }
-		if contradicting > 0 { return claimapp.Claim{}, claimapp.ErrConflictingEvidence }
-	case claimdomain.EpistemicRefuted:
-		if contradicting == 0 { return claimapp.Claim{}, claimapp.ErrInsufficientEvidence }
-		if supporting > 0 { return claimapp.Claim{}, claimapp.ErrConflictingEvidence }
-	case claimdomain.EpistemicContested:
-		if supporting == 0 || contradicting == 0 { return claimapp.Claim{}, claimapp.ErrInsufficientEvidence }
+	if err := claimapp.ValidateEvidenceForEpistemicStatus(next, supporting, contradicting); err != nil {
+		return claimapp.Claim{}, err
 	}
 
 	var item claimapp.Claim

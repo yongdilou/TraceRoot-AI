@@ -164,3 +164,29 @@ func TestInactiveEvidenceCannotBeLinkedToAClaim(t *testing.T) {
 		t.Fatalf("expected inactive evidence rejection, got %v", err)
 	}
 }
+
+func TestEvidenceRequirementsForEpistemicStatus(t *testing.T) {
+	cases := []struct {
+		name string
+		status claimdomain.EpistemicStatus
+		supporting int
+		contradicting int
+		want error
+	}{
+		{name: "observed without support", status: claimdomain.EpistemicObserved, want: ErrInsufficientEvidence},
+		{name: "observed with counter evidence", status: claimdomain.EpistemicObserved, supporting: 1, contradicting: 1, want: ErrConflictingEvidence},
+		{name: "inferred with support only", status: claimdomain.EpistemicInferred, supporting: 1},
+		{name: "evidence supported with no active support", status: claimdomain.EpistemicEvidenceSupported, contradicting: 1, want: ErrInsufficientEvidence},
+		{name: "refuted with contradiction only", status: claimdomain.EpistemicRefuted, contradicting: 1},
+		{name: "refuted with support and contradiction", status: claimdomain.EpistemicRefuted, supporting: 1, contradicting: 1, want: ErrConflictingEvidence},
+		{name: "contested requires both directions", status: claimdomain.EpistemicContested, supporting: 1, want: ErrInsufficientEvidence},
+		{name: "contested with both directions", status: claimdomain.EpistemicContested, supporting: 1, contradicting: 1},
+		{name: "unknown remains available without evidence", status: claimdomain.EpistemicUnknown},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := ValidateEvidenceForEpistemicStatus(tc.status, tc.supporting, tc.contradicting)
+			if err != tc.want { t.Fatalf("got %v, want %v", err, tc.want) }
+		})
+	}
+}
