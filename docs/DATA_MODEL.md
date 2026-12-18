@@ -19,6 +19,15 @@ Log: cluster/index + document ID + query/time range + redacted snapshot URI + co
 Deployment: deployment ID + image digest + build ID + instance + validity window.
 Snapshots are immutable and redacted before model submission.
 
+## Commit-scoped structural index
+
+- `source_snapshots` identifies repository + commit SHA + tree SHA + parser version.
+- `code_source_files` records each indexed path, Git blob SHA, content SHA-256, language, size and parse status.
+- `code_symbols` stores file/package/function/method/type/field/component declarations with stable snapshot-local keys and source line hints.
+- `code_edges` stores typed `IMPORTS`, `CALLS` and `DECLARES_ROUTE` relationships. `resolution_status` is `RESOLVED`, `UNRESOLVED` or `AMBIGUOUS`; unresolved references remain visible instead of being guessed into links.
+- Index writes are transactional per snapshot. Re-indexing the same commit replaces its derived source-file/symbol/edge rows and retains the stable snapshot record.
+- Structural indexing stores metadata and hashes, not complete source bodies. Parser version is part of the snapshot provenance.
+
 ## Typed relations
 SUPPORTS, CONTRADICTS, QUALIFIES, DERIVED_FROM, CALLS, IMPLEMENTS, PRECEDES, SAME_REQUEST, RUNS_VERSION and APPROVED_BY belong to distinct relation families. Validate each family separately; do not ban all cycles.
 
