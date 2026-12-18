@@ -3,7 +3,6 @@ package postgres
 import (
 	"context"
 	"errors"
-	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -50,7 +49,7 @@ func appendInvestigationEventTx(ctx context.Context, tx pgx.Tx, investigationID 
 		"SELECT id::text FROM investigations WHERE id = $1 FOR UPDATE", investigationID,
 	).Scan(&lockedID); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return investigationevent.Event{}, fmt.Errorf("investigation not found")
+			return investigationevent.Event{}, investigation.ErrNotFound
 		}
 		return investigationevent.Event{}, err
 	}
