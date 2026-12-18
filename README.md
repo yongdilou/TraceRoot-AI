@@ -10,7 +10,7 @@ TraceRoot is designed to say **“I don't know”** when evidence is insufficien
 
 This branch establishes product requirements, architecture, trust charter, code reverse-engineering design, API/data contracts, Go and Vue application shells, PostgreSQL schema, read-only connector boundaries, Docker Compose and CI.
 
-The project registry CRUD is the first database-backed vertical slice. This is still a foundation release, not a claim that autonomous root-cause analysis or full-project semantic understanding is already complete.
+The project registry CRUD and bounded log-search/evidence-capture path are the first database-backed vertical slices. The ES connector is enabled only when an operator configures its origin, allowlisted indices and read-only credentials. This is still a foundation release, not a claim that autonomous root-cause analysis or full-project semantic understanding is already complete.
 
 ## Quick start
 
