@@ -47,7 +47,7 @@ func TestIndexCreatesCommitScopedStructuralIndex(t *testing.T) {
 	}}
 	files:=&fileStub{snapshots:map[string]gitreadonly.FileSnapshot{
 		"internal/handler.go":{RepositoryID:testRepositoryID,CommitSHA:testCommit,Path:"internal/handler.go",BlobSHA:"cccccccccccccccccccccccccccccccccccccccc",ContentSHA256:"hash-go",Content:[]byte("package handler\nfunc Serve() { helper() }\nfunc helper() {}\n")},
-		"web/src/App.vue":{RepositoryID:testRepositoryID,CommitSHA:testCommit,Path:"web/src/App.vue",BlobSHA:"dddddddddddddddddddddddddddddddddddddddd",ContentSHA256:"hash-vue",Content:[]byte("<template/><script setup>function load() {}</script>")},
+		"web/src/App.vue":{RepositoryID:testRepositoryID,CommitSHA:testCommit,Path:"web/src/App.vue",BlobSHA:"dddddddddddddddddddddddddddddddddddddddd",ContentSHA256:"hash-vue",Content:[]byte("<template/>\n<script setup>\nfunction load() {}\n</script>")},
 	}}
 	recorder:=&recorderStub{}
 	service:=NewService(
