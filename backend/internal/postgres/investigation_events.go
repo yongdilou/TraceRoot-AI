@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/investigation"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/investigationevent"
 )
 
@@ -68,7 +69,7 @@ func appendInvestigationEventTx(ctx context.Context, tx pgx.Tx, investigationID 
 	}
 
 	event, err := investigationevent.New(investigationID, sequence, kind, actor, actorID,
-		time.Now().UTC(), requestID, correlationID, payload, previousHash)
+		time.Now().UTC().Truncate(time.Microsecond), requestID, correlationID, payload, previousHash)
 	if err != nil {
 		return investigationevent.Event{}, err
 	}
@@ -94,7 +95,7 @@ func (r *InvestigationEventRepository) List(ctx context.Context, investigationID
 		return investigationevent.Page{}, err
 	}
 	if !exists {
-		return investigationevent.Page{}, fmt.Errorf("investigation not found")
+		return investigationevent.Page{}, investigation.ErrNotFound
 	}
 
 	rows, err := r.db.Query(ctx,
