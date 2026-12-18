@@ -41,6 +41,7 @@ func registerCodeIndexRoutes(api *gin.RouterGroup, service *sourceindex.Service)
 			"commit_sha": response.CommitSHA,
 			"tree_sha": response.TreeSHA,
 			"parser_version": response.ParserVersion,
+			"type_checked_packages": response.TypeCheckedPackages,
 			"status": response.Status,
 			"files_found": response.FilesFound,
 			"files_indexed": response.FilesIndexed,
