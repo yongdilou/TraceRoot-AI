@@ -70,6 +70,9 @@ func NewClient(cfg Config) (*Client, error) {
 	if raw == "" {
 		return nil, ErrNotConfigured
 	}
+	if len(cfg.AllowedIndexPatterns) == 0 {
+		return nil, fmt.Errorf("at least one Elasticsearch index allowlist pattern is required")
+	}
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" ||
 		u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
