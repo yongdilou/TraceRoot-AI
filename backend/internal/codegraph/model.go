@@ -49,3 +49,12 @@ type Page[T any] struct {
 	Limit  int
 	Offset int
 }
+
+type CallChain struct {
+	Root      Symbol
+	Nodes     []Symbol
+	Edges     []Edge
+	MaxDepth  int
+	MaxNodes  int
+	Truncated bool
+}
