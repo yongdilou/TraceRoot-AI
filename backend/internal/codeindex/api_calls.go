@@ -311,9 +311,9 @@ func routeGroupReceiverState(expression ast.Expr, states map[string]routeGroupSt
 }
 
 func routePathForReceiver(receiver ast.Expr, states map[string]routeGroupState, route string) (string, bool) {
-	group, isGroup := routeGroupReceiverState(receiver, states)
-	if !isGroup {
-		return joinRoutePath("", route), true
+	group, isKnownRouter := routeGroupReceiverState(receiver, states)
+	if !isKnownRouter {
+		return joinRoutePath("", route), false
 	}
 	return joinRoutePath(group.prefix, route), group.resolved
 }
