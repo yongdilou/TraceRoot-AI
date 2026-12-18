@@ -43,9 +43,10 @@ func (s *recorderStub) CreateCodeIndex(_ context.Context, repositoryID,commitSHA
 func TestIndexCreatesCommitScopedStructuralIndex(t *testing.T) {
 	tree:=&treeStub{tree:gitreadonly.TreeSnapshot{
 		RepositoryID:testRepositoryID,CommitSHA:testCommit,TreeSHA:"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-		Paths:[]string{"README.md","internal/handler.go","web/src/App.vue","assets/logo.png"},
+		Paths:[]string{"README.md","go.mod","internal/handler.go","web/src/App.vue","assets/logo.png"},
 	}}
 	files:=&fileStub{snapshots:map[string]gitreadonly.FileSnapshot{
+		"go.mod":{RepositoryID:testRepositoryID,CommitSHA:testCommit,Path:"go.mod",Content:[]byte("module example.com/project\n\ngo 1.24.0\n")},
 		"internal/handler.go":{RepositoryID:testRepositoryID,CommitSHA:testCommit,Path:"internal/handler.go",BlobSHA:"cccccccccccccccccccccccccccccccccccccccc",ContentSHA256:"hash-go",Content:[]byte("package handler\nfunc Serve() { helper() }\nfunc helper() {}\n")},
 		"web/src/App.vue":{RepositoryID:testRepositoryID,CommitSHA:testCommit,Path:"web/src/App.vue",BlobSHA:"dddddddddddddddddddddddddddddddddddddddd",ContentSHA256:"hash-vue",Content:[]byte("<template/>\n<script setup>\nfunction load() {}\n</script>")},
 	}}
