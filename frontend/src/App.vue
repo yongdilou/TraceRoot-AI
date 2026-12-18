@@ -119,7 +119,7 @@ onMounted(bootstrap);
      <form class="form-grid" @submit.prevent="createProject">
       <div><label for="project-key">Project key</label><input id="project-key" v-model="projectForm.key" required minlength="2" maxlength="63" pattern="[a-zA-Z0-9_-]+" placeholder="logistics-platform"/></div>
       <div><label for="project-name">Project name</label><input id="project-name" v-model="projectForm.name" required maxlength="160" placeholder="Logistics Platform"/></div>
-      <div class="full"><label for="project-description">Description</label><textarea id="project-description" v-model="projectForm.description" rows="2" maxlength="4000"/></div>
+      <div class="full"><label for="project-description">Description</label><textarea id="project-description" v-model="projectForm.description" rows="2" maxlength="4000"></textarea></div>
       <div class="full actions"><button type="submit" :disabled="busy.project">{{busy.project?"Saving…":"Create project"}}</button></div>
      </form>
     </article>
@@ -132,7 +132,7 @@ onMounted(bootstrap);
    <article v-if="canInvestigate" class="panel">
     <form class="form-grid" @submit.prevent="createInvestigation">
      <div class="full"><label for="issue-title">Title</label><input id="issue-title" v-model="issue.title" required maxlength="200" placeholder="Unexpected logistics owner update"/></div>
-     <div class="full"><label for="issue-problem">What happened?</label><textarea id="issue-problem" v-model="issue.problem" required minlength="8" maxlength="12000" rows="3" placeholder="Describe expected vs actual behavior and the affected workflow."/></div>
+     <div class="full"><label for="issue-problem">What happened?</label><textarea id="issue-problem" v-model="issue.problem" required minlength="8" maxlength="12000" rows="3" placeholder="Describe expected vs actual behavior and the affected workflow."></textarea></div>
      <div><label for="req-id">Request ID</label><input id="req-id" v-model="issue.requestID" maxlength="256"/></div>
      <div><label for="trace-id">Trace ID</label><input id="trace-id" v-model="issue.traceID" maxlength="256"/></div>
      <div><label for="business-id">Business ID</label><input id="business-id" v-model="issue.businessID" maxlength="256" placeholder="order / invoice / shipment"/></div>
