@@ -13,9 +13,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/config"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/elasticsearch"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/httpapi"
-	"github.com/yongdilou/TraceRoot-AI/backend/internal/project"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/logsearch"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/postgres"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/project"
 )
 
 func main() {
@@ -45,7 +47,37 @@ func main() {
 	if pool != nil {
 		projectService = project.NewService(postgres.NewProjectRepository(pool))
 	}
-	router := httpapi.NewRouter(httpapi.Dependencies{DB: pool, ProjectService: projectService, Logger: logger})
+
+	var logsService *logsearch.Service
+	if cfg.ESBaseURL != "" {
+		if pool == nil {
+			logger.Warn("Elasticsearch connector is configured but log search is disabled because evidence persistence requires PostgreSQL")
+		} else {
+			esClient, err := elasticsearch.NewClient(elasticsearch.Config{
+				BaseURL: cfg.ESBaseURL,
+				Username: cfg.ESUsername,
+				Password: cfg.ESPassword,
+				APIKey: cfg.ESAPIKey,
+				AllowedIndexPatterns: cfg.ESAllowedIndexPatterns,
+				Timeout: cfg.ESTimeout,
+				MaxQueryBytes: cfg.ESMaxQueryBytes,
+				MaxResponseBytes: cfg.ESMaxResponseBytes,
+			})
+			if err != nil {
+				logger.Error("configure Elasticsearch connector", "error", err)
+				os.Exit(1)
+			}
+			logsService = logsearch.NewService(
+				esClient,
+				postgres.NewEvidenceRepository(pool),
+				logsearch.DefaultFieldNames(),
+			)
+		}
+	}
+
+	router := httpapi.NewRouter(httpapi.Dependencies{
+		DB: pool, ProjectService: projectService, LogSearch: logsService, Logger: logger,
+	})
 	server := &http.Server{
 		Addr: cfg.HTTPAddr, Handler: router,
 		ReadHeaderTimeout: 5 * time.Second,
