@@ -53,14 +53,14 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_hypotheses_id_project_unique
 CREATE UNIQUE INDEX IF NOT EXISTS idx_evidence_id_project_unique
   ON evidence(id, project_id);
 
-DO $
+DO $traceroot_migration$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_hypotheses_investigation_project') THEN
     ALTER TABLE hypotheses
       ADD CONSTRAINT fk_hypotheses_investigation_project
       FOREIGN KEY (investigation_id, project_id) REFERENCES investigations(id, project_id);
   END IF;
-END $;
+END $traceroot_migration$;
 
 CREATE TABLE IF NOT EXISTS hypothesis_evidence (
     hypothesis_id UUID NOT NULL,
