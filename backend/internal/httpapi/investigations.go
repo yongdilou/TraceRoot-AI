@@ -3,6 +3,7 @@ package httpapi
 import (
 	"errors"
 	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 
@@ -50,6 +51,40 @@ func registerInvestigationRoutes(api *gin.RouterGroup, service *investigation.Se
 			return
 		}
 		c.JSON(http.StatusOK, item)
+	})
+
+	api.GET("/investigations/:id/events", func(c *gin.Context) {
+		after, err := strconv.ParseInt(c.DefaultQuery("after", "0"), 10, 64)
+		if err != nil || after < 0 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{
+				"code": "INVALID_EVENT_CURSOR", "message": "after must be a non-negative event sequence number.",
+			}})
+			return
+		}
+		limit := 50
+		if raw := c.Query("limit"); raw != "" {
+			parsed, parseErr := strconv.Atoi(raw)
+			if parseErr != nil || parsed < 1 || parsed > 100 {
+				c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{
+					"code": "INVALID_EVENT_LIMIT", "message": "limit must be an integer between 1 and 100.",
+				}})
+				return
+			}
+			limit = parsed
+		}
+		page, err := service.ListEvents(c.Request.Context(), c.Param("id"), after, limit)
+		if err != nil {
+			if errors.Is(err, investigation.ErrEventStoreUnavailable) {
+				c.JSON(http.StatusServiceUnavailable, gin.H{"error": gin.H{
+					"code": "EVENT_TIMELINE_NOT_READY", "message": "The investigation event store is not configured.",
+				}})
+				return
+			}
+			writeInvestigationError(c, err)
+			return
+		}
+		c.Header("Cache-Control", "no-store")
+		c.JSON(http.StatusOK, page)
 	})
 }
 
