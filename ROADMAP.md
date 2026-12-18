@@ -1,50 +1,69 @@
-# Roadmap
+# TraceRoot AI — Delivery Roadmap
 
-## V1 foundation
-- [x] Product and trust principles documented.
-- [x] Go API and Vue application bootstrap.
-- [x] PostgreSQL initial schema and project/repository registry APIs.
-- [x] Bounded Elasticsearch search with redacted evidence snapshots.
-- [x] Commit-pinned Git text-file reads from pre-populated local mirrors, with redacted code evidence.
-- [x] Bounded commit-scoped source inventory and structural indexing for Go AST plus Vue/TypeScript/JavaScript declarations and import/route edges.
-- [x] Read-only ES/Git policy boundaries and tests.
-- [x] Docker Compose mirror mount and CI baseline.
-- [ ] Automated, operator-approved Git mirror ingestion and real ES 7.7.1 integration test.
-- [ ] Authentication, authorization and secret manager.
-- [ ] First end-to-end logistics investigation.
+This roadmap separates technical prerequisites from value delivery. A checked item means implementation and tests were inspected, not merely documented.
 
-## V1.1 Trustworthy Investigation (in progress)
-- [x] Additive event ledger schema with per-investigation sequence, actor metadata and previous-event hash.
-- [x] Canonical SHA-256 event hashing and complete-chain verification helpers.
-- [x] Atomic investigation intake plus the initial `INVESTIGATION_CREATED` event.
-- [x] Serialized event append repository using a parent-row lock.
-- [x] Bounded, cursor-based read-only investigation event timeline API.
-- [x] Database trigger preventing ordinary UPDATE/DELETE of event rows.
-- [x] Project-scoped composite foreign keys for hypothesis/evidence/test relationships.
-- [x] Unit and HTTP tests authored for event chain integrity and timeline pagination.
-- [ ] Confirm CI green and run PostgreSQL migration/integration tests.
-- [ ] Hypothesis/evidence attach/list APIs and discriminating-test lifecycle.
-- [ ] Investigation transition service, reviewer decision and completion gate.
-- [ ] End-to-end logistics and invoice investigation golden cases.
-- [ ] Claim report assembly with evidence manifest, unknowns and conflict disclosure.
+## Current repository baseline
 
-## V1.2 Code intelligence
-- [x] Initial commit-scoped source file, symbol and edge tables with parser-versioned snapshots.
-- [x] Go AST extraction for packages, functions/methods, types, struct fields, imports, local function calls and literal HTTP route declarations.
-- [x] Vue SFC script extraction and conservative TypeScript/JavaScript declaration/import/route scanning.
-- [x] Go `go/types` local-package checking and type-aware resolution of in-snapshot cross-package function/method calls when dependencies are complete.
-- [x] Literal Gin-style route declaration and route-to-handler method mapping (`ROUTE_HANDLES`) when type information resolves the handler.
-- [x] Snapshot summary, symbol search and typed edge query APIs with bounded pagination; console browsing view.
-- [ ] Full module/workspace and external dependency resolution; TypeScript compiler-backed parsing; API-to-handler and handler-to-service semantic mapping; cross-layer graph queries and impact analysis.
+The default branch main is a minimal landing page. Development baseline is feat/traceroot-v1-foundation. It contains a Go/Vue foundation, PostgreSQL migrations, bounded ES search, commit-pinned Git reads from operator-populated read-only mirrors, bounded Go/Vue/TS structural indexing, partial typed code graph, call-chain query, OTLP/HTTP JSON trace ingestion, investigation intake and append-only hash-chained event ledger. Cross-layer semantic understanding, autonomous root-cause investigation, full deployment attestation, auth/RBAC and scheduled patrol are not complete until verified.
 
-## V1.3 Requirement reverse engineering
-Page/API/backend flow extraction; atomic claims; observed/inferred/approved/target/unknown separation; review workflow; observability coverage.
+## Value wedge: trustworthy investigations
 
-## V1.4 Continuous reconciliation
-Git change ingestion; impact closure; content-addressed caches; evidence re-anchoring; immutable snapshots; full reconciliation.
+- [ ] Confirm CI green and migration/integration tests on fresh PostgreSQL.
+- [ ] Add auth/RBAC/ABAC and authenticated telemetry gateway before shared-network deployment.
+- [ ] Complete claim/evidence and hypothesis attach/list APIs.
+- [ ] Complete investigation transitions, checkpoint/resume and completion gate.
+- [ ] Add deployment identity inventory and observability coverage.
+- [ ] Add evidence manifest, conflict disclosure and immutable report assembly.
+- [ ] Run redacted logistics and invoice golden cases end-to-end.
 
-## V1.5 Patrol and governance
-Scheduled log patrol; checkpoints; anomaly fingerprints; negative knowledge; conflict lifecycle; correction propagation; shadow-mode evaluation and calibration.
+## Trust foundation
 
-## Explicit non-deliverables of this foundation
-Autonomous root-cause analysis, complete project understanding, production security certification and calibrated model confidence are not claimed complete until separately implemented and verified.
+- [ ] Typed provenance with source authority scope, integrity, independence groups and taint lineage.
+- [ ] Approval anti-laundering; exact claim revision/evidence manifest and domain-scoped reviewer.
+- [ ] Typed relation family validation and conflict lifecycle.
+- [ ] Evidence snapshots, blob/symbol hash anchors, reanchor and expiry propagation.
+- [ ] Negative knowledge with scope, expiry, invalidation and recurrence thresholds.
+- [ ] Knowledge correction propagation and correction-cost metrics.
+
+## Code intelligence and requirement reverse engineering
+
+- [x] Bounded commit-scoped Go AST/go-types structural indexing.
+- [x] Conservative Vue/TS structural parsing.
+- [x] Partial API/route/proto/SQL extraction.
+- [ ] TypeScript compiler-backed analysis and workspace/module resolution.
+- [ ] Semantic frontend action/state/form/permission extraction.
+- [ ] Backend Handler → Service → Repository semantic flow.
+- [ ] Cross-repository/API contract graph.
+- [ ] Atomic requirement claims and executable specification candidates.
+- [ ] Risk-tiered review and project Unknown Budget.
+
+## Continuous reconciliation
+
+- [ ] Git change ingestion with immutable base/target manifest.
+- [ ] Symbol hash and dependency impact closure.
+- [ ] Content-addressed parser/symbol/LLM caches.
+- [ ] Parser-version full reparse and conservative reanchoring.
+- [ ] Atomic immutable knowledge snapshot publish.
+- [ ] Periodic full reconciliation and drift repair proposal.
+
+## Patrol and operations
+
+- [ ] Durable schedules/time zones/checkpoints/idempotency.
+- [ ] Anomaly fingerprinting and hard-negative corpus.
+- [ ] Scoped negative knowledge and suppression revalidation.
+- [ ] Budget gate, shadow mode and human escalation.
+- [ ] Calibrated evaluation and operational noise thresholds.
+
+## Enterprise readiness
+
+- [ ] SSO/identity integration.
+- [ ] Project/team RBAC+ABAC.
+- [ ] Secret manager integration.
+- [ ] TLS and network egress policy.
+- [ ] Audit/export controls and retention/legal-hold.
+- [ ] Security review and adversarial tests.
+- [ ] Backup, restore drills, metrics and alerts.
+
+## Release truth rule
+
+A roadmap checkbox is not evidence of implementation. A capability becomes implemented only after code, persistence, authorization, tests and current capability metadata are verified.
