@@ -29,6 +29,7 @@ const (
 	EventHypothesisStatus      EventType = "HYPOTHESIS_STATUS_CHANGED"
 	EventEvidenceAttached      EventType = "EVIDENCE_ATTACHED"
 	EventEvidenceInvalidated   EventType = "EVIDENCE_INVALIDATED"
+	EventEvidenceLifecycleChanged EventType = "EVIDENCE_LIFECYCLE_CHANGED"
 	EventConflictOpened        EventType = "CONFLICT_OPENED"
 	EventConflictResolved      EventType = "CONFLICT_RESOLVED"
 	EventReviewRequested       EventType = "REVIEW_REQUESTED"
@@ -181,7 +182,7 @@ func validate(e Event) error {
 func validEventType(v EventType) bool {
 	switch v {
 	case EventInvestigationCreated, EventStatusChanged, EventHypothesisCreated, EventHypothesisStatus,
-		EventEvidenceAttached, EventEvidenceInvalidated, EventConflictOpened, EventConflictResolved,
+		EventEvidenceAttached, EventEvidenceInvalidated, EventEvidenceLifecycleChanged, EventConflictOpened, EventConflictResolved,
 		EventReviewRequested, EventReviewDecided, EventInvestigationComplete, EventInvestigationUnknown,
 		EventInvestigationBlocked:
 		return true

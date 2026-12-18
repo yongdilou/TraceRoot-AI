@@ -18,6 +18,7 @@ import (
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/gitreadonly"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/httpapi"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/investigation"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/evidencelifecycle"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/logsearch"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/postgres"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/project"
@@ -85,11 +86,13 @@ func main() {
 	}
 
 	var investigationService *investigation.Service
+	var evidenceLifecycleService *evidencelifecycle.Service
 	var runtimeTraceService *runtimetrace.Service
 	if pool != nil {
 		investigationStore := postgres.NewInvestigationRepository(pool)
 		eventStore := postgres.NewInvestigationEventRepository(pool)
 		investigationService = investigation.NewServiceWithEvents(investigationStore, eventStore)
+		evidenceLifecycleService = evidencelifecycle.NewService(postgres.NewEvidenceLifecycleRepository(pool))
 		runtimeTraceService = runtimetrace.NewService(postgres.NewEvidenceRepository(pool))
 	}
 
@@ -139,6 +142,7 @@ func main() {
 		LogSearch: logsService,
 		RuntimeTraces: runtimeTraceService,
 		InvestigationService: investigationService,
+		EvidenceLifecycleService: evidenceLifecycleService,
 		Logger: logger,
 	})
 	server := &http.Server{

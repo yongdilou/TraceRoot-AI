@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/investigation"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/evidencelifecycle"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/codegraph"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/logsearch"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/project"
@@ -29,6 +30,7 @@ type Dependencies struct {
 	LogSearch            *logsearch.Service
 	RuntimeTraces        *runtimetrace.Service
 	InvestigationService *investigation.Service
+	EvidenceLifecycleService *evidencelifecycle.Service
 	Logger               *slog.Logger
 }
 
@@ -71,6 +73,7 @@ func NewRouter(deps Dependencies) *gin.Engine {
 	registerRuntimeTraceRoutes(api, deps.RuntimeTraces)
 	registerInvestigationRoutes(api, deps.InvestigationService)
 	registerInvestigationLifecycleRoutes(api, deps.InvestigationService)
+	registerEvidenceLifecycleRoutes(api, deps.EvidenceLifecycleService)
 	api.GET("/meta", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{
 			"name": "TraceRoot AI", "api_version": "v1", "release": "foundation",
@@ -101,6 +104,9 @@ func NewRouter(deps Dependencies) *gin.Engine {
 		}
 		if deps.RuntimeTraces != nil {
 			implemented = append(implemented, "otlp_http_json_trace_ingest", "runtime_span_evidence_and_static_rpc_http_route_linking")
+		}
+		if deps.EvidenceLifecycleService != nil && deps.EvidenceLifecycleService.Enabled() {
+			implemented = append(implemented, "evidence_lifecycle_transitions", "evidence_lifecycle_audit_timeline")
 		}
 		if deps.InvestigationService != nil {
 			implemented = append(implemented, "investigation_intake")
