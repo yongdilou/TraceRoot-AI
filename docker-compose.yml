@@ -39,6 +39,11 @@ services:
       ES_TIMEOUT_SECONDS: ${ES_TIMEOUT_SECONDS:-8}
       ES_MAX_QUERY_BYTES: ${ES_MAX_QUERY_BYTES:-1048576}
       ES_MAX_RESPONSE_BYTES: ${ES_MAX_RESPONSE_BYTES:-10485760}
+      ES_TIMESTAMP_FIELD: ${ES_TIMESTAMP_FIELD:-@timestamp}
+      ES_REQUEST_ID_FIELD: ${ES_REQUEST_ID_FIELD:-request_id.keyword}
+      ES_TRACE_ID_FIELD: ${ES_TRACE_ID_FIELD:-trace_id.keyword}
+      ES_BUSINESS_ID_FIELD: ${ES_BUSINESS_ID_FIELD:-business_id.keyword}
+      ES_SERVICE_FIELD: ${ES_SERVICE_FIELD:-service.keyword}
     ports: ["127.0.0.1:8080:8080"]
     depends_on:
       postgres: { condition: service_healthy }
