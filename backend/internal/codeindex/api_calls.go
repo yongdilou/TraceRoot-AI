@@ -190,8 +190,18 @@ type routeGroupState struct {
 
 // staticRouteGroupPrefixes recognizes same-function Gin-style Group assignments.
 // A dynamic or externally-defined prefix is recorded as unresolved.
-func staticRouteGroupPrefixes(body *ast.BlockStmt) map[string]routeGroupState {
+func staticRouteGroupPrefixes(body *ast.BlockStmt, params *ast.FieldList) map[string]routeGroupState {
 	states := make(map[string]routeGroupState)
+	if params != nil {
+		for _, field := range params.List {
+			if !isKnownRootRouterType(field.Type) {
+				continue
+			}
+			for _, name := range field.Names {
+				states[name.Name] = routeGroupState{resolved: true}
+			}
+		}
+	}
 	if body == nil {
 		return states
 	}
@@ -210,7 +220,13 @@ func staticRouteGroupPrefixes(body *ast.BlockStmt) map[string]routeGroupState {
 				if !ok || i >= len(assignment.Rhs) {
 					continue
 				}
-				state, isGroup := staticGroupCallState(assignment.Rhs[i], states)
+				state, isGroup := routeGroupReceiverState(assignment.Rhs[i], states)
+				if !isGroup {
+					state, isGroup = staticGroupCallState(assignment.Rhs[i], states)
+				}
+				if !isGroup {
+					state, isGroup = staticGinEngineConstructor(assignment.Rhs[i])
+				}
 				if !isGroup {
 					continue
 				}
@@ -237,13 +253,10 @@ func staticGroupCallState(expression ast.Expr, states map[string]routeGroupState
 		return routeGroupState{}, false
 	}
 	base, baseIsGroup := routeGroupReceiverState(selector.X, states)
-	if baseIsGroup && !base.resolved {
-		return routeGroupState{prefix: base.prefix, resolved: false}, true
+	if !baseIsGroup || !base.resolved {
+		return routeGroupState{resolved: false}, true
 	}
-	prefix := ""
-	if baseIsGroup {
-		prefix = base.prefix
-	}
+	prefix := base.prefix
 	if len(call.Args) == 0 {
 		return routeGroupState{prefix: prefix, resolved: false}, true
 	}
@@ -258,13 +271,40 @@ func staticGroupCallState(expression ast.Expr, states map[string]routeGroupState
 	return routeGroupState{prefix: joinRoutePath(prefix, groupPath), resolved: true}, true
 }
 
+func isKnownRootRouterType(expression ast.Expr) bool {
+	name := strings.TrimPrefix(exprName(expression), "*")
+	if strings.HasSuffix(name, "Group") {
+		return false
+	}
+	return strings.HasSuffix(name, "Engine") || strings.HasSuffix(name, "Router")
+}
+
+func staticGinEngineConstructor(expression ast.Expr) (routeGroupState, bool) {
+	call, ok := expression.(*ast.CallExpr)
+	if !ok {
+		return routeGroupState{}, false
+	}
+	selector, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok || selector.Sel.Name != "Default" && selector.Sel.Name != "New" {
+		return routeGroupState{}, false
+	}
+	packageName, ok := selector.X.(*ast.Ident)
+	if !ok || packageName.Name != "gin" {
+		return routeGroupState{}, false
+	}
+	return routeGroupState{resolved: true}, true
+}
+
 func routeGroupReceiverState(expression ast.Expr, states map[string]routeGroupState) (routeGroupState, bool) {
 	switch value := expression.(type) {
 	case *ast.Ident:
 		state, ok := states[value.Name]
 		return state, ok
 	case *ast.CallExpr:
-		return staticGroupCallState(value, states)
+		if state, ok := staticGroupCallState(value, states); ok {
+			return state, true
+		}
+		return staticGinEngineConstructor(value)
 	default:
 		return routeGroupState{}, false
 	}
