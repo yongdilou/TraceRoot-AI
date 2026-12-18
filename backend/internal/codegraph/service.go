@@ -77,7 +77,7 @@ func (s *Service) FindEdges(ctx context.Context, repositoryID, commitSHA, relati
 	}
 	relationType = strings.ToUpper(strings.TrimSpace(relationType))
 	resolution = strings.ToUpper(strings.TrimSpace(resolution))
-	if relationType != "" && relationType != "IMPORTS" && relationType != "CALLS" && relationType != "DECLARES_ROUTE" {
+	if relationType != "" && relationType != "IMPORTS" && relationType != "CALLS" && relationType != "DECLARES_ROUTE" && relationType != "ROUTE_HANDLES" {
 		return Page[Edge]{}, ErrInvalidQuery
 	}
 	if resolution != "" && resolution != "RESOLVED" && resolution != "UNRESOLVED" && resolution != "AMBIGUOUS" {
