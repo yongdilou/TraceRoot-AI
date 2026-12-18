@@ -244,3 +244,14 @@ Test kinds: `LOG_QUERY`, `TRACE_CORRELATION`, `SOURCE_INSPECTION`, `STATIC_ANALY
 Test definitions cannot be rewritten, result records are single-write, and test-evidence links are append-only. Each write and its corresponding Investigation hash-chain event are committed in one transaction. Only ACTIVE same-project evidence can be attached.
 
 PASS/FAIL is the outcome of the declared test proposition only. It does not automatically change hypothesis status, create or promote a Claim, approve a business rule, or establish deployed behavior. Hypothesis assessment and Claim governance remain separate, explicit actions.
+
+
+## Investigation evidence dossier (V1.8)
+
+GET /api/v1/investigations/{id}/dossier
+
+Returns a read-only, versioned consolidation of the investigation record, up to 100 hypotheses, up to 100 tests per hypothesis, linked evidence provenance, up to 100 collection steps grouped by run ID, and up to 1,000 audit events. The response declares truncation where a configured read cap is reached. Collection evidence IDs found only in step summaries are references; they are not represented as full evidence records unless a hypothesis or test link provides the metadata.
+
+The event ledger reports one of VERIFIED, BROKEN, NOT_VERIFIED_TRUNCATED, EMPTY, or UNAVAILABLE. VERIFIED checks sequence continuity, previous-event hashes and SHA-256 event digests across the complete returned stream. This is tamper-evident consistency metadata, not a digital signature, proof of actor identity, or proof that a source observation is true.
+
+The dossier does not write data, execute tools, infer root cause, resolve project-level conflicts, approve Claims, or promote hypothesis/test states. Hypothesis states and PASS/FAIL test outcomes remain recorded assessments. The route is enabled only when the existing hypothesis lifecycle and hypothesis-test repositories are available; run steps and the event ledger are included when their respective stores are configured. The response is marked Cache-Control: no-store.

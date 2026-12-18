@@ -63,3 +63,12 @@
 
 ## Explicit non-deliverables
 Autonomous root-cause analysis, complete project understanding, calibrated model confidence and production security certification are not claimed complete. A successful V1.6 collection pass is still INCONCLUSIVE / NOT_EVALUATED until evidence is assessed against explicit hypotheses and validated against ground truth. V1.7 test PASS/FAIL records are scoped test observations, not automatic hypothesis decisions or business truth.
+
+
+## V1.8 Investigation evidence dossier
+- [x] Add a read-only investigation dossier endpoint consolidating investigation metadata, hypotheses, test outcomes and evidence relations.
+- [x] Build a deduplicated evidence manifest preserving evidence type, content hash, lifecycle state, taint labels and provenance references.
+- [x] Group bounded collection steps by run ID and retain evidence IDs surfaced in step summaries.
+- [x] Verify the complete investigation event hash chain when the full history is within the read cap; disclose truncated or broken histories.
+- [x] Add a capability-gated Vue dossier panel with interpretation limits.
+- [ ] Implement authenticated project-level access control before exposing dossiers outside a trusted local/private environment.

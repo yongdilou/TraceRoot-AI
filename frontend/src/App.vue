@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from "vue";
+import InvestigationDossier from "./InvestigationDossier.vue";
 
 type Project = { id:string; key:string; name:string; description:string; status:string };
 type Repository = { id:string; project_id:string; name:string; remote_url:string; default_branch:string; access_mode:string };
@@ -104,6 +105,7 @@ const canLog=computed(()=>capabilities.value?.implemented.includes("bounded_log_
 const canInvestigate=computed(()=>capabilities.value?.implemented.includes("investigation_intake")??false);
 const canInvestigationEvents=computed(()=>capabilities.value?.implemented.includes("investigation_event_timeline")??false);
 const canHypothesisTests=computed(()=>capabilities.value?.implemented.includes("hypothesis_test_lifecycle")??false);
+const canDossier=computed(()=>capabilities.value?.implemented.includes("investigation_evidence_dossier_read")??false);
 const canProject=computed(()=>capabilities.value?.implemented.includes("project_registry_crud")??false);
 const canRepository=computed(()=>capabilities.value?.implemented.includes("repository_registry_crud")??false);
 const canCodeRead=computed(()=>capabilities.value?.implemented.includes("commit_pinned_code_read_with_evidence_capture")??false);
@@ -409,7 +411,7 @@ onMounted(bootstrap);
  <aside class="sidebar">
   <div class="brand"><span class="brand-mark">T</span><div><strong>TraceRoot</strong><small>ENGINEERING INTELLIGENCE</small></div></div>
   <div class="workspace-label">WORKSPACE</div>
-  <nav><a class="active" href="#overview">Overview</a><a href="#projects">Projects</a><a href="#repositories">Repositories</a><a href="#investigations">Investigations</a><a href="#hypothesis-workbench">Hypothesis tests</a><a href="#logs">Log Explorer</a><a href="#runtime-traces">Trace Explorer</a></nav>
+  <nav><a class="active" href="#overview">Overview</a><a href="#projects">Projects</a><a href="#repositories">Repositories</a><a href="#investigations">Investigations</a><a href="#hypothesis-workbench">Hypothesis tests</a><a href="#investigation-dossier">Evidence dossier</a><a href="#logs">Log Explorer</a><a href="#runtime-traces">Trace Explorer</a></nav>
   <div class="sidebar-foot">Trust is a system property.<br/><span>Not a model confidence score.</span></div>
  </aside>
  <main class="content">
@@ -635,6 +637,7 @@ onMounted(bootstrap);
     <div v-else-if="createdInvestigation&&!canHypothesisTests" class="panel muted-panel">
      <p>Hypothesis test lifecycle is not enabled by the current API configuration.</p>
     </div>
+    <InvestigationDossier v-if="createdInvestigation&&canDossier" :key="createdInvestigation.id" :investigation-id="createdInvestigation.id" />
    </article>
    <article v-else class="panel muted-panel"><p>Investigation intake is unavailable until the database is configured.</p></article>
   </section>
