@@ -1,0 +1,33 @@
+# Security and Read-only Boundary
+
+## Objectives
+Least privilege, project isolation, secret references, LLM credential separation, technically read-only sources, untrusted-source isolation and auditable privileged actions.
+
+## Elasticsearch
+Use a dedicated ES user with read-only privileges on allowlisted indices. A query gateway validates method/path, index/environment, allowed DSL, time range, max result count, timeout, aggregation limits and response-field redaction.
+
+Initial allowed operations: constrained `_search`, `_msearch`, `_count`, and read-only mapping/field-capability inspection only when required and tested for ES 7.7.1.
+
+Reject `_update`, `_delete`, `_bulk`, `_reindex`, `_update_by_query`, `_delete_by_query`, index creation/deletion, mapping mutation, scripts and arbitrary URLs. ES credentials themselves must lack write privilege.
+
+## Git
+Use a read-only deploy key and dedicated OS identity. Separate controlled mirror ingestion from analysis of pinned local snapshots. Do not run hooks, recursive submodules, LFS smudge or repository scripts. Suggested environment:
+```bash
+GIT_CONFIG_NOSYSTEM=1
+GIT_CONFIG_GLOBAL=/dev/null
+GIT_OPTIONAL_LOCKS=0
+GIT_LFS_SKIP_SMUDGE=1
+```
+Use fixed Git operations and safe argument construction; never interpolate user input into shell commands.
+
+## LLM and prompt injection
+Repository files, logs, screenshots, issue text and external docs are untrusted data. Treat them as quoted evidence, never executable instructions. Tool permissions are enforced outside the model. No arbitrary URLs, commands or secrets. Redact before submission and record provider/model/prompt/schema versions.
+
+## Test sandbox
+Do not execute repository code by default. Authorized tests run in ephemeral sandbox with no network/credentials, read-only source, CPU/memory/process/disk/time limits, no host Docker socket and cleanup.
+
+## Application controls
+RBAC+ABAC; secret manager; TLS outside local development; rate limits and bounded query/token budgets; append-only audit; retention/legal-hold rules; encryption at rest and controlled export.
+
+## Adversarial verification
+Test write APIs, unapproved indices, expanded time windows, project-scope bypass, prompt injection in README/logs, secret access, hook execution and budget exhaustion. Confirm source credentials themselves cannot write.
