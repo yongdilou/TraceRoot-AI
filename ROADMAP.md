@@ -20,8 +20,9 @@ Project/source registry; bounded ES search; request/business ID correlation; com
 - [x] Initial commit-scoped source file, symbol and edge tables with parser-versioned snapshots.
 - [x] Go AST extraction for packages, functions/methods, types, struct fields, imports, local function calls and literal HTTP route declarations.
 - [x] Vue SFC script extraction and conservative TypeScript/JavaScript declaration/import/route scanning.
+- [x] Go `go/types` local-package checking and type-aware resolution of in-snapshot cross-package function/method calls when dependencies are complete.
 - [x] Snapshot summary, symbol search and typed edge query APIs with bounded pagination; console browsing view.
-- [ ] Full go/types resolution; TypeScript compiler-backed parsing; API-to-handler and handler-to-service semantic mapping; cross-layer graph queries and impact analysis.
+- [ ] Full module/workspace and external dependency resolution; TypeScript compiler-backed parsing; API-to-handler and handler-to-service semantic mapping; cross-layer graph queries and impact analysis.
 
 ## V1.3 Requirement reverse engineering
 Page/API/backend flow extraction; atomic claims; observed/inferred/approved/target/unknown separation; review workflow; observability coverage.
