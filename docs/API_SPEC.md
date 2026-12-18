@@ -52,7 +52,7 @@ Request:
 
 `max_files` defaults to 100 and may not exceed 300. The reader lists at most 1,000 Git tree entries (tree output capped at 8 MiB), reads only supported source extensions (.go, .vue, .ts, .tsx, .js, .jsx), and caps aggregate source content at 32 MiB per run. Per-file blob size is also bounded by `GIT_MAX_BLOB_BYTES` (2 MiB by default). A truncated or partially parsed run is stored with status `PARTIAL`; warnings describe skipped files and parser limitations.
 
-The first parser version uses Go's standard AST parser for packages, functions/methods, types, struct fields, import paths, calls and literal HTTP route declarations. Plain Go function calls are resolved only when exactly one same-snapshot declaration is found. Selector calls, imports and external package symbols remain explicitly unresolved. Vue single-file components expose the first `<script>` block; TypeScript/JavaScript declarations, imports and literal route patterns use a conservative structural scanner, not a TypeScript compiler or type checker.
+The parser uses Go's standard AST parser for packages, functions/methods, types, struct fields, import paths, calls and literal HTTP route declarations. With a root `go.mod`, the indexer uses `go/types` to check packages in dependency order when their required in-repository source packages are present in the bounded snapshot. It resolves package-qualified function calls and method selections to exact local declarations. A package with syntax/type errors, unavailable local dependencies, or ambiguous package layout is not used to assert call targets; affected edges remain unresolved and the index is marked `PARTIAL`. `type_checked_packages` reports how many Go packages completed type checking. This first implementation does not fetch modules or execute source. Vue single-file components expose the first `<script>` block; TypeScript/JavaScript declarations, imports and literal route patterns use a conservative structural scanner, not a TypeScript compiler or type checker.
 
 Each index is pinned to `repository_id + commit_sha + tree_sha + parser_version`. The tables `code_source_files`, `code_symbols` and `code_edges` store blob/content hashes, names, source line hints and typed relationships. They do not store full source text. Re-running an index for the same repository commit transactionally replaces derived rows while preserving the stable `source_snapshots` record.
 
@@ -64,7 +64,8 @@ Example response:
   "repository_id": "uuid",
   "commit_sha": "full-sha",
   "tree_sha": "tree-sha",
-  "parser_version": "go-ast-v1+vue-sfc-structure-v1",
+  "parser_version": "go-ast-go-types-v2+vue-sfc-structure-v1",
+  "type_checked_packages": 8,
   "status": "INDEXED",
   "files_found": 42,
   "files_indexed": 42,
