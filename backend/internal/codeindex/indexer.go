@@ -195,6 +195,16 @@ func analyzeGo(source SourceFile) ([]Symbol, []pendingEdge, string) {
 									TargetRef: method + " " + route, Resolution: "UNRESOLVED",
 									LineNumber: line,
 								}})
+								if len(call.Args) > 1 {
+									handlerRef := exprName(call.Args[1])
+									if handlerRef != "" {
+										edges = append(edges, pendingEdge{edge: Edge{
+											SourceKey: key, RelationType: "ROUTE_HANDLES",
+											TargetRef: handlerRef, Resolution: "UNRESOLVED",
+											LineNumber: line,
+										}})
+									}
+								}
 							}
 						}
 					}
