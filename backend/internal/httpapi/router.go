@@ -9,12 +9,14 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/logsearch"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/project"
 )
 
 type Dependencies struct {
 	DB             *pgxpool.Pool
 	ProjectService *project.Service
+	LogSearch      *logsearch.Service
 	Logger         *slog.Logger
 }
 
@@ -49,6 +51,7 @@ func NewRouter(deps Dependencies) *gin.Engine {
 
 	api := router.Group("/api/v1")
 	registerProjectRoutes(api, deps.ProjectService)
+	registerLogRoutes(api, deps.LogSearch)
 	api.GET("/meta", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{
 			"name": "TraceRoot AI", "api_version": "v1", "release": "foundation",
@@ -62,12 +65,14 @@ func NewRouter(deps Dependencies) *gin.Engine {
 		if deps.ProjectService != nil {
 			implemented = append(implemented, "project_registry_crud")
 		}
+		if deps.LogSearch != nil {
+			implemented = append(implemented, "bounded_log_search_with_evidence_capture")
+		}
 		c.JSON(http.StatusOK, gin.H{
 			"implemented": implemented,
 			"planned": []string{
-				"elasticsearch_search", "git_forensics",
-				"code_graph", "requirement_reverse_engineering", "investigation_orchestrator",
-				"scheduled_patrol", "knowledge_reconciliation",
+				"git_forensics", "code_graph", "requirement_reverse_engineering",
+				"investigation_orchestrator", "scheduled_patrol", "knowledge_reconciliation",
 			},
 			"note": "Planned capabilities are not represented as implemented functionality.",
 		})
