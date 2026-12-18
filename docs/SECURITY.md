@@ -22,6 +22,7 @@ The code reader:
 - Redacts common credential assignments, bearer tokens, GitHub token patterns and PEM private-key blocks before evidence persistence and API response. Redaction is a safety filter, not a guarantee that every secret format is detected.
 - Structural indexing uses a bounded tree listing (8 MiB maximum), at most 1,000 tree entries, 300 source files, 32 MiB aggregate source content and the configured per-blob size limit. It parses source in-process and never runs build scripts, tests, hooks, generators or repository binaries.
 - The structural index stores names, relationships, line hints and source hashes, not raw source file bodies. Go uses `go/parser`; Vue SFC and TS/JS support is a conservative structural scanner, not semantic/type-safe parsing.
+- Snapshot, symbol and edge read APIs first resolve the repository registration and require a full commit SHA. Symbol and edge queries use bounded pagination and allowlisted relation/resolution filters; queries are always scoped to the selected repository + commit pair.
 
 Suggested environment:
 ```bash
