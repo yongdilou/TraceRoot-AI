@@ -53,7 +53,7 @@ Never return credentials, raw stack traces or sensitive source data in error res
 }
 ```
 
-The caller supplies anchors, never Elasticsearch DSL. The server builds a bounded bool-filter query, validates the configured index allowlist, redacts sensitive source fields and persists each hit as an evidence record plus immutable payload. This endpoint is only registered when PostgreSQL and the Elasticsearch connector are both configured.
+The caller supplies anchors, never Elasticsearch DSL. Operators may configure timestamp/request/trace/business/service field paths (for example `request.id.keyword`) to match the source index mappings. The server builds a bounded bool-filter query, validates the configured index allowlist, redacts sensitive source fields and persists each hit as an evidence record plus immutable payload. This endpoint is only registered when PostgreSQL and the Elasticsearch connector are both configured.
 
 ## Investigation intake request
 
