@@ -11,6 +11,7 @@ import (
 
 var (
 	ErrSnapshotNotFound = errors.New("code snapshot not found")
+	ErrSymbolNotFound   = errors.New("code symbol not found")
 	ErrInvalidQuery     = errors.New("invalid code graph query")
 )
 
@@ -24,6 +25,7 @@ type Store interface {
 	GetSnapshotSummary(ctx context.Context, repositoryID, commitSHA string) (SnapshotSummary, error)
 	ListSymbols(ctx context.Context, repositoryID, commitSHA, query, kind string, limit, offset int) ([]Symbol, int, error)
 	ListEdges(ctx context.Context, repositoryID, commitSHA, relationType, resolution string, limit, offset int) ([]Edge, int, error)
+	TraceCallChain(ctx context.Context, repositoryID, commitSHA, symbolKey string, maxDepth, maxNodes int) (CallChain, error)
 }
 
 type Service struct {
@@ -88,4 +90,17 @@ func (s *Service) FindEdges(ctx context.Context, repositoryID, commitSHA, relati
 		return Page[Edge]{}, err
 	}
 	return Page[Edge]{Items: items, Total: total, Limit: limit, Offset: offset}, nil
+}
+
+func (s *Service) TraceCallChain(ctx context.Context, repositoryID, commitSHA, symbolKey string, maxDepth, maxNodes int) (CallChain, error) {
+	if s == nil || s.repositories == nil || s.store == nil ||
+		!fullCommitPattern.MatchString(commitSHA) ||
+		strings.TrimSpace(symbolKey) == "" || len(symbolKey) > 512 ||
+		maxDepth < 1 || maxDepth > 12 || maxNodes < 2 || maxNodes > 200 {
+		return CallChain{}, ErrInvalidQuery
+	}
+	if _, err := s.repositories.GetByID(ctx, repositoryID); err != nil {
+		return CallChain{}, err
+	}
+	return s.store.TraceCallChain(ctx, repositoryID, strings.ToLower(commitSHA), strings.TrimSpace(symbolKey), maxDepth, maxNodes)
 }
