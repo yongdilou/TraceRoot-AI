@@ -418,3 +418,30 @@ func TestAnalyzeDoesNotResolveMismatchedGRPCMessageShapes(t *testing.T) {
 		}
 	}
 }
+
+
+func TestAnalyzeProtoDoesNotResolveSimpleTypesAcrossPackages(t *testing.T) {
+	result := Analyze([]SourceFile{
+		{Path: "api/orders.proto", Content: []byte("syntax = \"proto3\"; package orders; service Orders { rpc Get(Shared) returns (Shared); }")},
+		{Path: "api/common.proto", Content: []byte("syntax = \"proto3\"; package common; message Shared {}")},
+	})
+	for _, edge := range result.Edges {
+		if (edge.RelationType == "RPC_REQUEST" || edge.RelationType == "RPC_RESPONSE") && edge.Resolution == "RESOLVED" {
+			t.Fatalf("an unqualified RPC type must not resolve to a different package: %#v", edge)
+		}
+	}
+}
+
+func TestGeneratedGRPCLinksRequireUniqueMessageNames(t *testing.T) {
+	files := []SourceFile{
+		{Path: "api/a.proto", Content: []byte("syntax = \"proto3\"; package a; service InventoryService { rpc Get(GetRequest) returns (GetResponse); } message GetRequest {} message GetResponse {}")},
+		{Path: "api/b.proto", Content: []byte("syntax = \"proto3\"; package b; service OtherInventoryService { rpc Get(GetRequest) returns (GetResponse); } message GetRequest {} message GetResponse {}")},
+		{Path: "gen/inventory_grpc.pb.go", Content: []byte("package gen\ntype InventoryServiceServer interface { Get(context.Context, *pb.GetRequest) (*pb.GetResponse, error) }")},
+	}
+	result := Analyze(files)
+	for _, edge := range result.Edges {
+		if edge.RelationType == "DECLARES_GRPC_SERVER_RPC" && edge.Resolution == "RESOLVED" {
+			t.Fatalf("duplicate simple message names must not produce a resolved generated gRPC link: %#v", edge)
+		}
+	}
+}
