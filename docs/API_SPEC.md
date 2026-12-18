@@ -10,6 +10,7 @@ Base path: `/api/v1`. JSON over HTTP. Accept/generate a request ID and return `X
 - `POST /api/v1/projects`: create a project (requires PostgreSQL).
 - `GET /api/v1/projects?limit=50&offset=0`: list projects with bounded pagination.
 - `GET /api/v1/projects/{id}`: get a project by UUID.
+- `POST /api/v1/logs/search`: typed anchor search (request/trace/business ID or service) with a maximum seven-day window and 100-hit limit; persists redacted evidence snapshots.
 - `POST /api/v1/logs/search`: execute a bounded, typed anchor search and persist each returned redacted log as an evidence snapshot (requires PostgreSQL and configured Elasticsearch).
 
 ## Planned contracts (not yet implemented)
@@ -36,3 +37,18 @@ The project registry endpoints above are implemented. The following contracts re
 }
 ```
 Never return credentials, raw stack traces or sensitive source data in error responses.
+
+## Log search request
+
+```json
+{
+  "project_id": "d9428888-122b-4c91-b2c5-7e4f2e7f4c11",
+  "index": "app-logs-2026",
+  "from": "2026-12-18T09:00:00Z",
+  "to": "2026-12-18T09:15:00Z",
+  "request_id": "req-example",
+  "limit": 50
+}
+```
+
+The caller supplies anchors, never Elasticsearch DSL. The server builds a bounded bool-filter query, validates the configured index allowlist, redacts sensitive source fields and persists each hit as an evidence record plus immutable payload. This endpoint is only registered when PostgreSQL and the Elasticsearch connector are both configured.
