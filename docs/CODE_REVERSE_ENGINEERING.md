@@ -58,3 +58,14 @@ Report coverage by language/module/file/symbol, route-to-API, API-to-handler, ca
 
 ## First implementation slice
 Start with logistics investigation: parse relevant Go symbols; follow OrderChange → PickingLineList → PickingList; inspect empty-ID filter construction, sort/page defaults and downstream update. Expand after evidence and evaluation pass.
+
+
+## Protobuf and generated gRPC contract slice
+
+The bounded Proto parser indexes .proto package/import declarations, messages, enums, services and unary/streaming RPC methods. Request/response message references resolve only when the target message is unique in the indexed snapshot. For generated Go files ending in _grpc.pb.go, client/server interface methods are linked only when service name, method name, request type and response type match a Proto RPC.
+
+These edges describe generated interface signatures, not concrete server registration or runtime behavior. The current parser does not fully interpret nested message declarations, custom options, every language-specific code-generation convention or complex import roots. Concrete implementation registration, interceptors, authorization, client invocation and runtime RPC execution remain unproven.
+
+## Runtime log version correlation
+
+Log search supports exact-term filters for a full Git commit SHA, deployment ID and environment. Configure Elasticsearch field paths to match the deployed log mapping. These values narrow runtime evidence by metadata emitted by the source system; they do not independently verify deployment inventory or prove which commit was actually running. A missing version field remains missing evidence, not an inferred link.
