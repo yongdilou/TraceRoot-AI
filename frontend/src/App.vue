@@ -267,7 +267,7 @@ onMounted(bootstrap);
       <div class="graph-filters">
        <input v-model="symbolFilter.query" placeholder="Search symbol name"/>
        <select v-model="symbolFilter.kind"><option value="">All symbol types</option><option value="FUNCTION">Function</option><option value="METHOD">Method</option><option value="STRUCT">Struct</option><option value="INTERFACE">Interface</option><option value="TYPE">Type</option><option value="COMPONENT">Vue component</option></select>
-       <select v-model="edgeRelation"><option value="">All relations</option><option value="CALLS">Calls</option><option value="IMPORTS">Imports</option><option value="DECLARES_ROUTE">Routes</option></select>
+       <select v-model="edgeRelation"><option value="">All relations</option><option value="CALLS">Calls</option><option value="IMPORTS">Imports</option><option value="DECLARES_ROUTE">Routes</option><option value="ROUTE_HANDLES">Route handlers</option></select>
        <button type="button" class="secondary-button" :disabled="busy.graph" @click="loadCodeGraph">Apply filters</button>
       </div>
       <div class="graph-columns">
