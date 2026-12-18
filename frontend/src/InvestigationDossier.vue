@@ -2,8 +2,9 @@
 import { computed, onMounted, ref, watch } from "vue";
 type EvidenceReference={source_type:string;source_id:string;relation_type?:string;rationale?:string};
 type EvidenceItem={evidence_id:string;evidence_type?:string;content_hash?:string;lifecycle_status?:string;taint_labels:string[];metadata_available:boolean;references:EvidenceReference[]};
-type TestItem={id:string;test_key:string;test_kind:string;proposition:string;result_status:string;result_note?:string;performed_by_type:string;evidence:EvidenceItem[];evidence_truncated:boolean};
-type HypothesisItem={id:string;statement:string;status:string;expected_if_true:string;expected_if_false:string;evidence:EvidenceItem[];evidence_truncated:boolean;tests:TestItem[];tests_truncated:boolean};
+type LinkedEvidenceItem={evidence_id:string;evidence_type?:string;content_hash?:string;lifecycle_status?:string;taint_labels:string[];relation_type:string;rationale:string};
+type TestItem={id:string;test_key:string;test_kind:string;proposition:string;result_status:string;result_note?:string;performed_by_type:string;evidence:LinkedEvidenceItem[];evidence_truncated:boolean};
+type HypothesisItem={id:string;statement:string;status:string;expected_if_true:string;expected_if_false:string;evidence:LinkedEvidenceItem[];evidence_truncated:boolean;tests:TestItem[];tests_truncated:boolean};
 type StepItem={id:string;step_no:number;tool_name:string;purpose:string;status:string;duration_ms:number;output_summary:Record<string,unknown>;created_at:string};
 type RunItem={run_id:string;step_count:number;collected_evidence_ids:string[];steps:StepItem[]};
 type EventItem={sequence_no:number;event_type:string;occurred_at:string;actor_type:string;actor_id:string;event_hash:string;previous_event_hash?:string};
