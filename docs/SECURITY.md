@@ -43,3 +43,7 @@ The first log-search adapter accepts only a configured base origin and a non-emp
 ## Commit-pinned Git reader
 
 The read-only Git adapter resolves repositories only beneath the configured mirror root, accepts full commit SHA values (not branch names or symbolic refs), rejects unsafe relative paths and repository-root symlink escapes, and reads blobs via a fixed argv list without a shell. It disables system/global Git configuration, interactive prompts, hooks-by-implication, LFS smudge and network protocols for the reader process. It supports both working-tree clones and bare mirrors. Blob size is bounded.
+
+## Investigation intake boundary
+
+The current investigation endpoints create and retrieve intake records only. They do not run arbitrary tools, start an LLM workflow, execute tests or modify source systems. Request size and investigation budgets are bounded. Because authentication and project-level RBAC/ABAC are not yet implemented, this API remains restricted to the local development Compose environment.
