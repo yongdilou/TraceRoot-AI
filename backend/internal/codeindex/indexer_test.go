@@ -185,3 +185,68 @@ func TestAnalyzeMarksGoParseErrorsAndUnsupportedFiles(t *testing.T) {
 		t.Fatal("unsupported non-source extensions should be ignored")
 	}
 }
+
+
+func TestAnalyzeExtractsFrontendAPICallsAndMatchesGinGroupRoute(t *testing.T) {
+	files := []SourceFile{
+		{
+			Path: "frontend/src/orders.ts",
+			Content: []byte("export async function loadOrder(id) { return fetch(\x60/api/v1/orders/\x24{id}\x60, { method: 'GET' }); }\n" +
+				"export function updateOrder(id, body) { return api.post(\x60/api/v1/orders/\x24{id}\x60, body); }\n"),
+		},
+		{
+			Path: "backend/routes.go",
+			Content: []byte("package backend\n" +
+				"type Router struct{}\n" +
+				"type RouterGroup struct{}\n" +
+				"func (Router) Group(string) RouterGroup { return RouterGroup{} }\n" +
+				"func (RouterGroup) GET(string, func()) {}\n" +
+				"func GetOrder() {}\n" +
+				"func Register(r Router) { api := r.Group(\"/api/v1\"); api.GET(\"/orders/:orderID\", GetOrder) }\n"),
+		},
+	}
+	result := AnalyzeWithModule(files, "example.com/traceroot")
+	apiCalls, matches := 0, 0
+	for _, edge := range result.Edges {
+		switch edge.RelationType {
+		case "CALLS_API":
+			apiCalls++
+			if edge.TargetRef != "GET /api/v1/orders/:param" && edge.TargetRef != "POST /api/v1/orders/:param" {
+				t.Fatalf("unexpected frontend endpoint: %#v", edge)
+			}
+		case "MATCHES_ROUTE":
+			matches++
+			if edge.Resolution != "RESOLVED" || edge.TargetRef != "GET /api/v1/orders/:orderID" {
+				t.Fatalf("expected unique GET route match: %#v", edge)
+			}
+			if !strings.Contains(edge.TargetKey, "backend/routes.go") {
+				t.Fatalf("route match should link to the backend registration symbol: %#v", edge)
+			}
+		}
+	}
+	if apiCalls != 2 {
+		t.Fatalf("expected two literal frontend API calls, got %d; edges=%#v", apiCalls, result.Edges)
+	}
+	if matches != 1 {
+		t.Fatalf("only GET should match the declared backend route, got %d; edges=%#v", matches, result.Edges)
+	}
+}
+
+func TestAnalyzeDoesNotMatchRoutesWithDynamicGinGroupPrefix(t *testing.T) {
+	files := []SourceFile{
+		{Path: "frontend/orders.ts", Content: []byte("fetch('/orders');\n")},
+		{Path: "backend/routes.go", Content: []byte("package backend\n" +
+			"type Router struct{}\n" +
+			"type RouterGroup struct{}\n" +
+			"func (Router) Group(string) RouterGroup { return RouterGroup{} }\n" +
+			"func (RouterGroup) GET(string, func()) {}\n" +
+			"func GetOrder() {}\n" +
+			"func Register(r Router, prefix string) { api := r.Group(prefix); api.GET(\"/orders\", GetOrder) }\n")},
+	}
+	result := Analyze(files)
+	for _, edge := range result.Edges {
+		if edge.RelationType == "MATCHES_ROUTE" {
+			t.Fatalf("dynamic group prefix must not produce a route match: %#v", edge)
+		}
+	}
+}
