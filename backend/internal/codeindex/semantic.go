@@ -14,14 +14,13 @@ import (
 )
 
 type checkedGoPackage struct {
-	importPath string
-	fset       *token.FileSet
-	files      []*ast.File
+	packageKey string
 	objects    map[token.Pos]string
 }
 
 type packageGroup struct {
 	importPath string
+	packageKey string
 	fset       *token.FileSet
 	files      []*ast.File
 	deps       map[string]bool
@@ -100,6 +99,7 @@ func resolveGoCallsWithTypes(files []SourceFile, modulePath string, result *Resu
 		if group == nil {
 			group = &packageGroup{
 				importPath: importPath,
+				packageKey: "package:" + source.Path + ":" + file.Name.Name,
 				fset: token.NewFileSet(),
 				deps: make(map[string]bool),
 			}
@@ -234,13 +234,34 @@ func resolveGoCallsWithTypes(files []SourceFile, modulePath string, result *Resu
 				}
 			}
 			checkedPackages[group.importPath] = &checkedGoPackage{
-				importPath: group.importPath, fset: group.fset, files: group.files, objects: objectKeys,
+				packageKey: group.packageKey, objects: objectKeys,
 			}
 			checkedCount++
 			delete(pending, key)
 			progress = true
 
 			for _, astFile := range group.files {
+				for _, imported := range astFile.Imports {
+					importPath, unquoteErr := strconv.Unquote(imported.Path.Value)
+					if unquoteErr != nil {
+						continue
+					}
+					targetPackage := checkedPackages[importPath]
+					if targetPackage == nil || targetPackage.packageKey == "" {
+						continue
+					}
+					line := group.fset.Position(imported.Pos()).Line
+					sourcePath := group.fset.Position(imported.Pos()).Filename
+					sourceKey := "file:" + sourcePath
+					for edgeIndex := range result.Edges {
+						edge := &result.Edges[edgeIndex]
+						if edge.RelationType == "IMPORTS" && edge.SourceKey == sourceKey &&
+							edge.LineNumber == line && edge.TargetRef == importPath {
+							edge.TargetKey = targetPackage.packageKey
+							edge.Resolution = "RESOLVED"
+						}
+					}
+				}
 				for _, declaration := range astFile.Decls {
 					caller, ok := declaration.(*ast.FuncDecl)
 					if !ok || caller.Body == nil {
