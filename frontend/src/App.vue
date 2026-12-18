@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from "vue";
+import { computed, onMounted, reactive, ref, watch } from "vue";
 
 type Project = { id:string; key:string; name:string; description:string; status:string };
+type Repository = { id:string; project_id:string; name:string; remote_url:string; default_branch:string; access_mode:string };
+type CodeFile = { evidence_id:string; repository_id:string; commit_sha:string; path:string; blob_sha:string; content_sha256:string; size_bytes:number; redacted:boolean; content:string };
 type Capabilities = { implemented:string[]; planned:string[]; note:string };
 type LogEvent = { evidence_id:string; index:string; document_id:string; source:Record<string,unknown> };
 const apiStatus=ref("Checking");
 const capabilities=ref<Capabilities|null>(null);
 const projects=ref<Project[]>([]);
 const selectedProjectId=ref("");
-const busy=reactive({project:false,investigation:false,logs:false});
+const busy=reactive({project:false,repository:false,code:false,investigation:false,logs:false});
 const message=ref("");
 const error=ref("");
 const createdInvestigation=ref<{id:string;status:string}|null>(null);
@@ -16,11 +18,22 @@ const logEvents=ref<LogEvent[]>([]);
 const canLog=computed(()=>capabilities.value?.implemented.includes("bounded_log_search_with_evidence_capture")??false);
 const canInvestigate=computed(()=>capabilities.value?.implemented.includes("investigation_intake")??false);
 const canProject=computed(()=>capabilities.value?.implemented.includes("project_registry_crud")??false);
+const canRepository=computed(()=>capabilities.value?.implemented.includes("repository_registry_crud")??false);
+const canCodeRead=computed(()=>capabilities.value?.implemented.includes("commit_pinned_code_read_with_evidence_capture")??false);
+const repositories=ref<Repository[]>([]);
+const selectedRepositoryId=ref("");
+const codeFile=ref<CodeFile|null>(null);
 
 function localInput(d:Date){const p=(n:number)=>String(n).padStart(2,"0");return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;}
 const projectForm=reactive({key:"",name:"",description:""});
+const repositoryForm=reactive({name:"",remoteURL:"",defaultBranch:"main"});
 const issue=reactive({title:"",problem:"",requestID:"",traceID:"",businessID:"",service:"",environment:"",occurredAt:"",expected:"",actual:""});
 const log=reactive({index:"",from:localInput(new Date(Date.now()-15*60*1000)),to:localInput(new Date()),requestID:"",traceID:"",businessID:"",service:"",limit:50});
+const codeRequest=reactive({commitSHA:"",path:""});
+
+watch(selectedProjectId, async (value, previous) => {
+ if(value && value!==previous && canRepository.value) await loadRepositories();
+});
 
 async function request<T>(url:string,init?:RequestInit):Promise<T>{
  const res=await fetch(url,{...init,headers:{"Content-Type":"application/json",...(init?.headers??{})}});
@@ -32,6 +45,14 @@ async function loadProjects(){
  const data=await request<{items:Project[]}>("/api/v1/projects?limit=100&offset=0");
  projects.value=data.items??[];
  if(!selectedProjectId.value&&projects.value.length)selectedProjectId.value=projects.value[0].id;
+}
+async function loadRepositories(){
+ if(!selectedProjectId.value){repositories.value=[];selectedRepositoryId.value="";return;}
+ try{
+  const data=await request<{items:Repository[]}>(`/api/v1/projects/${selectedProjectId.value}/repositories?limit=100&offset=0`);
+  repositories.value=data.items??[];
+  if(!repositories.value.some(item=>item.id===selectedRepositoryId.value))selectedRepositoryId.value=repositories.value[0]?.id??"";
+ }catch(e){error.value=e instanceof Error?e.message:"Repository list could not be loaded.";}
 }
 async function bootstrap(){
  try{
@@ -46,6 +67,24 @@ async function createProject(){
   await request("/api/v1/projects",{method:"POST",body:JSON.stringify(projectForm)});
   Object.assign(projectForm,{key:"",name:"",description:""});await loadProjects();message.value="Project registered.";
  }catch(e){error.value=e instanceof Error?e.message:"Project creation failed.";}finally{busy.project=false;}
+}
+async function createRepository(){
+ if(!selectedProjectId.value){error.value="Create or select a project first.";return;}
+ busy.repository=true;error.value="";message.value="";
+ try{
+  const created=await request<Repository>(`/api/v1/projects/${selectedProjectId.value}/repositories`,{method:"POST",body:JSON.stringify({name:repositoryForm.name,remote_url:repositoryForm.remoteURL,default_branch:repositoryForm.defaultBranch})});
+  Object.assign(repositoryForm,{name:"",remoteURL:"",defaultBranch:"main"});
+  await loadRepositories();selectedRepositoryId.value=created.id;message.value="Repository registered. No clone or fetch was performed.";
+ }catch(e){error.value=e instanceof Error?e.message:"Repository registration failed.";}finally{busy.repository=false;}
+}
+async function readCodeFile(){
+ if(!selectedRepositoryId.value){error.value="Register or select a repository first.";return;}
+ busy.code=true;error.value="";message.value="";codeFile.value=null;
+ try{
+  const query=new URLSearchParams({commit_sha:codeRequest.commitSHA,path:codeRequest.path});
+  codeFile.value=await request<CodeFile>(`/api/v1/repositories/${selectedRepositoryId.value}/files?${query.toString()}`);
+  message.value=`Code evidence captured: ${codeFile.value.evidence_id}`;
+ }catch(e){error.value=e instanceof Error?e.message:"Pinned code read failed.";}finally{busy.code=false;}
 }
 async function createInvestigation(){
  if(!selectedProjectId.value){error.value="Create or select a project first.";return;}
@@ -85,7 +124,7 @@ onMounted(bootstrap);
  <aside class="sidebar">
   <div class="brand"><span class="brand-mark">T</span><div><strong>TraceRoot</strong><small>ENGINEERING INTELLIGENCE</small></div></div>
   <div class="workspace-label">WORKSPACE</div>
-  <nav><a class="active" href="#overview">Overview</a><a href="#projects">Projects</a><a href="#investigations">Investigations</a><a href="#logs">Log Explorer</a></nav>
+  <nav><a class="active" href="#overview">Overview</a><a href="#projects">Projects</a><a href="#repositories">Repositories</a><a href="#investigations">Investigations</a><a href="#logs">Log Explorer</a></nav>
   <div class="sidebar-foot">Trust is a system property.<br/><span>Not a model confidence score.</span></div>
  </aside>
  <main class="content">
@@ -127,7 +166,52 @@ onMounted(bootstrap);
    </div>
   </section>
 
-  <section id="investigations" class="section-block">
+  <section id="repositories" class="section-block">
+   <div class="section-heading"><div><span class="eyebrow">SOURCE PLANE / READ-ONLY</span><h2>Repository registry & code evidence</h2></div><span class="tag" :class="{enabled:canRepository}">{{canRepository?"Registry enabled":"Unavailable"}}</span></div>
+   <div class="repo-grid">
+    <article v-if="canRepository" class="panel">
+     <h3>Register repository</h3>
+     <form class="form-grid" @submit.prevent="createRepository">
+      <div class="full"><label for="repository-name">Display name</label><input id="repository-name" v-model="repositoryForm.name" required maxlength="100" placeholder="orders-service"/></div>
+      <div class="full"><label for="repository-url">HTTPS remote URL</label><input id="repository-url" v-model="repositoryForm.remoteURL" required type="url" placeholder="https://github.com/acme/orders-service"/></div>
+      <div class="full"><label for="repository-branch">Default branch</label><input id="repository-branch" v-model="repositoryForm.defaultBranch" maxlength="128" placeholder="main"/></div>
+      <div class="full actions"><button type="submit" :disabled="busy.repository||!selectedProjectId">{{busy.repository?"Registering…":"Register repository"}}</button><span class="muted">GitHub/GitLab HTTPS only. Registration does not clone or fetch.</span></div>
+     </form>
+     <div class="repo-list">
+      <h3>Registered repositories · {{repositories.length}}</h3>
+      <label for="repository-select">Source repository</label>
+      <select id="repository-select" v-model="selectedRepositoryId" :disabled="!repositories.length">
+       <option value="" disabled>Select a repository</option>
+       <option v-for="item in repositories" :key="item.id" :value="item.id">{{item.name}} · {{item.default_branch}}</option>
+      </select>
+      <div v-for="item in repositories" :key="item.id" class="repo-item">
+       <strong>{{item.name}}</strong><small>{{item.remote_url}}</small><code>{{item.id}}</code>
+      </div>
+      <p v-if="!repositories.length" class="muted">No repositories registered for this project.</p>
+     </div>
+    </article>
+    <article v-else class="panel muted-panel"><h3>Repository registry unavailable</h3><p>Check PostgreSQL readiness and the repository registry capability.</p></article>
+
+    <article v-if="canCodeRead" class="panel">
+     <h3>Read a pinned source file</h3>
+     <form class="form-grid" @submit.prevent="readCodeFile">
+      <div class="full"><label for="code-repository">Registered repository</label><select id="code-repository" v-model="selectedRepositoryId" required><option value="" disabled>Select a repository</option><option v-for="item in repositories" :key="item.id" :value="item.id">{{item.name}}</option></select></div>
+      <div class="full"><label for="code-commit">Full commit SHA</label><input id="code-commit" v-model="codeRequest.commitSHA" required minlength="40" maxlength="64" placeholder="40 or 64 hexadecimal characters"/></div>
+      <div class="full"><label for="code-path">Repository-relative path</label><input id="code-path" v-model="codeRequest.path" required maxlength="1024" placeholder="internal/order/service.go"/></div>
+      <div class="full actions"><button type="submit" :disabled="busy.code||!selectedRepositoryId">{{busy.code?"Reading…":"Read file & capture evidence"}}</button><span class="muted">Exact commit only · UTF-8 text · bounded blob size.</span></div>
+     </form>
+     <div v-if="codeFile" class="code-result">
+      <div class="code-meta"><span class="tag enabled">Evidence captured</span><span v-if="codeFile.redacted" class="tag warning">Secrets redacted</span></div>
+      <div class="evidence-id">Evidence ID: <code>{{codeFile.evidence_id}}</code></div>
+      <p class="muted">Commit {{codeFile.commit_sha}} · Blob {{codeFile.blob_sha}} · {{codeFile.size_bytes}} bytes · Original SHA-256 {{codeFile.content_sha256}}</p>
+      <pre class="code-preview">{{codeFile.content}}</pre>
+     </div>
+    </article>
+    <article v-else class="panel muted-panel"><h3>Code reader is not enabled</h3><p>Set <code>GIT_MIRROR_ROOT</code> to a pre-populated, read-only mirror directory. Each mirror folder must be named with its registered repository UUID. No clone/fetch endpoint is exposed.</p></article>
+   </div>
+  </section>
+
+ <section id="investigations" class="section-block">
    <div class="section-heading"><div><span class="eyebrow">HUMAN-TRIGGERED WORKFLOW</span><h2>Submit an investigation</h2></div><span class="tag" :class="{enabled:canInvestigate}">{{canInvestigate?"Enabled":"Unavailable"}}</span></div>
    <article v-if="canInvestigate" class="panel">
     <form class="form-grid" @submit.prevent="createInvestigation">
