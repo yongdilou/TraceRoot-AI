@@ -29,7 +29,7 @@ flowchart TB
 ```
 
 ## Graphs
-Code Graph: repository, commit, file, symbol, package, route, handler, service, repository, model, proto, table/index, event and test. Edges include CONTAINS, DEFINES, CALLS, IMPORTS, ROUTES_TO, READS_FROM, WRITES_TO, PUBLISHES, SUBSCRIBES and TESTS. Call cycles are valid.
+Code Graph: repository, commit, file, symbol, package, route, handler, service, repository, model, proto, table/index, event and test. Edges include CONTAINS, DEFINES, CALLS, CALLS_API, IMPORTS, DECLARES_ROUTE, ROUTE_HANDLES, MATCHES_ROUTE, ROUTES_TO, READS_FROM, WRITES_TO, PUBLISHES, SUBSCRIBES and TESTS. Call cycles are valid.
 
 Business Graph: domain, capability, role, entity, process, activity, rule, state, event, requirement and exception. Edges include BELONGS_TO, TRIGGERS, TRANSITIONS_TO, REQUIRES, IMPLEMENTED_BY and APPROVED_BY.
 
