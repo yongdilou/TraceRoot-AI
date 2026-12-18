@@ -23,6 +23,7 @@ Base path: `/api/v1`. JSON over HTTP. Accept/generate a request ID and return `X
 - `GET /api/v1/projects/{id}/runtime-spans?trace_id={traceId}&service_name={name}&limit=100`: query runtime span evidence by at least one exact Trace ID or service name; returns evidence ID plus snapshot and static RPC match statuses.
 - `POST /api/v1/projects/{projectId}/investigations`: create a bounded human-submitted investigation intake record.
 - `GET /api/v1/investigations/{id}`: retrieve an intake record.
+- `GET /api/v1/investigations/{id}/events?after=0&limit=50`: retrieve the append-only event timeline in sequence order. `after` is an exclusive sequence cursor; `limit` defaults to 50 and is capped at 100. Each event includes its SHA-256 digest and previous-event digest.
 
 ## Planned contracts (not yet implemented)
 
