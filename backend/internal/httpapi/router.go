@@ -109,7 +109,7 @@ func NewRouter(deps Dependencies) *gin.Engine {
 			implemented = append(implemented, "otlp_http_json_trace_ingest", "runtime_span_evidence_and_static_rpc_http_route_linking")
 		}
 		if deps.ClaimService != nil && deps.ClaimService.Enabled() {
-			implemented = append(implemented, "claim_registry", "claim_evidence_relations", "claim_epistemic_state_transitions", "claim_event_history", "conflict_registry")
+			implemented = append(implemented, "claim_registry", "claim_evidence_relations", "claim_epistemic_state_transitions", "claim_event_history", "conflict_registry", "claim_revision_lineage")
 		}
 		if deps.EvidenceLifecycleService != nil && deps.EvidenceLifecycleService.Enabled() {
 			implemented = append(implemented, "evidence_lifecycle_transitions", "evidence_lifecycle_audit_timeline")

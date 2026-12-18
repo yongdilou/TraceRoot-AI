@@ -14,6 +14,8 @@ type memoryRepository struct {
 	attached AttachEvidenceInput
 	status claimdomain.EpistemicStatus
 	conflict CreateConflictInput
+	revisionClaimID string
+	revision RevisionInput
 	attachErr error
 }
 
@@ -27,6 +29,12 @@ func (m *memoryRepository) Create(_ context.Context, input CreateInput) (Claim, 
 		ApprovalStatus: claimdomain.ApprovalDraft,
 		ValidationStatus: claimdomain.ValidationNotTested,
 	}, nil
+}
+func (m *memoryRepository) CreateRevision(_ context.Context, claimID string, input RevisionInput) (Claim, error) {
+	m.revisionClaimID, m.revision = claimID, input
+	return Claim{ID: "b2b28888-122b-4c91-b2c5-7e4f2e7f4c22", SupersedesClaimID: claimID, Revision: 2,
+		Type: input.Type, Statement: input.Statement, EpistemicStatus: claimdomain.EpistemicUnknown,
+		ApprovalStatus: claimdomain.ApprovalDraft, ValidationStatus: claimdomain.ValidationNotTested}, nil
 }
 func (m *memoryRepository) GetByID(context.Context, string) (Claim, error) { return Claim{}, nil }
 func (m *memoryRepository) List(context.Context, string, int, int) ([]Claim, error) { return []Claim{}, nil }
@@ -189,4 +197,46 @@ func TestEvidenceRequirementsForEpistemicStatus(t *testing.T) {
 			if err != tc.want { t.Fatalf("got %v, want %v", err, tc.want) }
 		})
 	}
+}
+
+func TestCreateRevisionNormalizesPartialChangesAndRequiresReason(t *testing.T) {
+	repository := &memoryRepository{}
+	service := NewService(repository)
+	parentID := "a1a18888-122b-4c91-b2c5-7e4f2e7f4c11"
+	item, err := service.CreateRevision(context.Background(), parentID, RevisionInput{
+		Type: "business_rule",
+		Statement: "The invoice total must equal the sum of active invoice lines.",
+		Scope: json.RawMessage(`{"service":"invoice"}`),
+		ChangeReason: "Corrected the statement after checking the persisted calculation path.",
+	})
+	if err != nil { t.Fatal(err) }
+	if repository.revisionClaimID != parentID || repository.revision.Type != ClaimBusinessRule {
+		t.Fatalf("revision input was not normalized or routed: %#v", repository)
+	}
+	if item.SupersedesClaimID != parentID || item.Revision != 2 ||
+		item.EpistemicStatus != claimdomain.EpistemicUnknown ||
+		item.ApprovalStatus != claimdomain.ApprovalDraft ||
+		item.ValidationStatus != claimdomain.ValidationNotTested {
+		t.Fatalf("new revision did not start in conservative states: %#v", item)
+	}
+}
+
+func TestCreateRevisionRejectsEmptyOrInvalidRevision(t *testing.T) {
+	service := NewService(&memoryRepository{})
+	parentID := "a1a18888-122b-4c91-b2c5-7e4f2e7f4c11"
+	_, err := service.CreateRevision(context.Background(), parentID, RevisionInput{
+		ChangeReason: "Attempted no-op revision.",
+	})
+	if !errors.Is(err, ErrNoRevisionChanges) { t.Fatalf("expected empty revision rejection, got %v", err) }
+
+	_, err = service.CreateRevision(context.Background(), parentID, RevisionInput{
+		Statement: "short", ChangeReason: "Changed the statement with an invalid short value.",
+	})
+	if !errors.Is(err, ErrInvalidInput) { t.Fatalf("expected invalid statement rejection, got %v", err) }
+
+	_, err = service.CreateRevision(context.Background(), parentID, RevisionInput{
+		Statement: "A corrected claim statement of sufficient length.",
+		ChangeReason: "   ",
+	})
+	if !errors.Is(err, ErrInvalidInput) { t.Fatalf("expected missing reason rejection, got %v", err) }
 }

@@ -18,6 +18,8 @@ type fakeClaimRepository struct {
 	claimEvidence claimapp.AttachEvidenceInput
 	epistemic claimdomain.EpistemicStatus
 	conflict claimapp.CreateConflictInput
+	revisionClaimID string
+	revision claimapp.RevisionInput
 	attachErr error
 }
 
@@ -29,6 +31,12 @@ func (f *fakeClaimRepository) Create(_ context.Context, input claimapp.CreateInp
 		EpistemicStatus: claimdomain.EpistemicUnknown,
 		ApprovalStatus: claimdomain.ApprovalDraft, ValidationStatus: claimdomain.ValidationNotTested,
 	}, nil
+}
+func (f *fakeClaimRepository) CreateRevision(_ context.Context, claimID string, input claimapp.RevisionInput) (claimapp.Claim, error) {
+	f.revisionClaimID, f.revision = claimID, input
+	return claimapp.Claim{ID: "b2b28888-122b-4c91-b2c5-7e4f2e7f4c22", SupersedesClaimID: claimID, Revision: 2,
+		Type: input.Type, Statement: input.Statement, EpistemicStatus: claimdomain.EpistemicUnknown,
+		ApprovalStatus: claimdomain.ApprovalDraft, ValidationStatus: claimdomain.ValidationNotTested}, nil
 }
 func (f *fakeClaimRepository) GetByID(context.Context, string) (claimapp.Claim, error) {
 	return claimapp.Claim{ID: "a1a18888-122b-4c91-b2c5-7e4f2e7f4c11"}, nil
@@ -73,6 +81,14 @@ func TestClaimAndConflictRoutes(t *testing.T) {
 	}
 	if string(repository.created.Scope) != `{"service":"invoice"}` {
 		t.Fatalf("scope JSON was not received as raw JSON: %s", repository.created.Scope)
+	}
+
+	body = `{"claim_type":"BUSINESS_RULE","statement":"The invoice total equals the sum of active invoice lines.","change_reason":"Corrected after reviewing the current calculation path."}`
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/claims/"+claimID+"/revisions", strings.NewReader(body))
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated || repository.revisionClaimID != claimID || repository.revision.Type != claimapp.ClaimBusinessRule {
+		t.Fatalf("expected a new Claim revision, got %d: %s", rec.Code, rec.Body.String())
 	}
 
 	body = `{"evidence_id":"c3c38888-122b-4c91-b2c5-7e4f2e7f4c33","relation_type":"SUPPORTS","rationale":"Captured source agrees with this observed behavior."}`
@@ -137,5 +153,18 @@ func TestClaimEvidenceEndpointRejectsInactiveSources(t *testing.T) {
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "CLAIM_EVIDENCE_INACTIVE") {
 		t.Fatalf("expected inactive evidence conflict, got %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestClaimRevisionRouteRejectsNoOp(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := NewRouter(Dependencies{ClaimService: claimapp.NewService(&fakeClaimRepository{})})
+	claimID := "a1a18888-122b-4c91-b2c5-7e4f2e7f4c11"
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/claims/"+claimID+"/revisions",
+		strings.NewReader(`{"change_reason":"This request does not change the claim."}`))
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "CLAIM_REVISION_EMPTY") {
+		t.Fatalf("expected no-op revision rejection, got %d: %s", rec.Code, rec.Body.String())
 	}
 }

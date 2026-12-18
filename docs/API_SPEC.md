@@ -176,3 +176,26 @@ The Trace Explorer groups returned spans by Trace ID, reconstructs parent/child 
 Unmatched data is retained with `UNRESOLVED` status; multiple candidates are `AMBIGUOUS`. A matched snapshot, Proto RPC or Gin route declaration is a correlation based on telemetry declarations and the commit-pinned index, not independent proof of deployed binary identity, actual handler execution or business meaning. The query endpoint requires a Trace ID or service name and returns at most 200 spans.
 
 The receiver has no built-in authentication or per-project authorization in this foundation. Keep it on a private network or behind an authenticated collector gateway; do not expose this endpoint directly to the public internet.
+
+
+## Claim revision lineage (V1.5)
+
+Create a successor revision without overwriting the prior Claim:
+
+`POST /api/v1/claims/{id}/revisions`
+
+Request body (all content fields are optional; at least one must change):
+
+```json
+{
+  "claim_type": "BUSINESS_RULE",
+  "statement": "The invoice total equals the sum of the active invoice lines.",
+  "scope": {"service": "invoice"},
+  "conditions": ["production"],
+  "change_reason": "Corrected after checking the persisted calculation path."
+}
+```
+
+The prior Claim is marked `SUPERSEDED` in the same transaction that creates the successor. The prior Approval and Validation states remain unchanged. The new revision starts as `UNKNOWN / DRAFT / NOT_TESTED`, points to its immediate predecessor through `supersedes_claim_id`, and emits immutable events on both Claim timelines. A Claim with an existing successor cannot be revised again; create the next revision from the latest Claim.
+
+A revision is a correction record, not an approval. Reviewer identity and approval decisions remain unavailable until authentication and authorization are implemented.

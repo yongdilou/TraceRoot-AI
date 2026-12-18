@@ -19,6 +19,14 @@ type createClaimRequest struct {
 	Conditions json.RawMessage `json:"conditions"`
 }
 
+type createClaimRevisionRequest struct {
+	Type         string          `json:"claim_type"`
+	Statement    string          `json:"statement"`
+	Scope        json.RawMessage `json:"scope"`
+	Conditions   json.RawMessage `json:"conditions"`
+	ChangeReason string          `json:"change_reason" binding:"required"`
+}
+
 type attachClaimEvidenceRequest struct {
 	EvidenceID   string `json:"evidence_id" binding:"required"`
 	RelationType string `json:"relation_type" binding:"required"`
@@ -87,6 +95,28 @@ func registerClaimRoutes(api *gin.RouterGroup, service *claimapp.Service) {
 		}
 		c.Header("Cache-Control", "no-store")
 		c.JSON(http.StatusOK, item)
+	})
+
+	api.POST("/claims/:id/revisions", func(c *gin.Context) {
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 96<<10)
+		var req createClaimRevisionRequest
+		if err := c.ShouldBindJSON(&req); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{
+				"code": "INVALID_CLAIM_REVISION_REQUEST", "message": "A change reason is required for a new Claim revision.",
+			}})
+			return
+		}
+		item, err := service.CreateRevision(c.Request.Context(), c.Param("id"), claimapp.RevisionInput{
+			RequestID: c.GetString("request_id"), Type: claimapp.ClaimType(req.Type),
+			Statement: req.Statement, Scope: req.Scope, Conditions: req.Conditions,
+			ChangeReason: req.ChangeReason,
+		})
+		if err != nil {
+			writeClaimError(c, err)
+			return
+		}
+		c.Header("Cache-Control", "no-store")
+		c.JSON(http.StatusCreated, item)
 	})
 
 	api.POST("/claims/:id/evidence", func(c *gin.Context) {
@@ -219,6 +249,10 @@ func writeClaimError(c *gin.Context, err error) {
 		c.JSON(http.StatusNotFound, gin.H{"error": gin.H{"code": "CLAIM_RESOURCE_NOT_FOUND", "message": "The requested Claim, evidence or conflict resource was not found in this project."}})
 	case errors.Is(err, claimapp.ErrEvidenceInactive):
 		c.JSON(http.StatusConflict, gin.H{"error": gin.H{"code": "CLAIM_EVIDENCE_INACTIVE", "message": "Only ACTIVE evidence can be newly linked to a Claim. Capture a new evidence record to replace an inactive source."}})
+	case errors.Is(err, claimapp.ErrAlreadySuperseded):
+		c.JSON(http.StatusConflict, gin.H{"error": gin.H{"code": "CLAIM_ALREADY_SUPERSEDED", "message": "This Claim already has a successor revision; create the next revision from the latest version."}})
+	case errors.Is(err, claimapp.ErrNoRevisionChanges):
+		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "CLAIM_REVISION_EMPTY", "message": "A revision must change at least one Claim field."}})
 	case errors.Is(err, claimapp.ErrKeyConflict):
 		c.JSON(http.StatusConflict, gin.H{"error": gin.H{"code": "CLAIM_KEY_CONFLICT", "message": "A Claim with this key already exists in the project."}})
 	case errors.Is(err, claimapp.ErrInsufficientEvidence):

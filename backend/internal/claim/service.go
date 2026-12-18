@@ -21,6 +21,8 @@ var (
 	ErrConflictingEvidence  = errors.New("active supporting and contradicting evidence conflict")
 	ErrUnavailable       = errors.New("claim repository is not configured")
 	ErrKeyConflict       = errors.New("claim key already exists in project")
+	ErrAlreadySuperseded = errors.New("claim already has a successor revision")
+	ErrNoRevisionChanges = errors.New("claim revision has no content changes")
 )
 
 type ClaimType string
@@ -57,6 +59,7 @@ type Claim struct {
 	ApprovalStatus  claimdomain.ApprovalStatus    `json:"approval_status"`
 	ValidationStatus claimdomain.ValidationStatus `json:"validation_status"`
 	Revision        int                           `json:"revision"`
+	SupersedesClaimID string                     `json:"supersedes_claim_id,omitempty"`
 	CreatedAt       string                        `json:"created_at"`
 	UpdatedAt       string                        `json:"updated_at"`
 	Evidence        []ClaimEvidence               `json:"evidence,omitempty"`
@@ -116,6 +119,15 @@ type CreateInput struct {
 	Conditions json.RawMessage
 }
 
+type RevisionInput struct {
+	RequestID    string
+	Type         ClaimType
+	Statement    string
+	Scope        json.RawMessage
+	Conditions   json.RawMessage
+	ChangeReason string
+}
+
 type AttachEvidenceInput struct {
 	RequestID    string
 	EvidenceID   string
@@ -134,6 +146,7 @@ type CreateConflictInput struct {
 
 type Repository interface {
 	Create(ctx context.Context, input CreateInput) (Claim, error)
+	CreateRevision(ctx context.Context, claimID string, input RevisionInput) (Claim, error)
 	GetByID(ctx context.Context, id string) (Claim, error)
 	List(ctx context.Context, projectID string, limit, offset int) ([]Claim, error)
 	AttachEvidence(ctx context.Context, claimID string, input AttachEvidenceInput) (ClaimEvidence, error)
@@ -165,6 +178,41 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (Claim, error) 
 	if err != nil { return Claim{}, fmt.Errorf("%w: conditions must be a JSON array", ErrInvalidInput) }
 	input.Scope, input.Conditions = scope, conditions
 	return s.repository.Create(ctx, input)
+}
+
+func (s *Service) CreateRevision(ctx context.Context, claimID string, input RevisionInput) (Claim, error) {
+	if !s.Enabled() { return Claim{}, ErrUnavailable }
+	claimID = strings.TrimSpace(claimID)
+	input.ChangeReason = strings.TrimSpace(input.ChangeReason)
+	if !isUUID(claimID) || len(input.ChangeReason) < 10 || len(input.ChangeReason) > 2000 {
+		return Claim{}, ErrInvalidInput
+	}
+
+	changed := false
+	if strings.TrimSpace(string(input.Type)) != "" {
+		input.Type = ClaimType(strings.ToUpper(strings.TrimSpace(string(input.Type))))
+		if !validClaimType(input.Type) { return Claim{}, ErrInvalidInput }
+		changed = true
+	}
+	if input.Statement != "" {
+		input.Statement = strings.TrimSpace(input.Statement)
+		if len(input.Statement) < 10 || len(input.Statement) > 10000 { return Claim{}, ErrInvalidInput }
+		changed = true
+	}
+	if len(input.Scope) > 0 {
+		scope, err := normalizeJSON(input.Scope, false)
+		if err != nil { return Claim{}, fmt.Errorf("%w: scope must be a JSON object", ErrInvalidInput) }
+		input.Scope = scope
+		changed = true
+	}
+	if len(input.Conditions) > 0 {
+		conditions, err := normalizeJSON(input.Conditions, true)
+		if err != nil { return Claim{}, fmt.Errorf("%w: conditions must be a JSON array", ErrInvalidInput) }
+		input.Conditions = conditions
+		changed = true
+	}
+	if !changed { return Claim{}, ErrNoRevisionChanges }
+	return s.repository.CreateRevision(ctx, claimID, input)
 }
 
 func (s *Service) GetByID(ctx context.Context, id string) (Claim, error) {

@@ -23,7 +23,7 @@ func NewClaimRepository(db *pgxpool.Pool) *ClaimRepository {
 	return &ClaimRepository{db: db}
 }
 
-const claimSelect = "SELECT id::text, project_id::text, claim_key, claim_type, statement, scope, conditions, epistemic_status, approval_status, validation_status, revision, created_at::text, updated_at::text FROM claims "
+const claimSelect = "SELECT id::text, project_id::text, claim_key, claim_type, statement, scope, conditions, epistemic_status, approval_status, validation_status, revision, COALESCE(supersedes_claim_id::text, ''), created_at::text, updated_at::text FROM claims "
 
 func (r *ClaimRepository) Create(ctx context.Context, input claimapp.CreateInput) (claimapp.Claim, error) {
 	tx, err := r.db.Begin(ctx)
@@ -35,10 +35,10 @@ func (r *ClaimRepository) Create(ctx context.Context, input claimapp.CreateInput
 	var epistemic, approval, validation string
 	query := "INSERT INTO claims (project_id, claim_key, claim_type, statement, scope, conditions, epistemic_status, approval_status, validation_status) "+
 		"VALUES ($1,$2,$3,$4,$5,$6,'UNKNOWN','DRAFT','NOT_TESTED') "+
-		"RETURNING id::text, project_id::text, claim_key, claim_type, statement, scope, conditions, epistemic_status, approval_status, validation_status, revision, created_at::text, updated_at::text"
+		"RETURNING id::text, project_id::text, claim_key, claim_type, statement, scope, conditions, epistemic_status, approval_status, validation_status, revision, COALESCE(supersedes_claim_id::text, ''), created_at::text, updated_at::text"
 	err = tx.QueryRow(ctx, query, input.ProjectID, input.Key, string(input.Type), input.Statement, input.Scope, input.Conditions).Scan(
 		&item.ID, &item.ProjectID, &item.Key, &item.Type, &item.Statement, &scopeJSON, &conditionsJSON,
-		&epistemic, &approval, &validation, &item.Revision, &item.CreatedAt, &item.UpdatedAt,
+		&epistemic, &approval, &validation, &item.Revision, &item.SupersedesClaimID, &item.CreatedAt, &item.UpdatedAt,
 	)
 	if err != nil {
 		var pgErr *pgconn.PgError
@@ -90,6 +90,85 @@ func (r *ClaimRepository) List(ctx context.Context, projectID string, limit, off
 	}
 	if err := rows.Err(); err != nil { return nil, err }
 	return items, nil
+}
+
+func (r *ClaimRepository) CreateRevision(ctx context.Context, claimID string, input claimapp.RevisionInput) (claimapp.Claim, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil { return claimapp.Claim{}, err }
+	defer tx.Rollback(ctx)
+
+	parent, err := scanClaim(tx.QueryRow(ctx, claimSelect+"WHERE id = $1 FOR UPDATE", claimID))
+	if errors.Is(err, pgx.ErrNoRows) { return claimapp.Claim{}, claimapp.ErrNotFound }
+	if err != nil { return claimapp.Claim{}, err }
+	if parent.EpistemicStatus == claimdomain.EpistemicSuperseded {
+		return claimapp.Claim{}, claimapp.ErrAlreadySuperseded
+	}
+	var hasSuccessor bool
+	if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM claims WHERE supersedes_claim_id = $1)", claimID).Scan(&hasSuccessor); err != nil {
+		return claimapp.Claim{}, err
+	}
+	if hasSuccessor { return claimapp.Claim{}, claimapp.ErrAlreadySuperseded }
+
+	next := parent
+	next.ID = ""
+	next.Revision = parent.Revision + 1
+	next.SupersedesClaimID = parent.ID
+	next.Evidence = nil
+	if input.Type != "" { next.Type = input.Type }
+	if input.Statement != "" { next.Statement = input.Statement }
+	if len(input.Scope) > 0 { next.Scope = input.Scope }
+	if len(input.Conditions) > 0 { next.Conditions = input.Conditions }
+
+	// Both versions and both event chains are committed atomically. The previous
+	// Approval/Validation states are deliberately not copied onto the new revision.
+	if _, err := tx.Exec(ctx,
+		"UPDATE claims SET epistemic_status = 'SUPERSEDED', updated_at = now() WHERE id = $1",
+		parent.ID); err != nil {
+		return claimapp.Claim{}, err
+	}
+
+	var scopeJSON, conditionsJSON []byte
+	var epistemic, approval, validation string
+	err = tx.QueryRow(ctx,
+		"INSERT INTO claims (project_id, claim_key, claim_type, statement, scope, conditions, epistemic_status, approval_status, validation_status, revision, supersedes_claim_id) "+
+			"VALUES ($1,$2,$3,$4,$5,$6,'UNKNOWN','DRAFT','NOT_TESTED',$7,$8) "+
+			"RETURNING id::text, project_id::text, claim_key, claim_type, statement, scope, conditions, epistemic_status, approval_status, validation_status, revision, COALESCE(supersedes_claim_id::text, ''), created_at::text, updated_at::text",
+		next.ProjectID, next.Key, string(next.Type), next.Statement, next.Scope, next.Conditions, next.Revision, parent.ID,
+	).Scan(
+		&next.ID, &next.ProjectID, &next.Key, &next.Type, &next.Statement, &scopeJSON, &conditionsJSON,
+		&epistemic, &approval, &validation, &next.Revision, &next.SupersedesClaimID, &next.CreatedAt, &next.UpdatedAt,
+	)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) {
+			if pgErr.Code == "23505" { return claimapp.Claim{}, claimapp.ErrAlreadySuperseded }
+			if pgErr.Code == "23503" { return claimapp.Claim{}, claimapp.ErrNotFound }
+		}
+		return claimapp.Claim{}, err
+	}
+	next.Scope, next.Conditions = scopeJSON, conditionsJSON
+	next.EpistemicStatus = claimdomain.EpistemicStatus(epistemic)
+	next.ApprovalStatus = claimdomain.ApprovalStatus(approval)
+	next.ValidationStatus = claimdomain.ValidationStatus(validation)
+
+	parentPayload, err := json.Marshal(map[string]any{
+		"superseded_by_claim_id": next.ID, "new_revision": next.Revision,
+		"change_reason": input.ChangeReason,
+	})
+	if err != nil { return claimapp.Claim{}, err }
+	if _, err := appendClaimEventTx(ctx, tx, parent.ID, "CLAIM_SUPERSEDED", input.RequestID, parentPayload); err != nil {
+		return claimapp.Claim{}, err
+	}
+	childPayload, err := json.Marshal(map[string]any{
+		"supersedes_claim_id": parent.ID, "revision": next.Revision,
+		"change_reason": input.ChangeReason,
+	})
+	if err != nil { return claimapp.Claim{}, err }
+	if _, err := appendClaimEventTx(ctx, tx, next.ID, "CLAIM_REVISION_CREATED", input.RequestID, childPayload); err != nil {
+		return claimapp.Claim{}, err
+	}
+	if err := tx.Commit(ctx); err != nil { return claimapp.Claim{}, err }
+	return next, nil
 }
 
 func (r *ClaimRepository) AttachEvidence(ctx context.Context, claimID string, input claimapp.AttachEvidenceInput) (claimapp.ClaimEvidence, error) {
@@ -239,10 +318,10 @@ func (r *ClaimRepository) SetEpistemicStatus(ctx context.Context, claimID string
 	var epistemic, approval, validation string
 	err = tx.QueryRow(ctx,
 		"UPDATE claims SET epistemic_status = $1, updated_at = now() WHERE id = $2 "+
-			"RETURNING id::text, project_id::text, claim_key, claim_type, statement, scope, conditions, epistemic_status, approval_status, validation_status, revision, created_at::text, updated_at::text",
+			"RETURNING id::text, project_id::text, claim_key, claim_type, statement, scope, conditions, epistemic_status, approval_status, validation_status, revision, COALESCE(supersedes_claim_id::text, ''), created_at::text, updated_at::text",
 		string(next), claimID).Scan(
 		&item.ID, &item.ProjectID, &item.Key, &item.Type, &item.Statement, &scopeJSON, &conditionsJSON,
-		&epistemic, &approval, &validation, &item.Revision, &item.CreatedAt, &item.UpdatedAt)
+		&epistemic, &approval, &validation, &item.Revision, &item.SupersedesClaimID, &item.CreatedAt, &item.UpdatedAt)
 	if err != nil { return claimapp.Claim{}, err }
 	item.Scope, item.Conditions = scopeJSON, conditionsJSON
 	item.EpistemicStatus = claimdomain.EpistemicStatus(epistemic)
@@ -390,7 +469,7 @@ func scanClaim(row claimScanner) (claimapp.Claim, error) {
 	var epistemic, approval, validation string
 	if err := row.Scan(
 		&item.ID, &item.ProjectID, &item.Key, &item.Type, &item.Statement, &scopeJSON, &conditionsJSON,
-		&epistemic, &approval, &validation, &item.Revision, &item.CreatedAt, &item.UpdatedAt); err != nil {
+		&epistemic, &approval, &validation, &item.Revision, &item.SupersedesClaimID, &item.CreatedAt, &item.UpdatedAt); err != nil {
 		return claimapp.Claim{}, err
 	}
 	item.Scope, item.Conditions = scopeJSON, conditionsJSON
