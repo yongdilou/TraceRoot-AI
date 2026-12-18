@@ -3,11 +3,15 @@ package postgres
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/codeindex"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/codegraph"
 )
 
 type CodeIndexRepository struct {
@@ -129,4 +133,118 @@ func nonNilMap(value map[string]any) map[string]any {
 		return map[string]any{}
 	}
 	return value
+}
+
+
+func (r *CodeIndexRepository) GetSnapshotSummary(ctx context.Context, repositoryID, commitSHA string) (codegraph.SnapshotSummary, error) {
+	var summary codegraph.SnapshotSummary
+	err := r.db.QueryRow(ctx,
+		"SELECT s.id::text, s.repository_id::text, s.commit_sha, COALESCE(s.tree_sha, ''), "+
+			"COALESCE(s.parser_version, ''), s.status, s.created_at, "+
+			"(SELECT count(*) FROM code_source_files f WHERE f.snapshot_id = s.id), "+
+			"(SELECT count(*) FROM code_symbols sym WHERE sym.snapshot_id = s.id), "+
+			"(SELECT count(*) FROM code_edges e WHERE e.snapshot_id = s.id) "+
+			"FROM source_snapshots s WHERE s.repository_id = $1 AND s.commit_sha = $2",
+		repositoryID, commitSHA,
+	).Scan(
+		&summary.SnapshotID, &summary.RepositoryID, &summary.CommitSHA, &summary.TreeSHA,
+		&summary.ParserVersion, &summary.Status, &summary.CreatedAt,
+		&summary.Files, &summary.Symbols, &summary.Edges,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return codegraph.SnapshotSummary{}, codegraph.ErrSnapshotNotFound
+	}
+	if err != nil {
+		return codegraph.SnapshotSummary{}, err
+	}
+	return summary, nil
+}
+
+func (r *CodeIndexRepository) ListSymbols(
+	ctx context.Context, repositoryID, commitSHA, query, kind string, limit, offset int,
+) ([]codegraph.Symbol, int, error) {
+	const from = " FROM code_symbols sym " +
+		"JOIN source_snapshots snap ON snap.id = sym.snapshot_id " +
+		"JOIN code_source_files srcfile ON srcfile.id = sym.source_file_id "
+	const where = " WHERE snap.repository_id = $1 AND snap.commit_sha = $2 " +
+		"AND ($3 = '' OR position(lower($3) in lower(sym.name)) > 0 " +
+		"OR position(lower($3) in lower(sym.qualified_name)) > 0) " +
+		"AND ($4 = '' OR sym.symbol_kind = $4) "
+	var total int
+	if err := r.db.QueryRow(ctx, "SELECT count(*)"+from+where, repositoryID, commitSHA, query, kind).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	rows, err := r.db.Query(ctx,
+		"SELECT sym.id::text, sym.symbol_key, sym.symbol_kind, sym.name, sym.qualified_name, "+
+			"srcfile.path, sym.language, sym.line_start, sym.line_end, sym.signature "+
+			from+where+
+			"ORDER BY srcfile.path, sym.line_start, sym.name LIMIT $5 OFFSET $6",
+		repositoryID, commitSHA, query, kind, limit, offset,
+	)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	items := make([]codegraph.Symbol, 0)
+	for rows.Next() {
+		var item codegraph.Symbol
+		if err := rows.Scan(
+			&item.ID, &item.Key, &item.Kind, &item.Name, &item.QualifiedName,
+			&item.Path, &item.Language, &item.LineStart, &item.LineEnd, &item.Signature,
+		); err != nil {
+			return nil, 0, err
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+	return items, total, nil
+}
+
+func (r *CodeIndexRepository) ListEdges(
+	ctx context.Context, repositoryID, commitSHA, relationType, resolution string, limit, offset int,
+) ([]codegraph.Edge, int, error) {
+	const from = " FROM code_edges e " +
+		"JOIN source_snapshots snap ON snap.id = e.snapshot_id " +
+		"JOIN code_symbols src ON src.id = e.source_symbol_id " +
+		"JOIN code_source_files srcfile ON srcfile.id = src.source_file_id "
+	const where = " WHERE snap.repository_id = $1 AND snap.commit_sha = $2 " +
+		"AND ($3 = '' OR e.relation_type = $3) " +
+		"AND ($4 = '' OR e.resolution_status = $4) "
+	var total int
+	if err := r.db.QueryRow(ctx, "SELECT count(*)"+from+where, repositoryID, commitSHA, relationType, resolution).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	rows, err := r.db.Query(ctx,
+		"SELECT e.id::text, e.relation_type, src.name, src.qualified_name, srcfile.path, "+
+			"COALESCE(dst.name, ''), COALESCE(dst.qualified_name, ''), COALESCE(dstfile.path, ''), "+
+			"e.target_ref, e.resolution_status, e.line_number "+
+			from+
+			"LEFT JOIN code_symbols dst ON dst.id = e.target_symbol_id "+
+			"LEFT JOIN code_source_files dstfile ON dstfile.id = dst.source_file_id "+
+			where+
+			"ORDER BY srcfile.path, e.line_number, e.relation_type LIMIT $5 OFFSET $6",
+		repositoryID, commitSHA, relationType, resolution, limit, offset,
+	)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	items := make([]codegraph.Edge, 0)
+	for rows.Next() {
+		var item codegraph.Edge
+		if err := rows.Scan(
+			&item.ID, &item.RelationType, &item.SourceName, &item.SourceQualifiedName, &item.SourcePath,
+			&item.TargetName, &item.TargetQualifiedName, &item.TargetPath,
+			&item.TargetRef, &item.ResolutionStatus, &item.LineNumber,
+		); err != nil {
+			return nil, 0, err
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+	return items, total, nil
 }
