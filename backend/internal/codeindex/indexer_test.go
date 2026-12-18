@@ -250,3 +250,43 @@ func TestAnalyzeDoesNotMatchRoutesWithDynamicGinGroupPrefix(t *testing.T) {
 		}
 	}
 }
+
+
+func TestAnalyzeDoesNotAssumeUnknownRouteGroupIsRootEngine(t *testing.T) {
+	files := []SourceFile{
+		{Path: "frontend/orders.ts", Content: []byte("fetch('/orders');\n")},
+		{Path: "backend/routes.go", Content: []byte("package backend\n" +
+			"type Engine struct{}\n" +
+			"type RouterGroup struct{}\n" +
+			"func (RouterGroup) GET(string, func()) {}\n" +
+			"func GetOrder() {}\n" +
+			"func Register(group RouterGroup) { group.GET(\"/orders\", GetOrder) }\n")},
+	}
+	result := Analyze(files)
+	for _, edge := range result.Edges {
+		if edge.RelationType == "MATCHES_ROUTE" {
+			t.Fatalf("an externally supplied route group must not be treated as a root engine: %#v", edge)
+		}
+	}
+}
+
+func TestAnalyzeRecognizesGinEngineParameterAsRootRouteReceiver(t *testing.T) {
+	files := []SourceFile{
+		{Path: "frontend/orders.ts", Content: []byte("fetch('/orders');\n")},
+		{Path: "backend/routes.go", Content: []byte("package backend\n" +
+			"type Engine struct{}\n" +
+			"func (Engine) GET(string, func()) {}\n" +
+			"func GetOrder() {}\n" +
+			"func Register(router Engine) { router.GET(\"/orders\", GetOrder) }\n")},
+	}
+	result := Analyze(files)
+	var found bool
+	for _, edge := range result.Edges {
+		if edge.RelationType == "MATCHES_ROUTE" && edge.Resolution == "RESOLVED" && edge.TargetRef == "GET /orders" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected a known root Engine parameter to match: %#v", result.Edges)
+	}
+}
