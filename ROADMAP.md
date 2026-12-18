@@ -42,7 +42,7 @@
 ## V1.6 Bounded evidence collection
 - [x] Manual run endpoint uses only investigation-persisted anchors and budgets.
 - [x] Fixed connectors: exact Trace ID lookup, typed log search over one concrete index and explicit time window, same-project commit-pinned CodeGraph lookup and bounded source-file capture.
-- [x] Query budget, synchronous duration cap, capped result counts and no arbitrary shell/URL/SQL/ES DSL/Git commands.
+- [x] Query budget, shared 25-second connector deadline, capped result counts and no arbitrary shell/URL/SQL/ES DSL/Git commands.
 - [x] Per-run UUID, append-only tool-step rows and matching hash-chained event entries.
 - [x] Explicit SKIPPED/BLOCKED/FAILED/TIMED_OUT outcomes; no fabricated root cause.
 - [ ] Hypothesis-guided evidence planning and discriminating-test suggestions with evaluation.
