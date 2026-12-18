@@ -4,7 +4,7 @@ import { computed, onMounted, reactive, ref, watch } from "vue";
 type Project = { id:string; key:string; name:string; description:string; status:string };
 type Repository = { id:string; project_id:string; name:string; remote_url:string; default_branch:string; access_mode:string };
 type CodeFile = { evidence_id:string; repository_id:string; commit_sha:string; path:string; blob_sha:string; content_sha256:string; size_bytes:number; redacted:boolean; content:string };
-type CodeIndexResult = { snapshot_id:string; repository_id:string; commit_sha:string; tree_sha:string; parser_version:string; status:string; files_found:number; files_indexed:number; symbols:number; edges:number; truncated:boolean; warnings:string[] };
+type CodeIndexResult = { snapshot_id:string; repository_id:string; commit_sha:string; tree_sha:string; parser_version:string; type_checked_packages:number; status:string; files_found:number; files_indexed:number; symbols:number; edges:number; truncated:boolean; warnings:string[] };
 type CodeSymbol = { id:string; symbol_key:string; kind:string; name:string; qualified_name:string; path:string; language:string; line_start:number; line_end:number; signature:string };
 type CodeEdge = { id:string; relation_type:string; source_name:string; source_qualified_name:string; source_path:string; target_name:string; target_qualified_name:string; target_path:string; target_ref:string; resolution_status:string; line_number:number };
 type CodePage<T> = { items:T[]; total:number; limit:number; offset:number };
@@ -259,7 +259,7 @@ onMounted(bootstrap);
       <div class="code-meta"><span class="tag" :class="{enabled:codeIndexResult.status==='INDEXED',warning:codeIndexResult.status==='PARTIAL'}">{{codeIndexResult.status}}</span><span class="muted">Parser {{codeIndexResult.parser_version}}</span></div>
       <div class="index-stats"><span><strong>{{codeIndexResult.files_indexed}}</strong><small>files</small></span><span><strong>{{codeIndexResult.symbols}}</strong><small>symbols</small></span><span><strong>{{codeIndexResult.edges}}</strong><small>relations</small></span></div>
       <div class="evidence-id">Snapshot ID: <code>{{codeIndexResult.snapshot_id}}</code></div>
-      <p class="muted">Commit {{codeIndexResult.commit_sha}} · Tree {{codeIndexResult.tree_sha}} · {{codeIndexResult.files_found}} source file(s) discovered{{codeIndexResult.truncated?" · truncated by safety limit":""}}</p>
+      <p class="muted">Commit {{codeIndexResult.commit_sha}} · Tree {{codeIndexResult.tree_sha}} · {{codeIndexResult.type_checked_packages}} Go package(s) type-checked · {{codeIndexResult.files_found}} source file(s) discovered{{codeIndexResult.truncated?" · truncated by safety limit":""}}</p>
       <ul v-if="codeIndexResult.warnings.length" class="index-warnings"><li v-for="warning in codeIndexResult.warnings" :key="warning">{{warning}}</li></ul>
      </div>
      <div v-if="codeIndexResult" class="graph-browser">
