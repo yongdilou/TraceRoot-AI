@@ -27,6 +27,7 @@ Snapshots are immutable and redacted before model submission.
 - `code_edges` stores typed `IMPORTS`, `CALLS` and `DECLARES_ROUTE` relationships. `resolution_status` is `RESOLVED`, `UNRESOLVED` or `AMBIGUOUS`; unresolved references remain visible instead of being guessed into links.
 - Index writes are transactional per snapshot. Re-indexing the same commit replaces its derived source-file/symbol/edge rows and retains the stable snapshot record.
 - Structural indexing stores metadata and hashes, not complete source bodies. Parser version is part of the snapshot provenance.
+- Read endpoints scope every query through the registered repository UUID plus full commit SHA; symbol search and edge browsing use bounded pagination. Relation types and resolution statuses are allowlisted.
 
 ## Typed relations
 SUPPORTS, CONTRADICTS, QUALIFIES, DERIVED_FROM, CALLS, IMPLEMENTS, PRECEDES, SAME_REQUEST, RUNS_VERSION and APPROVED_BY belong to distinct relation families. Validate each family separately; do not ban all cycles.
