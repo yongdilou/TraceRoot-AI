@@ -40,7 +40,7 @@ function localInput(d:Date){const p=(n:number)=>String(n).padStart(2,"0");return
 const projectForm=reactive({key:"",name:"",description:""});
 const repositoryForm=reactive({name:"",remoteURL:"",defaultBranch:"main"});
 const issue=reactive({title:"",problem:"",requestID:"",traceID:"",businessID:"",service:"",environment:"",occurredAt:"",expected:"",actual:""});
-const log=reactive({index:"",from:localInput(new Date(Date.now()-15*60*1000)),to:localInput(new Date()),requestID:"",traceID:"",businessID:"",service:"",limit:50});
+const log=reactive({index:"",from:localInput(new Date(Date.now()-15*60*1000)),to:localInput(new Date()),requestID:"",traceID:"",businessID:"",service:"",commitSHA:"",deploymentID:"",environment:"",limit:50});
 const codeRequest=reactive({commitSHA:"",path:""});
 
 watch(selectedProjectId, async (value, previous) => {
@@ -175,7 +175,8 @@ async function searchLogs(){
    project_id:selectedProjectId.value,index:log.index,
    from:new Date(log.from).toISOString(),to:new Date(log.to).toISOString(),
    request_id:log.requestID,trace_id:log.traceID,business_id:log.businessID,
-   service:log.service,limit:Number(log.limit)
+   service:log.service,commit_sha:log.commitSHA,deployment_id:log.deploymentID,
+   environment:log.environment,limit:Number(log.limit)
   })});
   logEvents.value=result.events??[];message.value=`Matched ${result.total} event(s); ${logEvents.value.length} evidence snapshot(s) saved.`;
  }catch(e){error.value=e instanceof Error?e.message:"Log search failed.";}finally{busy.logs=false;}
@@ -279,8 +280,8 @@ onMounted(bootstrap);
       <div class="graph-heading"><h3>Indexed symbols & relations</h3><button type="button" class="secondary-button" :disabled="busy.graph" @click="loadCodeGraph">{{busy.graph?"Loading…":"Refresh graph view"}}</button></div>
       <div class="graph-filters">
        <input v-model="symbolFilter.query" placeholder="Search symbol name"/>
-       <select v-model="symbolFilter.kind"><option value="">All symbol types</option><option value="FUNCTION">Function</option><option value="METHOD">Method</option><option value="STRUCT">Struct</option><option value="INTERFACE">Interface</option><option value="TYPE">Type</option><option value="COMPONENT">Vue component</option><option value="SQL_OPERATION">SQL operation</option></select>
-       <select v-model="edgeRelation"><option value="">All relations</option><option value="CALLS">Calls</option><option value="IMPORTS">Imports</option><option value="DECLARES_ROUTE">Routes</option><option value="ROUTE_HANDLES">Route handlers</option><option value="CALLS_API">Frontend API calls</option><option value="MATCHES_ROUTE">API → backend route</option><option value="EXECUTES_SQL">Executes SQL</option></select>
+       <select v-model="symbolFilter.kind"><option value="">All symbol types</option><option value="FUNCTION">Function</option><option value="METHOD">Method</option><option value="STRUCT">Struct</option><option value="INTERFACE">Interface</option><option value="TYPE">Type</option><option value="COMPONENT">Vue component</option><option value="SQL_OPERATION">SQL operation</option><option value="PROTO_SERVICE">Proto service</option><option value="PROTO_RPC">Proto RPC</option><option value="PROTO_MESSAGE">Proto message</option><option value="PROTO_ENUM">Proto enum</option><option value="GRPC_CLIENT_METHOD">gRPC client method</option><option value="GRPC_SERVER_METHOD">gRPC server method</option></select>
+       <select v-model="edgeRelation"><option value="">All relations</option><option value="CALLS">Calls</option><option value="IMPORTS">Imports</option><option value="DECLARES_ROUTE">Routes</option><option value="ROUTE_HANDLES">Route handlers</option><option value="CALLS_API">Frontend API calls</option><option value="MATCHES_ROUTE">API → backend route</option><option value="EXECUTES_SQL">Executes SQL</option><option value="IMPORTS_PROTO">Proto imports</option><option value="DECLARES_PROTO_RPC">Proto service RPC</option><option value="RPC_REQUEST">RPC request message</option><option value="RPC_RESPONSE">RPC response message</option><option value="DECLARES_GRPC_CLIENT_RPC">gRPC client contract</option><option value="DECLARES_GRPC_SERVER_RPC">gRPC server contract</option></select>
        <button type="button" class="secondary-button" :disabled="busy.graph" @click="loadCodeGraph">Apply filters</button>
       </div>
       <div class="graph-columns">
@@ -339,6 +340,9 @@ onMounted(bootstrap);
      <div><label for="log-trace">Trace ID</label><input id="log-trace" v-model="log.traceID" maxlength="256"/></div>
      <div><label for="log-business">Business ID</label><input id="log-business" v-model="log.businessID" maxlength="256"/></div>
      <div><label for="log-service">Service</label><input id="log-service" v-model="log.service" maxlength="256"/></div>
+     <div><label for="log-commit">Git commit SHA</label><input id="log-commit" v-model="log.commitSHA" maxlength="64" placeholder="Full deployed commit SHA"/></div>
+     <div><label for="log-deployment">Deployment ID</label><input id="log-deployment" v-model="log.deploymentID" maxlength="256"/></div>
+     <div><label for="log-environment">Environment</label><input id="log-environment" v-model="log.environment" maxlength="256" placeholder="production / staging"/></div>
      <div><label for="log-limit">Max results</label><input id="log-limit" v-model.number="log.limit" type="number" min="1" max="100"/></div>
      <div class="full actions"><button type="submit" :disabled="busy.logs||!selectedProjectId">{{busy.logs?"Searching…":"Search and capture evidence"}}</button><span class="muted">Maximum 7 days / 100 hits. Server-generated DSL only.</span></div>
     </form>
