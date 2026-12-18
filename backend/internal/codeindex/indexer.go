@@ -168,7 +168,7 @@ func analyzeGo(source SourceFile) ([]Symbol, []pendingEdge, string) {
 				Signature: signature,
 			})
 			if decl.Body != nil {
-				groupPrefixes := staticRouteGroupPrefixes(decl.Body)
+				groupPrefixes := staticRouteGroupPrefixes(decl.Body, decl.Type.Params)
 				ast.Inspect(decl.Body, func(node ast.Node) bool {
 				call, ok := node.(*ast.CallExpr)
 				if !ok {
