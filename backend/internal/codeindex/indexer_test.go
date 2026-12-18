@@ -349,3 +349,72 @@ func TestAnalyzeGoDoesNotInferDynamicSQLExpressions(t *testing.T) {
 		}
 	}
 }
+
+
+func TestAnalyzeProtoBuildsServiceRPCAndMessageContracts(t *testing.T) {
+	result := Analyze([]SourceFile{{Path: "api/orders.proto", Content: []byte(
+		"syntax = \"proto3\";\npackage acme.orders;\n" +
+			"service OrderService {\n" +
+			"rpc GetOrder(GetOrderRequest) returns (GetOrderResponse);\n" +
+			"rpc WatchOrders(stream WatchOrdersRequest) returns (stream WatchOrdersResponse);\n" +
+			"}\n" +
+			"message GetOrderRequest { string id = 1; }\nmessage GetOrderResponse {}\n" +
+			"message WatchOrdersRequest {}\nmessage WatchOrdersResponse {}\n",
+	)}})
+	rpcs, messages := map[string]Symbol{}, map[string]bool{}
+	for _, sym := range result.Symbols {
+		if sym.Kind == "PROTO_RPC" { rpcs[sym.Name] = sym }
+		if sym.Kind == "PROTO_MESSAGE" { messages[sym.Name] = true }
+	}
+	if len(rpcs) != 2 || len(messages) != 4 {
+		t.Fatalf("expected 2 RPCs/4 messages, got %#v %#v warnings=%#v", rpcs, messages, result.Warnings)
+	}
+	requests, responses := 0, 0
+	for _, edge := range result.Edges {
+		if edge.RelationType == "RPC_REQUEST" && edge.Resolution == "RESOLVED" && edge.TargetKey != "" { requests++ }
+		if edge.RelationType == "RPC_RESPONSE" && edge.Resolution == "RESOLVED" && edge.TargetKey != "" { responses++ }
+	}
+	if requests != 2 || responses != 2 { t.Fatalf("request/response references were not resolved: %#v", result.Edges) }
+	watch := rpcs["WatchOrders"]
+	if watch.Metadata["client_streaming"] != true || watch.Metadata["server_streaming"] != true {
+		t.Fatalf("streaming semantics were not retained: %#v", watch.Metadata)
+	}
+}
+
+func TestAnalyzeLinksGeneratedGRPCClientAndServerInterfaces(t *testing.T) {
+	files := []SourceFile{
+		{Path: "api/inventory.proto", Content: []byte("syntax = \"proto3\"; package stock;\nservice InventoryService { rpc GetItem(GetItemRequest) returns (GetItemResponse); }\nmessage GetItemRequest {}\nmessage GetItemResponse {}\n")},
+		{Path: "gen/inventory_grpc.pb.go", Content: []byte(
+			"package gen\n" +
+			"type InventoryServiceClient interface { GetItem(ctx context.Context, in *pb.GetItemRequest, opts ...grpc.CallOption) (*pb.GetItemResponse, error) }\n" +
+			"type InventoryServiceServer interface { GetItem(context.Context, *pb.GetItemRequest) (*pb.GetItemResponse, error) }\n",
+		)},
+	}
+	result := Analyze(files)
+	client, server, resolved := false, false, 0
+	for _, sym := range result.Symbols {
+		if sym.Kind == "GRPC_CLIENT_METHOD" && sym.Name == "GetItem" { client = true }
+		if sym.Kind == "GRPC_SERVER_METHOD" && sym.Name == "GetItem" { server = true }
+	}
+	for _, edge := range result.Edges {
+		if (edge.RelationType == "DECLARES_GRPC_CLIENT_RPC" || edge.RelationType == "DECLARES_GRPC_SERVER_RPC") &&
+			edge.Resolution == "RESOLVED" && edge.TargetKey != "" { resolved++ }
+	}
+	if !client || !server || resolved != 2 {
+		t.Fatalf("expected both generated interface links, client=%v server=%v resolved=%d symbols=%#v edges=%#v warnings=%#v",
+			client, server, resolved, result.Symbols, result.Edges, result.Warnings)
+	}
+}
+
+func TestAnalyzeDoesNotResolveMismatchedGRPCMessageShapes(t *testing.T) {
+	files := []SourceFile{
+		{Path: "api/inventory.proto", Content: []byte("syntax = \"proto3\"; package stock;\nservice InventoryService { rpc GetItem(GetItemRequest) returns (GetItemResponse); }\nmessage GetItemRequest {}\nmessage GetItemResponse {}\n")},
+		{Path: "gen/inventory_grpc.pb.go", Content: []byte("package gen\ntype InventoryServiceServer interface { GetItem(*DifferentRequest) (*GetItemResponse, error) }\n")},
+	}
+	result := Analyze(files)
+	for _, edge := range result.Edges {
+		if edge.RelationType == "DECLARES_GRPC_SERVER_RPC" && edge.Resolution == "RESOLVED" {
+			t.Fatalf("mismatched request/response types must remain unresolved: %#v", edge)
+		}
+	}
+}

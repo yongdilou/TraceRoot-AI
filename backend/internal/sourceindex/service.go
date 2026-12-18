@@ -190,7 +190,7 @@ func (s *Service) Index(ctx context.Context, repositoryID, commitSHA string, max
 
 func supportedSourcePath(filePath string) bool {
 	switch strings.ToLower(path.Ext(filePath)) {
-	case ".go", ".vue", ".ts", ".tsx", ".js", ".jsx":
+	case ".go", ".vue", ".ts", ".tsx", ".js", ".jsx", ".proto":
 		return true
 	default:
 		return false

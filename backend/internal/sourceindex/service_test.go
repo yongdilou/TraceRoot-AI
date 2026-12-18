@@ -102,3 +102,29 @@ func TestIndexRejectsUnsafeLimitsAndNonReadOnlyRepository(t *testing.T) {
 		t.Fatalf("expected max file limit rejection, got %v",err)
 	}
 }
+
+
+func TestIndexIncludesProtoContracts(t *testing.T) {
+	tree := &treeStub{tree: gitreadonly.TreeSnapshot{
+		RepositoryID: testRepositoryID, CommitSHA: testCommit,
+		TreeSHA: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+		Paths: []string{"README.md", "api/orders.proto"},
+	}}
+	reader := &fileStub{snapshots: map[string]gitreadonly.FileSnapshot{
+		"api/orders.proto": {
+			RepositoryID: testRepositoryID, CommitSHA: testCommit, Path: "api/orders.proto",
+			BlobSHA: "cccccccccccccccccccccccccccccccccccccccc", ContentSHA256: "proto-hash",
+			Content: []byte("syntax = \"proto3\"; package demo; service Orders { rpc Get(GetRequest) returns (GetResponse); } message GetRequest {} message GetResponse {}"),
+		},
+	}}
+	recorder := &recorderStub{}
+	service := NewService(repositoryStub{item: repository.Repository{ID:testRepositoryID, ProjectID:testProjectID, AccessMode:"READ_ONLY"}}, tree, reader, recorder)
+	response, err := service.Index(context.Background(), testRepositoryID, testCommit, 10)
+	if err != nil { t.Fatal(err) }
+	if response.FilesFound != 1 || response.FilesIndexed != 1 || response.Symbols < 4 {
+		t.Fatalf("proto contract was not indexed: %#v", response)
+	}
+	found := false
+	for _, sym := range recorder.result.Symbols { if sym.Kind == "PROTO_RPC" && sym.Name == "Get" { found = true } }
+	if !found { t.Fatalf("expected RPC symbol in index: %#v", recorder.result.Symbols) }
+}

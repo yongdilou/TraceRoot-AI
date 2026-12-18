@@ -79,6 +79,15 @@ func Analyze(files []SourceFile) Result {
 				result.Partial = true
 				result.Warnings = append(result.Warnings, source.Path+": "+warning)
 			}
+		case "PROTO":
+			symbols, edges, warning := analyzeProto(source)
+			result.Symbols = append(result.Symbols, symbols...)
+			pending = append(pending, edges...)
+			if warning != "" {
+				record.ParseStatus = "PARTIAL"
+				result.Partial = true
+				result.Warnings = append(result.Warnings, source.Path+": "+warning)
+			}
 		}
 		result.Files = append(result.Files, record)
 	}
@@ -88,6 +97,8 @@ func Analyze(files []SourceFile) Result {
 	for _, item := range pending {
 		result.Edges = append(result.Edges, item.edge)
 	}
+	resolveProtoEdges(&result)
+	linkGRPCInterfaces(files, &result)
 	resolveAPIRouteMatches(&result)
 	return result
 }
@@ -98,6 +109,8 @@ func languageForPath(filePath string) string {
 		return "GO"
 	case ".vue":
 		return "VUE"
+	case ".proto":
+		return "PROTO"
 	case ".ts":
 		return "TS"
 	case ".tsx":
