@@ -1,0 +1,54 @@
+# Code Reverse Engineering and Continuous Optimization
+
+## Objective
+Recover an evidence-backed cross-layer map:
+`Frontend route → page/component/state → API client → HTTP/gRPC contract → backend route → handler → service → repository → DB/Redis/ES/MQ`.
+Connect runtime logs and deployments only where identifiers and coverage justify the edge.
+
+## Frontend pipeline
+1. Discover package/workspace structure and build tooling.
+2. Parse Vue SFC, TypeScript and JavaScript modules.
+3. Extract routes, lazy components, nested route metadata and dynamic-registration uncertainty.
+4. Identify pages, user actions, forms, validation, tables, stores, composables and permissions.
+5. Identify HTTP clients, endpoints, methods, request/response types and error handling.
+6. Map page/component to API call and endpoint.
+7. Record unmatched API, backend route without client match, type/enum/permission mismatch.
+
+Use Vue SFC parsing and TypeScript Compiler API. Filenames, labels and comments are clues, not authoritative semantics.
+
+## Go backend pipeline
+1. Discover modules, packages, commands and service entrypoints.
+2. Parse with Go AST and go/types.
+3. Extract Gin routes, middleware, gRPC services and protobuf contracts.
+4. Extract handler binding, validation, identity and service calls.
+5. Analyze service branches, state changes, transactions, side effects, external calls and events.
+6. Extract repository SQL/ES DSL/Redis operations, filters, sort, pagination, defaults and batch writes.
+7. Extract structs, tags, enums, interfaces, method sets and dependency injection.
+8. Mark reflection, dynamic registration and unresolved interface dispatch instead of fabricating edges.
+
+Pay special attention to empty slices, nil pointers, zero values, conditional filters, ignored errors, pagination defaults, races and partial writes.
+
+## API contract matching
+Prefer OpenAPI/Protobuf; typed request/response; route registrations and handler binding; frontend API client; runtime observations. Match path, method, field names, types, optionality and enums. Unmatched endpoints become gap records.
+
+## Requirement taxonomy
+- AS_IS_OBSERVED: directly observed implementation/runtime behavior.
+- AS_IS_INFERRED: interpretation from multiple evidence items.
+- APPROVED_BUSINESS_RULE: reviewed by an authorized business rule owner.
+- TO_BE_REQUIREMENT: intended future behavior.
+- GAP: mismatch with approved requirement.
+- UNKNOWN: insufficient evidence.
+
+Code explains what it does, not why it should do it. External rule engines, configuration, feature flags, spreadsheets, SOPs, contracts, external systems and human actions belong in the Project Boundary Charter.
+
+## Atomic claims and tests
+Break compound prose into one proposition per Claim; state conditions and counterexamples. Characterization tests describe current behavior, not correctness. Contract tests validate approved interfaces. Property/invariant tests require approved business invariants. Do not execute repository tests by default. Authorized execution uses an ephemeral sandbox with no network/secrets, read-only source, resource limits and cleanup.
+
+## Incremental analysis
+File cache: blob hash + parser version + parser config hash. Symbol cache: AST hash + dependency context hash. LLM cache: normalized input hash + provider/model version + prompt version + output schema version. Reparse changed files and calculate impact closure. Public type, protobuf, API, model, repository-query, permission and state-machine changes expand closure. Parser upgrades trigger full reparse/reanchoring. Periodic full reconciliation detects incremental drift. Publish immutable snapshots atomically.
+
+## Coverage
+Report coverage by language/module/file/symbol, route-to-API, API-to-handler, call-edge resolution, runtime trace, entity correlation, sampling and retention. A single percentage must not imply full system understanding.
+
+## First implementation slice
+Start with logistics investigation: parse relevant Go symbols; follow OrderChange → PickingLineList → PickingList; inspect empty-ID filter construction, sort/page defaults and downstream update. Expand after evidence and evaluation pass.
