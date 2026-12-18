@@ -11,6 +11,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/investigation"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/investigationevent"
 )
 
 type fakeInvestigationRepository struct {
@@ -73,5 +74,74 @@ func TestInvestigationIntakeRejectsInvalidBudget(t *testing.T) {
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400, got %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
+
+type fakeInvestigationEventRepository struct {
+	page investigationevent.Page
+	after int64
+	limit int
+}
+
+func (f *fakeInvestigationEventRepository) List(_ context.Context, _ string, after int64, limit int) (investigationevent.Page, error) {
+	f.after = after
+	f.limit = limit
+	return f.page, nil
+}
+
+func TestInvestigationEventTimelineRoute(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	repo := &fakeInvestigationRepository{}
+	events := &fakeInvestigationEventRepository{
+		page: investigationevent.Page{Items: []investigationevent.Event{{
+			InvestigationID: "a1a18888-122b-4c91-b2c5-7e4f2e7f4c11",
+			SequenceNo: 3, EventType: investigationevent.EventStatusChanged,
+			ActorType: investigationevent.ActorSystem, EventHash: strings.Repeat("a", 64),
+		}}, After: 2, NextAfter: 3},
+	}
+	service := investigation.NewServiceWithEvents(repo, events)
+	router := NewRouter(Dependencies{InvestigationService: service})
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet,
+		"/api/v1/investigations/a1a18888-122b-4c91-b2c5-7e4f2e7f4c11/events?after=2&limit=25", nil)
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if events.after != 2 || events.limit != 25 {
+		t.Fatalf("unexpected repository pagination: after=%d limit=%d", events.after, events.limit)
+	}
+	if rec.Header().Get("Cache-Control") != "no-store" {
+		t.Fatal("event timeline must not be cached")
+	}
+	if !strings.Contains(rec.Body.String(), "STATUS_CHANGED") {
+		t.Fatal("timeline response should include event type")
+	}
+}
+
+func TestInvestigationEventTimelineRejectsInvalidCursor(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	service := investigation.NewServiceWithEvents(&fakeInvestigationRepository{}, &fakeInvestigationEventRepository{})
+	router := NewRouter(Dependencies{InvestigationService: service})
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet,
+		"/api/v1/investigations/a1a18888-122b-4c91-b2c5-7e4f2e7f4c11/events?after=-1", nil)
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestInvestigationEventTimelineUnavailableWithoutStore(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	service := investigation.NewService(&fakeInvestigationRepository{})
+	router := NewRouter(Dependencies{InvestigationService: service})
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet,
+		"/api/v1/investigations/a1a18888-122b-4c91-b2c5-7e4f2e7f4c11/events", nil)
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("expected 503, got %d: %s", rec.Code, rec.Body.String())
 	}
 }
