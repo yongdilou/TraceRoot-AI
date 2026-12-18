@@ -147,7 +147,7 @@ func analyzeGo(source SourceFile) ([]Symbol, []pendingEdge, string) {
 		}
 		return fset.Position(node.Pos()).Line, fset.Position(node.End()).Line
 	}
-	packageKey := "package:" + path.Dir(source.Path) + ":" + file.Name.Name
+	packageKey := "package:" + source.Path + ":" + file.Name.Name
 	symbols = append(symbols, Symbol{
 		Key: packageKey, FilePath: source.Path, Kind: "PACKAGE", Name: file.Name.Name,
 		QualifiedName: packageKey, Language: "GO",
@@ -179,7 +179,7 @@ func analyzeGo(source SourceFile) ([]Symbol, []pendingEdge, string) {
 				signature = "func (" + receiver + ") " + name
 			}
 			start, end := nodeLines(decl)
-			key := "go:" + source.Path + ":" + kind + ":" + qualified
+			key := "go:" + source.Path + ":" + kind + ":" + qualified + ":" + strconv.Itoa(start)
 			symbols = append(symbols, Symbol{
 				Key: key, FilePath: source.Path, Kind: kind, Name: name,
 				QualifiedName: qualified, Language: "GO", LineStart: start, LineEnd: end,
@@ -236,7 +236,7 @@ func analyzeGo(source SourceFile) ([]Symbol, []pendingEdge, string) {
 					case *ast.InterfaceType:
 						kind = "INTERFACE"
 					}
-					key := "go:" + source.Path + ":" + kind + ":" + value.Name.Name
+					key := "go:" + source.Path + ":" + kind + ":" + value.Name.Name + ":" + strconv.Itoa(start)
 					symbols = append(symbols, Symbol{
 						Key: key, FilePath: source.Path, Kind: kind, Name: value.Name.Name,
 						QualifiedName: value.Name.Name, Language: "GO", LineStart: start, LineEnd: end,
@@ -247,7 +247,7 @@ func analyzeGo(source SourceFile) ([]Symbol, []pendingEdge, string) {
 							fieldStart, fieldEnd := nodeLines(field)
 							for _, fieldName := range field.Names {
 								symbols = append(symbols, Symbol{
-									Key: key + ".field:" + fieldName.Name, FilePath: source.Path,
+									Key: key + ".field:" + fieldName.Name + ":" + strconv.Itoa(fieldStart), FilePath: source.Path,
 									Kind: "FIELD", Name: fieldName.Name,
 									QualifiedName: value.Name.Name + "." + fieldName.Name,
 									Language: "GO", LineStart: fieldStart, LineEnd: fieldEnd,
@@ -263,7 +263,7 @@ func analyzeGo(source SourceFile) ([]Symbol, []pendingEdge, string) {
 							kind = "CONST"
 						}
 						symbols = append(symbols, Symbol{
-							Key: "go:" + source.Path + ":" + kind + ":" + valueName.Name,
+							Key: "go:" + source.Path + ":" + kind + ":" + valueName.Name + ":" + strconv.Itoa(start),
 							FilePath: source.Path, Kind: kind, Name: valueName.Name,
 							QualifiedName: valueName.Name, Language: "GO",
 							LineStart: start, LineEnd: end, Signature: kind + " " + valueName.Name,
@@ -324,7 +324,7 @@ func analyzeTSLike(filePath, content, language string, lineOffset int) ([]Symbol
 	fileKey := "file:" + filePath
 	addSymbol := func(kind, name string, position int, signature string) {
 		line := lineAt(content, position) + lineOffset
-		key := strings.ToLower(language) + ":" + filePath + ":" + kind + ":" + name
+		key := strings.ToLower(language) + ":" + filePath + ":" + kind + ":" + name + ":" + strconv.Itoa(line)
 		symbols = append(symbols, Symbol{
 			Key: key, FilePath: filePath, Kind: kind, Name: name, QualifiedName: name,
 			Language: language, LineStart: line, LineEnd: line, Signature: signature,
