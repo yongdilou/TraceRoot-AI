@@ -69,3 +69,12 @@ These edges describe generated interface signatures, not concrete server registr
 ## Runtime log version correlation
 
 Log search supports exact-term filters for a full Git commit SHA, deployment ID and environment. Configure Elasticsearch field paths to match the deployed log mapping. These values narrow runtime evidence by metadata emitted by the source system; they do not independently verify deployment inventory or prove which commit was actually running. A missing version field remains missing evidence, not an inferred link.
+
+
+## Runtime trace to static code reconciliation
+
+The foundation now accepts OTLP/HTTP JSON at `POST /api/v1/otel/v1/traces` and stores normalized spans as untrusted evidence. It retains Trace/Span/Parent IDs, service and deployment metadata, timing, status, and a small allowlist of RPC/HTTP/database/messaging attributes. The original OTLP request, events and arbitrary attributes are not persisted. Each export batch and its span index are written in one PostgreSQL transaction.
+
+Static linkage is conservative and commit-pinned. Resource `service.name` must exactly match a registered repository name within the selected project; a full reported commit SHA must match an indexed snapshot. A gRPC span links to a Proto RPC only when the exact `rpc.service` and `rpc.method` pair resolves to one symbol in that snapshot. Missing or conflicting metadata stays unresolved; multiple candidates stay ambiguous.
+
+This is a correlation between untrusted telemetry declarations and a static source snapshot, not attestation of the running binary. The first slice does not yet build a complete parent/child trace tree, reconcile HTTP spans to Gin handlers, infer missing RPC metadata from span names, process OTLP events/links, accept OTLP protobuf/gRPC transport, or infer business rules from observed spans. The receiver has no built-in authentication and must remain private or sit behind an authenticated collector gateway.
