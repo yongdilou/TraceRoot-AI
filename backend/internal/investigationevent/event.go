@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"time"
 )
 
@@ -158,7 +159,7 @@ func Verify(events []Event) error {
 }
 
 func validate(e Event) error {
-	if e.InvestigationID == "" || e.SequenceNo < 1 || e.EventType == "" || !validActor(e.ActorType) {
+	if e.InvestigationID == "" || e.SequenceNo < 1 || !validEventType(e.EventType) || !validActor(e.ActorType) {
 		return ErrInvalidEvent
 	}
 	if e.OccurredAt.IsZero() {
@@ -174,6 +175,18 @@ func validate(e Event) error {
 		return fmt.Errorf("%w: event hash must be a SHA-256 hex digest", ErrInvalidEvent)
 	}
 	return nil
+}
+
+func validEventType(v EventType) bool {
+	switch v {
+	case EventInvestigationCreated, EventStatusChanged, EventHypothesisCreated, EventHypothesisStatus,
+		EventEvidenceAttached, EventEvidenceInvalidated, EventConflictOpened, EventConflictResolved,
+		EventReviewRequested, EventReviewDecided, EventInvestigationComplete, EventInvestigationUnknown,
+		EventInvestigationBlocked:
+		return true
+	default:
+		return false
+	}
 }
 
 func validActor(v ActorType) bool {
@@ -203,8 +216,12 @@ func canonicalizePayload(raw json.RawMessage) (json.RawMessage, error) {
 	if err := decoder.Decode(&value); err != nil {
 		return nil, err
 	}
-	if decoder.More() {
-		return nil, errors.New("multiple JSON values are not allowed")
+	var extra any
+	if err := decoder.Decode(&extra); err != io.EOF {
+		if err == nil {
+			return nil, errors.New("multiple JSON values are not allowed")
+		}
+		return nil, err
 	}
 	canonical, err := json.Marshal(value)
 	if err != nil {
