@@ -82,6 +82,9 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (Investigation,
 		return Investigation{}, err
 	}
 	input.Budget = normalizeBudget(input.Budget)
+	if err := input.Budget.validate(); err != nil {
+		return Investigation{}, err
+	}
 	anchorsJSON, err := json.Marshal(input.Anchors)
 	if err != nil { return Investigation{}, fmt.Errorf("encode investigation anchors: %w", err) }
 	budgetJSON, err := json.Marshal(input.Budget)
