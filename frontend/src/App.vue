@@ -8,13 +8,14 @@ type CodeIndexResult = { snapshot_id:string; repository_id:string; commit_sha:st
 type CodeSymbol = { id:string; symbol_key:string; kind:string; name:string; qualified_name:string; path:string; language:string; line_start:number; line_end:number; signature:string };
 type CodeEdge = { id:string; relation_type:string; source_name:string; source_qualified_name:string; source_path:string; target_name:string; target_qualified_name:string; target_path:string; target_ref:string; resolution_status:string; line_number:number };
 type CodePage<T> = { items:T[]; total:number; limit:number; offset:number };
+type CallChain = { root:{symbol_key:string;name:string;qualified_name:string;path:string}; nodes:CodeSymbol[]; edges:CodeEdge[]; max_depth:number; max_nodes:number; truncated:boolean };
 type Capabilities = { implemented:string[]; planned:string[]; note:string };
 type LogEvent = { evidence_id:string; index:string; document_id:string; source:Record<string,unknown> };
 const apiStatus=ref("Checking");
 const capabilities=ref<Capabilities|null>(null);
 const projects=ref<Project[]>([]);
 const selectedProjectId=ref("");
-const busy=reactive({project:false,repository:false,code:false,index:false,graph:false,investigation:false,logs:false});
+const busy=reactive({project:false,repository:false,code:false,index:false,graph:false,chain:false,investigation:false,logs:false});
 const message=ref("");
 const error=ref("");
 const createdInvestigation=ref<{id:string;status:string}|null>(null);
@@ -31,6 +32,7 @@ const codeFile=ref<CodeFile|null>(null);
 const codeIndexResult=ref<CodeIndexResult|null>(null);
 const codeSymbols=ref<CodeSymbol[]>([]);
 const codeEdges=ref<CodeEdge[]>([]);
+const callChain=ref<CallChain|null>(null);
 const symbolFilter=reactive({query:"",kind:""});
 const edgeRelation=ref("");
 
@@ -49,6 +51,7 @@ watch(selectedProjectId, async (value, previous) => {
  codeIndexResult.value=null;
  codeSymbols.value=[];
  codeEdges.value=[];
+ callChain.value=null;
  logEvents.value=[];
  createdInvestigation.value=null;
  if(value && canRepository.value) await loadRepositories();
@@ -60,6 +63,7 @@ watch(selectedRepositoryId, (value, previous) => {
   codeIndexResult.value=null;
   codeSymbols.value=[];
   codeEdges.value=[];
+  callChain.value=null;
  }
 });
 
@@ -126,6 +130,15 @@ async function loadCodeGraph(){
   ]);
   codeSymbols.value=symbols.items??[];codeEdges.value=edges.items??[];
  }catch(e){error.value=e instanceof Error?e.message:"Code graph query failed.";}finally{busy.graph=false;}
+}
+async function traceCallChain(symbolKey:string){
+ if(!selectedRepositoryId.value||!codeRequest.commitSHA){error.value="Select a repository and enter a full commit SHA.";return;}
+ busy.chain=true;error.value="";callChain.value=null;
+ try{
+  const query=new URLSearchParams({commit_sha:codeRequest.commitSHA,symbol_key:symbolKey,max_depth:"6",max_nodes:"100"});
+  callChain.value=await request<CallChain>("/api/v1/repositories/"+selectedRepositoryId.value+"/call-chain?"+query.toString());
+  message.value="Call chain traced: "+callChain.value.nodes.length+" nodes, "+callChain.value.edges.length+" resolved relations."+(callChain.value.truncated?" Result was truncated by a safety bound.":"");
+ }catch(e){error.value=e instanceof Error?e.message:"Call-chain analysis failed.";}finally{busy.chain=false;}
 }
 async function indexSourceTree(){
  if(!selectedRepositoryId.value){error.value="Register or select a repository first.";return;}
@@ -266,13 +279,21 @@ onMounted(bootstrap);
       <div class="graph-heading"><h3>Indexed symbols & relations</h3><button type="button" class="secondary-button" :disabled="busy.graph" @click="loadCodeGraph">{{busy.graph?"Loading…":"Refresh graph view"}}</button></div>
       <div class="graph-filters">
        <input v-model="symbolFilter.query" placeholder="Search symbol name"/>
-       <select v-model="symbolFilter.kind"><option value="">All symbol types</option><option value="FUNCTION">Function</option><option value="METHOD">Method</option><option value="STRUCT">Struct</option><option value="INTERFACE">Interface</option><option value="TYPE">Type</option><option value="COMPONENT">Vue component</option></select>
-       <select v-model="edgeRelation"><option value="">All relations</option><option value="CALLS">Calls</option><option value="IMPORTS">Imports</option><option value="DECLARES_ROUTE">Routes</option><option value="ROUTE_HANDLES">Route handlers</option><option value="CALLS_API">Frontend API calls</option><option value="MATCHES_ROUTE">API → backend route</option></select>
+       <select v-model="symbolFilter.kind"><option value="">All symbol types</option><option value="FUNCTION">Function</option><option value="METHOD">Method</option><option value="STRUCT">Struct</option><option value="INTERFACE">Interface</option><option value="TYPE">Type</option><option value="COMPONENT">Vue component</option><option value="SQL_OPERATION">SQL operation</option></select>
+       <select v-model="edgeRelation"><option value="">All relations</option><option value="CALLS">Calls</option><option value="IMPORTS">Imports</option><option value="DECLARES_ROUTE">Routes</option><option value="ROUTE_HANDLES">Route handlers</option><option value="CALLS_API">Frontend API calls</option><option value="MATCHES_ROUTE">API → backend route</option><option value="EXECUTES_SQL">Executes SQL</option></select>
        <button type="button" class="secondary-button" :disabled="busy.graph" @click="loadCodeGraph">Apply filters</button>
       </div>
       <div class="graph-columns">
-       <div><h4>Symbols · {{codeSymbols.length}}</h4><div v-for="symbol in codeSymbols" :key="symbol.id" class="graph-item"><strong>{{symbol.name}}</strong><span class="tag">{{symbol.kind}}</span><small>{{symbol.path}}:{{symbol.line_start}}</small><code>{{symbol.qualified_name}}</code></div><p v-if="!codeSymbols.length" class="muted">No symbols matched this filter.</p></div>
+       <div><h4>Symbols · {{codeSymbols.length}}</h4><div v-for="symbol in codeSymbols" :key="symbol.id" class="graph-item"><strong>{{symbol.name}}</strong><span class="tag">{{symbol.kind}}</span><small>{{symbol.path}}:{{symbol.line_start}}</small><code>{{symbol.qualified_name}}</code><button v-if="symbol.kind==='FUNCTION'||symbol.kind==='METHOD'" type="button" class="secondary-button" :disabled="busy.chain" @click="traceCallChain(symbol.symbol_key)">{{busy.chain?"Tracing…":"Trace call chain"}}</button></div><p v-if="!codeSymbols.length" class="muted">No symbols matched this filter.</p></div>
        <div><h4>Relations · {{codeEdges.length}}</h4><div v-for="edge in codeEdges" :key="edge.id" class="graph-item"><strong>{{edge.source_name}} <span class="relation-arrow">→</span> {{edge.target_name||edge.target_ref}}</strong><span class="tag" :class="{enabled:edge.resolution_status==='RESOLVED',warning:edge.resolution_status!=='RESOLVED'}">{{edge.relation_type}} · {{edge.resolution_status}}</span><small>{{edge.source_path}}:{{edge.line_number}}</small></div><p v-if="!codeEdges.length" class="muted">No relations matched this filter.</p></div>
+      </div>
+      <div v-if="callChain" class="call-chain">
+       <div class="graph-heading"><h3>Call chain · {{callChain.nodes.length}} nodes / {{callChain.edges.length}} edges</h3><span class="tag" :class="{warning:callChain.truncated,enabled:!callChain.truncated}">{{callChain.truncated?"Bounded / truncated":"Complete within indexed evidence"}}</span></div>
+       <p class="muted">Root: {{callChain.root.qualified_name}} · Depth limit {{callChain.max_depth}} · Node limit {{callChain.max_nodes}}</p>
+       <div class="graph-columns">
+        <div><h4>Reached symbols</h4><div v-for="node in callChain.nodes" :key="node.id" class="graph-item"><strong>{{node.name}}</strong><span class="tag">{{node.kind}}</span><small>{{node.path}}:{{node.line_start}}</small><code>{{node.signature}}</code></div></div>
+        <div><h4>Resolved path edges</h4><div v-for="edge in callChain.edges" :key="edge.id" class="graph-item"><strong>{{edge.source_name}} → {{edge.target_name}}</strong><span class="tag enabled">{{edge.relation_type}}</span><small>{{edge.source_path}}:{{edge.line_number}}</small><code>{{edge.target_ref}}</code></div></div>
+       </div>
       </div>
      </div>
      <div v-if="codeFile" class="code-result">
