@@ -103,6 +103,9 @@ func NewRouter(deps Dependencies) *gin.Engine {
 		}
 		if deps.InvestigationService != nil {
 			implemented = append(implemented, "investigation_intake")
+			if deps.InvestigationService.EventsEnabled() {
+				implemented = append(implemented, "investigation_event_timeline")
+			}
 		}
 		c.JSON(http.StatusOK, gin.H{
 			"implemented": implemented,
