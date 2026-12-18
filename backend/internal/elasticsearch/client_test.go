@@ -51,7 +51,7 @@ func TestSearchBlocksScriptDSL(t *testing.T) {
 }
 
 func TestNewClientRejectsCredentialBearingBaseURL(t *testing.T) {
-	_, err := NewClient(Config{BaseURL:"http://user:password@example.com"})
+	_, err := NewClient(Config{BaseURL:"http://user:password@example.com",AllowedIndexPatterns:[]string{"app-logs-*"}})
 	if err == nil { t.Fatal("expected credential-bearing URL to be rejected") }
 }
 
