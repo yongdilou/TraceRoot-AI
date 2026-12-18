@@ -110,6 +110,15 @@ func (s *Service) Index(ctx context.Context, repositoryID, commitSHA string, max
 	inputs := make([]codeindex.SourceFile, 0, len(sourcePaths))
 	warnings := make([]string, 0)
 	totalBytes := 0
+	modulePath := ""
+	if goMod, readErr := s.files.ReadFile(ctx, registered.ID, tree.CommitSHA, "go.mod"); readErr == nil {
+		if len(goMod.Content) <= 256<<10 {
+			totalBytes += len(goMod.Content)
+			modulePath = codeindex.ParseModulePath(goMod.Content)
+		} else {
+			warnings = append(warnings, "go.mod exceeds 256 KiB; Go type resolution skipped")
+		}
+	}
 	partial := truncated
 	for _, filePath := range sourcePaths {
 		snapshot, readErr := s.files.ReadFile(ctx, registered.ID, tree.CommitSHA, filePath)
@@ -132,8 +141,16 @@ func (s *Service) Index(ctx context.Context, repositoryID, commitSHA string, max
 	if len(inputs) == 0 {
 		return Response{}, ErrNoSourceFiles
 	}
+	if modulePath == "" {
+		for _, input := range inputs {
+			if strings.EqualFold(path.Ext(input.Path), ".go") {
+				warnings = append(warnings, "go.mod module path not found; Go type-aware call resolution skipped")
+				break
+			}
+		}
+	}
 
-	result := codeindex.Analyze(inputs)
+	result := codeindex.AnalyzeWithModule(inputs, modulePath)
 	result.Partial = result.Partial || partial
 	if truncated {
 		warnings = append(warnings, "repository tree or source file count truncated by the configured safety limit")
