@@ -59,5 +59,5 @@ BEGIN
     IF NOT rejected THEN
         RAISE EXCEPTION 'cross-project hypothesis/evidence relation was accepted';
     END IF;
-END
+END;
 $traceroot_assertions$;
