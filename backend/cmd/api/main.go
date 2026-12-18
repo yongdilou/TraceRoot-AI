@@ -22,6 +22,7 @@ import (
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/project"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/repository"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/sourcecode"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/sourceindex"
 )
 
 func main() {
@@ -50,6 +51,7 @@ func main() {
 	var projectService *project.Service
 	var repositoryService *repository.Service
 	var codeReadService *sourcecode.Service
+	var codeIndexService *sourceindex.Service
 	if pool != nil {
 		projectService = project.NewService(postgres.NewProjectRepository(pool))
 		repositoryStore := postgres.NewRepositoryRepository(pool)
@@ -65,6 +67,12 @@ func main() {
 				repositoryService,
 				gitClient,
 				postgres.NewEvidenceRepository(pool),
+			)
+			codeIndexService = sourceindex.NewService(
+				repositoryService,
+				gitClient,
+				gitClient,
+				postgres.NewCodeIndexRepository(pool),
 			)
 		}
 	} else if cfg.GitMirrorRoot != "" {
@@ -114,6 +122,7 @@ func main() {
 		ProjectService: projectService,
 		RepositoryService: repositoryService,
 		CodeReadService: codeReadService,
+		CodeIndexService: codeIndexService,
 		LogSearch: logsService,
 		InvestigationService: investigationService,
 		Logger: logger,
