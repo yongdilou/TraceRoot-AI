@@ -383,7 +383,7 @@ func TestAnalyzeProtoBuildsServiceRPCAndMessageContracts(t *testing.T) {
 
 func TestAnalyzeLinksGeneratedGRPCClientAndServerInterfaces(t *testing.T) {
 	files := []SourceFile{
-		{Path: "api/inventory.proto", Content: []byte("syntax = \"proto3\"; package stock;\nservice InventoryService { rpc GetItem(GetItemRequest) returns (GetItemResponse); }\nmessage GetItemRequest {}\nmessage GetItemResponse {}\n")},
+		{Path: "api/inventory.proto", Content: []byte("syntax = \"proto3\"; package stock;\nservice InventoryService { rpc GetItem(GetItemRequest) returns (GetItemResponse); }\nmessage Context {}\nmessage GetItemRequest {}\nmessage GetItemResponse {}\n")},
 		{Path: "gen/inventory_grpc.pb.go", Content: []byte(
 			"package gen\n" +
 			"type InventoryServiceClient interface { GetItem(ctx context.Context, in *pb.GetItemRequest, opts ...grpc.CallOption) (*pb.GetItemResponse, error) }\n" +
