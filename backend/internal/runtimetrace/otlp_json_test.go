@@ -85,7 +85,7 @@ func TestParseOTLPJSONRejectsConflictingAndDuplicateRuntimeIdentity(t *testing.T
 	conflict := strings.Replace(validOTLP,
 		`{"key":"service.version","value":{"stringValue":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}`,
 		`{"key":"service.version","value":{"stringValue":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}, {"key":"git.commit.id","value":{"stringValue":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}`, 1)
-	spans, err := ParseOTLPJSON(conflict)
+	spans, err := ParseOTLPJSON([]byte(conflict))
 	if err != nil { t.Fatal(err) }
 	if spans[0].CommitSHA != "" {
 		t.Fatalf("conflicting version identifiers must not be linked: %q", spans[0].CommitSHA)
