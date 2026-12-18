@@ -14,7 +14,7 @@ Working database-backed slices include project CRUD, repository registration, hu
 
 The code reader returns UTF-8 text only, bounds blob size and redacts common secret patterns before returning or persisting the snapshot. Evidence retains the original Git blob/content hashes as its source anchor and stores a separate hash for the redacted payload.
 
-A separate commit-scoped structural index reads at most 1,000 Git tree entries, 100 source files by default (300 maximum) and 32 MiB of source content per run. It persists source-file blob hashes, Go AST symbols/calls/imports/routes, and conservative Vue SFC / TypeScript / JavaScript declaration and import structure. Re-indexing the same commit replaces derived rows transactionally and records the parser version. No source text is copied into the structural index tables; source files remain untrusted input and are never executed.
+A separate commit-scoped structural index reads at most 1,000 Git tree entries, 100 source files by default (300 maximum) and 32 MiB of source content per run. It persists source-file blob hashes, Go AST symbols/calls/imports/routes, and conservative Vue SFC / TypeScript / JavaScript declaration and import structure. Re-indexing the same commit replaces derived rows transactionally and records the parser version. Snapshot summary, symbol search and relationship browsing APIs expose the indexed metadata. No source text is copied into the structural index tables; source files remain untrusted input and are never executed.
 
 This is still a foundation release, not a claim that autonomous root-cause analysis, complete AST indexing, cross-layer semantic understanding or production security controls are already complete.
 
