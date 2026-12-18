@@ -151,7 +151,15 @@ func (s *Service) Index(ctx context.Context, repositoryID, commitSHA string, max
 		}
 	}
 
-	result := codeindex.AnalyzeWithModule(inputs, modulePath)
+	var result codeindex.Result
+	if modulePath != "" && !partial {
+		result = codeindex.AnalyzeWithModule(inputs, modulePath)
+	} else {
+		result = codeindex.Analyze(inputs)
+		if modulePath != "" && partial {
+			warnings = append(warnings, "Go type-aware call resolution skipped because the source snapshot is incomplete")
+		}
+	}
 	result.Partial = result.Partial || partial
 	if truncated {
 		warnings = append(warnings, "repository tree or source file count truncated by the configured safety limit")
