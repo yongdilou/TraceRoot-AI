@@ -15,6 +15,7 @@ import (
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/config"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/elasticsearch"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/httpapi"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/investigation"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/logsearch"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/postgres"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/project"
@@ -48,6 +49,11 @@ func main() {
 		projectService = project.NewService(postgres.NewProjectRepository(pool))
 	}
 
+	var investigationService *investigation.Service
+	if pool != nil {
+		investigationService = investigation.NewService(postgres.NewInvestigationRepository(pool))
+	}
+
 	var logsService *logsearch.Service
 	if cfg.ESBaseURL != "" {
 		if pool == nil {
@@ -76,7 +82,7 @@ func main() {
 	}
 
 	router := httpapi.NewRouter(httpapi.Dependencies{
-		DB: pool, ProjectService: projectService, LogSearch: logsService, Logger: logger,
+		DB: pool, ProjectService: projectService, LogSearch: logsService, InvestigationService: investigationService, Logger: logger,
 	})
 	server := &http.Server{
 		Addr: cfg.HTTPAddr, Handler: router,
