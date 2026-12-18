@@ -290,3 +290,62 @@ func TestAnalyzeRecognizesGinEngineParameterAsRootRouteReceiver(t *testing.T) {
 		t.Fatalf("expected a known root Engine parameter to match: %#v", result.Edges)
 	}
 }
+
+
+func TestAnalyzeGoExtractsStaticSQLOperationsWithoutStoringRawSQL(t *testing.T) {
+	source := SourceFile{
+		Path: "internal/order/repository.go",
+		Content: []byte("package order\n" +
+			"const listSQL = \"SELECT id, total FROM \\x60orders\\x60 JOIN \\x60order_items\\x60 ON order_items.order_id = orders.id\"\n" +
+			"type Repository struct { db DB }\n" +
+			"type DB interface { Query(string, ...any) (Rows, error); Exec(string, ...any) (Result, error) }\n" +
+			"type Rows interface{}\n" +
+			"type Result interface{}\n" +
+			"func (r *Repository) List() { _, _ = r.db.Query(listSQL) }\n" +
+			"func (r *Repository) Update(id string) { _, _ = r.db.Exec(\"UPDATE orders SET status = ? WHERE id = ?\", id, id) }\n"),
+	}
+	result := Analyze([]SourceFile{source})
+	var reads, writes int
+	var readTables, writeTables bool
+	for _, symbol := range result.Symbols {
+		if symbol.Kind != "SQL_OPERATION" {
+			continue
+		}
+		switch symbol.Name {
+		case "SELECT":
+			reads++
+			readTables = strings.Contains(symbol.Signature, "orders") && strings.Contains(symbol.Signature, "order_items")
+		case "UPDATE":
+			writes++
+			writeTables = strings.Contains(symbol.Signature, "orders")
+		}
+		if strings.Contains(symbol.Signature, "SELECT id, total") || strings.Contains(symbol.Signature, "status = ?") {
+			t.Fatalf("raw SQL text must not be stored in a symbol signature: %#v", symbol)
+		}
+		if _, ok := symbol.Metadata["statement_sha256"].(string); !ok {
+			t.Fatalf("SQL operation must carry a statement hash: %#v", symbol.Metadata)
+		}
+	}
+	if reads != 1 || writes != 1 || !readTables || !writeTables {
+		t.Fatalf("expected summarized SELECT/UPDATE operations with tables; reads=%d writes=%d symbols=%#v", reads, writes, result.Symbols)
+	}
+	executes := 0
+	for _, edge := range result.Edges {
+		if edge.RelationType == "EXECUTES_SQL" && edge.Resolution == "RESOLVED" && edge.TargetKey != "" {
+			executes++
+		}
+	}
+	if executes != 2 {
+		t.Fatalf("expected two resolved EXECUTES_SQL edges, got %d edges=%#v", executes, result.Edges)
+	}
+}
+
+func TestAnalyzeGoDoesNotInferDynamicSQLExpressions(t *testing.T) {
+	result := Analyze([]SourceFile{{Path: "repository.go", Content: []byte("package repo\n" +
+		"func (r *Repository) Query(name string) { _, _ = r.db.Query(\"SELECT * FROM \" + name) }\n")}})
+	for _, symbol := range result.Symbols {
+		if symbol.Kind == "SQL_OPERATION" {
+			t.Fatalf("dynamic SQL concatenation must not be promoted to a concrete table operation: %#v", symbol)
+		}
+	}
+}
