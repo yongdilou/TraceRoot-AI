@@ -15,6 +15,9 @@ Base path: `/api/v1`. JSON over HTTP. Accept/generate a request ID and return `X
 - `GET /api/v1/repositories/{id}`: get one registered repository.
 - `GET /api/v1/repositories/{id}/files?commit_sha={fullSHA}&path={relativePath}`: read a UTF-8 file from the pre-populated mirror at an exact commit and persist a redacted `GIT_BLOB` evidence snapshot. This route is enabled only when PostgreSQL and `GIT_MIRROR_ROOT` are configured.
 - `POST /api/v1/repositories/{id}/index`: build or refresh a bounded structural index for one exact commit; persists the source snapshot, source files, symbols and typed edges. Enabled only when PostgreSQL and `GIT_MIRROR_ROOT` are configured.
+- `GET /api/v1/repositories/{id}/index?commit_sha={fullSHA}`: retrieve one commit's index summary and counts.
+- `GET /api/v1/repositories/{id}/symbols?commit_sha={fullSHA}&q={text}&kind={kind}&limit=50&offset=0`: search indexed symbols by name/qualified name and optional kind.
+- `GET /api/v1/repositories/{id}/edges?commit_sha={fullSHA}&relation_type={type}&resolution_status={status}&limit=50&offset=0`: browse typed import/call/route relations, including unresolved and ambiguous references.
 - `POST /api/v1/logs/search`: typed anchor search (request/trace/business ID or service) with a maximum seven-day window and 100-hit limit; persists redacted evidence snapshots.
 - `POST /api/v1/projects/{projectId}/investigations`: create a bounded human-submitted investigation intake record.
 - `GET /api/v1/investigations/{id}`: retrieve an intake record.
@@ -23,7 +26,7 @@ Base path: `/api/v1`. JSON over HTTP. Accept/generate a request ID and return `X
 
 The following contracts remain planned until handlers, persistence, authorization and tests are present:
 - Sources: `POST /repositories/{id}/sync`, `POST /projects/{id}/connections`, `POST /connections/{id}/test`.
-- Code: cross-layer semantic graph queries, callers/callees API, impact analysis, go/types and TypeScript compiler-backed resolution.
+- Code: cross-layer semantic graph joins, accurate callers/callees, impact analysis, go/types and TypeScript compiler-backed resolution.
 - Requirements: requirement-analysis, requirements, claims and review endpoints.
 - Logs: cross-service correlation, timeline aggregation and saved search endpoints.
 - Investigations: lifecycle actions, steps, hypotheses and report.
