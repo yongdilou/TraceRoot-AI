@@ -99,7 +99,7 @@ func NewRouter(deps Dependencies) *gin.Engine {
 			implemented = append(implemented, "bounded_log_search_with_evidence_capture")
 		}
 		if deps.RuntimeTraces != nil {
-			implemented = append(implemented, "otlp_http_json_trace_ingest", "runtime_span_evidence_and_static_rpc_linking")
+			implemented = append(implemented, "otlp_http_json_trace_ingest", "runtime_span_evidence_and_static_rpc_http_route_linking")
 		}
 		if deps.InvestigationService != nil {
 			implemented = append(implemented, "investigation_intake")
