@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -21,6 +22,59 @@ type SearchInput struct {
 	Service    string `json:"service,omitempty"`
 	Limit      int    `json:"limit,omitempty"`
 }
+
+var indexNamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,254}package logsearch
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"strings"
+	"time"
+)
+
+var ErrInvalidSearch = errors.New("invalid log search request")
+
+type SearchInput struct {
+	ProjectID  string `json:"project_id"`
+	Index      string `json:"index"`
+	From       string `json:"from"`
+	To         string `json:"to"`
+	RequestID  string `json:"request_id,omitempty"`
+	TraceID    string `json:"trace_id,omitempty"`
+	BusinessID string `json:"business_id,omitempty"`
+	Service    string `json:"service,omitempty"`
+	Limit      int    `json:"limit,omitempty"`
+}
+
+)
+var fieldNamePattern = regexp.MustCompile(`^[a-zA-Z0-9_@.-]{1,256}package logsearch
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"strings"
+	"time"
+)
+
+var ErrInvalidSearch = errors.New("invalid log search request")
+
+type SearchInput struct {
+	ProjectID  string `json:"project_id"`
+	Index      string `json:"index"`
+	From       string `json:"from"`
+	To         string `json:"to"`
+	RequestID  string `json:"request_id,omitempty"`
+	TraceID    string `json:"trace_id,omitempty"`
+	BusinessID string `json:"business_id,omitempty"`
+	Service    string `json:"service,omitempty"`
+	Limit      int    `json:"limit,omitempty"`
+}
+
+)
 
 type FieldNames struct {
 	Timestamp  string
@@ -54,7 +108,7 @@ func Normalize(in SearchInput) (NormalizedSearch, error) {
 	in.BusinessID = strings.TrimSpace(in.BusinessID)
 	in.Service = strings.TrimSpace(in.Service)
 
-	if !isUUID(in.ProjectID) || in.Index == "" || len(in.Index) > 255 {
+	if !isUUID(in.ProjectID) || !indexNamePattern.MatchString(in.Index) {
 		return NormalizedSearch{}, fmt.Errorf("%w: project_id and index are required", ErrInvalidSearch)
 	}
 	from, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(in.From))
@@ -91,8 +145,15 @@ func Normalize(in SearchInput) (NormalizedSearch, error) {
 }
 
 func BuildQuery(in NormalizedSearch, fields FieldNames) ([]byte, error) {
-	if fields.Timestamp == "" {
-		fields = DefaultFieldNames()
+	if fields.Timestamp == "" { fields.Timestamp = DefaultFieldNames().Timestamp }
+	if fields.RequestID == "" { fields.RequestID = DefaultFieldNames().RequestID }
+	if fields.TraceID == "" { fields.TraceID = DefaultFieldNames().TraceID }
+	if fields.BusinessID == "" { fields.BusinessID = DefaultFieldNames().BusinessID }
+	if fields.Service == "" { fields.Service = DefaultFieldNames().Service }
+	for _, name := range []string{fields.Timestamp, fields.RequestID, fields.TraceID, fields.BusinessID, fields.Service} {
+		if !fieldNamePattern.MatchString(name) {
+			return nil, fmt.Errorf("%w: invalid configured Elasticsearch field name", ErrInvalidSearch)
+		}
 	}
 	filters := []any{
 		map[string]any{"range": map[string]any{
