@@ -127,3 +127,11 @@ The caller supplies anchors, never Elasticsearch DSL. Operators may configure ti
 ```
 
 The server defaults omitted budget values and enforces upper bounds. The response status is `CREATED`; it does not imply that an autonomous investigator has started.
+
+## Bounded call-chain query
+
+`GET /api/v1/repositories/{id}/call-chain?commit_sha={fullSHA}&symbol_key={exactKey}&max_depth=6&max_nodes=100`
+
+Starts from one exact symbol key and follows only `RESOLVED` local Go `CALLS` edges. For every reached function, resolved `EXECUTES_SQL` relations are included as terminal SQL-operation nodes. The response contains root, nodes, edges, depth/node limits and a `truncated` flag. `max_depth` is limited to 1–12 and `max_nodes` to 2–200. Missing snapshot or symbol keys return 404; invalid bounds or missing anchors return 400.
+
+SQL operation nodes contain summary metadata (SQL verb, access kind, table names and SHA-256) rather than raw SQL or parameter values. The call-chain result is a static, commit-pinned structural view; it does not establish runtime path execution, branch feasibility, dynamic dispatch or transaction semantics.
