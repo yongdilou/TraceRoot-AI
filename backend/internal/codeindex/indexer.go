@@ -185,7 +185,8 @@ func analyzeGo(source SourceFile) ([]Symbol, []pendingEdge, string) {
 				QualifiedName: qualified, Language: "GO", LineStart: start, LineEnd: end,
 				Signature: signature,
 			})
-			ast.Inspect(decl.Body, func(node ast.Node) bool {
+			if decl.Body != nil {
+				ast.Inspect(decl.Body, func(node ast.Node) bool {
 				call, ok := node.(*ast.CallExpr)
 				if !ok {
 					return true
@@ -221,8 +222,9 @@ func analyzeGo(source SourceFile) ([]Symbol, []pendingEdge, string) {
 						}
 					}
 				}
-				return true
-			})
+					return true
+				})
+			}
 
 		case *ast.GenDecl:
 			for _, spec := range decl.Specs {
