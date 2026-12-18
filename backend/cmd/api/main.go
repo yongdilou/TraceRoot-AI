@@ -87,7 +87,9 @@ func main() {
 	var investigationService *investigation.Service
 	var runtimeTraceService *runtimetrace.Service
 	if pool != nil {
-		investigationService = investigation.NewService(postgres.NewInvestigationRepository(pool))
+		investigationStore := postgres.NewInvestigationRepository(pool)
+		eventStore := postgres.NewInvestigationEventRepository(pool)
+		investigationService = investigation.NewServiceWithEvents(investigationStore, eventStore)
 		runtimeTraceService = runtimetrace.NewService(postgres.NewEvidenceRepository(pool))
 	}
 
