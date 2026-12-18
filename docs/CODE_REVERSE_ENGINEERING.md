@@ -28,6 +28,10 @@ This is a structural candidate link, not proof of request/response schema, autho
 7. Extract structs, tags, enums, interfaces, method sets and dependency injection.
 8. Mark reflection, dynamic registration and unresolved interface dispatch instead of fabricating edges.
 
+The initial SQL pass extracts statically evaluable SQL string literals and same-file package constants from selected Go database methods (`Exec`, `ExecContext`, `Query`, `QueryContext`, `QueryRow`, `QueryRowContext`, `Prepare`, `Raw`, and selected common wrappers). It emits a `SQL_OPERATION` symbol and a resolved `EXECUTES_SQL` edge from the enclosing function. It stores a statement SHA-256, verb, READ/WRITE/DDL/UNKNOWN classification, table-name summary and call-site; it does not persist the raw SQL or bound parameter values. Dynamic SQL, local variables, cross-file constants, ORM chains that do not expose a static query string, and complex CTE semantics remain unresolved or unextracted. CTE (`WITH`) is intentionally classified UNKNOWN until a full SQL parser is used.
+
+The bounded call-chain endpoint walks only resolved Go `CALLS` edges and attaches resolved `EXECUTES_SQL` edges for reached functions. It is scoped to one repository commit and requires an exact symbol key. It has a maximum depth of 12 and a maximum of 200 nodes; truncated results are labelled. This reveals statically resolved paths, not guaranteed runtime execution order or branch reachability.
+
 Pay special attention to empty slices, nil pointers, zero values, conditional filters, ignored errors, pagination defaults, races and partial writes.
 
 ## API contract matching
