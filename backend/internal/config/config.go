@@ -22,6 +22,11 @@ type Config struct {
 	ESTimeout              time.Duration
 	ESMaxQueryBytes        int64
 	ESMaxResponseBytes     int64
+	ESTimestampField       string
+	ESRequestIDField       string
+	ESTraceIDField         string
+	ESBusinessIDField      string
+	ESServiceField         string
 }
 
 func Load() Config {
@@ -38,6 +43,11 @@ func Load() Config {
 		ESTimeout: time.Duration(intValue("ES_TIMEOUT_SECONDS", 8)) * time.Second,
 		ESMaxQueryBytes: int64(intValue("ES_MAX_QUERY_BYTES", 1<<20)),
 		ESMaxResponseBytes: int64(intValue("ES_MAX_RESPONSE_BYTES", 10<<20)),
+		ESTimestampField: get("ES_TIMESTAMP_FIELD", "@timestamp"),
+		ESRequestIDField: get("ES_REQUEST_ID_FIELD", "request_id.keyword"),
+		ESTraceIDField: get("ES_TRACE_ID_FIELD", "trace_id.keyword"),
+		ESBusinessIDField: get("ES_BUSINESS_ID_FIELD", "business_id.keyword"),
+		ESServiceField: get("ES_SERVICE_FIELD", "service.keyword"),
 	}
 }
 
