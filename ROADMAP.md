@@ -3,10 +3,12 @@
 ## V1 foundation
 - [x] Product and trust principles documented.
 - [x] Go API and Vue application bootstrap.
-- [x] PostgreSQL initial schema.
+- [x] PostgreSQL initial schema and project/repository registry APIs.
+- [x] Bounded Elasticsearch search with redacted evidence snapshots.
+- [x] Commit-pinned Git text-file reads from pre-populated local mirrors, with redacted code evidence.
 - [x] Read-only ES/Git policy boundaries and tests.
-- [x] Docker Compose and CI baseline.
-- [ ] Real ES 7.7.1 integration test and controlled Git mirror.
+- [x] Docker Compose mirror mount and CI baseline.
+- [ ] Automated, operator-approved Git mirror ingestion and real ES 7.7.1 integration test.
 - [ ] Authentication, authorization and secret manager.
 - [ ] First end-to-end logistics investigation.
 
