@@ -16,10 +16,14 @@ const (
 type repoLookupStub struct { item repository.Repository; err error }
 func (s repoLookupStub) GetByID(context.Context,string)(repository.Repository,error){return s.item,s.err}
 
-type storeStub struct { summary SnapshotSummary; symbols []Symbol; edges []Edge; err error; gotKind,gotRelation,gotResolution string }
+type storeStub struct { summary SnapshotSummary; symbols []Symbol; edges []Edge; chain CallChain; err error; gotKind,gotRelation,gotResolution string; gotSymbolKey string; gotDepth,gotNodes int }
 func (s *storeStub) GetSnapshotSummary(context.Context,string,string)(SnapshotSummary,error){return s.summary,s.err}
 func (s *storeStub) ListSymbols(_ context.Context,_,_,_,kind string,limit,offset int)([]Symbol,int,error){s.gotKind=kind;return s.symbols,len(s.symbols),s.err}
 func (s *storeStub) ListEdges(_ context.Context,_,_,relation,resolution string,limit,offset int)([]Edge,int,error){s.gotRelation,s.gotResolution=relation,resolution;return s.edges,len(s.edges),s.err}
+func (s *storeStub) TraceCallChain(_ context.Context,_,_,symbolKey string,depth,nodes int)(CallChain,error){
+	s.gotSymbolKey,s.gotDepth,s.gotNodes=symbolKey,depth,nodes
+	return s.chain,s.err
+}
 
 func TestGetSnapshotRequiresFullCommitAndRegisteredRepository(t *testing.T){
 	store:=&storeStub{summary:SnapshotSummary{SnapshotID:"snapshot-1",CommitSHA:commitID}}
@@ -60,5 +64,24 @@ func TestFindEdgesAllowsOnlyKnownRelationsAndResolutions(t *testing.T){
 	}
 	if _,err:=service.FindEdges(context.Background(),repoID,commitID,"DELETE","",25,0);!errors.Is(err,ErrInvalidQuery){
 		t.Fatalf("expected relation whitelist rejection, got %v",err)
+	}
+}
+
+func TestTraceCallChainValidatesBoundsAndNormalizesInputs(t *testing.T) {
+	store := &storeStub{chain: CallChain{Root: Symbol{Key: "handler"}}}
+	service := NewService(repoLookupStub{item: repository.Repository{ID: repoID}}, store)
+	_, err := service.TraceCallChain(context.Background(), repoID, commitID, " handler-key ", 6, 100)
+	if err != nil { t.Fatal(err) }
+	if store.gotSymbolKey != "handler-key" || store.gotDepth != 6 || store.gotNodes != 100 {
+		t.Fatalf("unexpected call-chain store arguments: %#v", store)
+	}
+	if _, err := service.TraceCallChain(context.Background(), repoID, commitID, "handler", 13, 100); !errors.Is(err, ErrInvalidQuery) {
+		t.Fatalf("expected depth limit validation, got %v", err)
+	}
+	if _, err := service.TraceCallChain(context.Background(), repoID, commitID, "handler", 6, 201); !errors.Is(err, ErrInvalidQuery) {
+		t.Fatalf("expected node limit validation, got %v", err)
+	}
+	if _, err := service.TraceCallChain(context.Background(), repoID, "main", "handler", 6, 100); !errors.Is(err, ErrInvalidQuery) {
+		t.Fatalf("expected full SHA validation, got %v", err)
 	}
 }
