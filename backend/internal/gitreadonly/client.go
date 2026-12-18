@@ -58,10 +58,11 @@ func NewClient(mirrorRoot, gitBinary string, maxBlobBytes int64) (*Client, error
 	}
 	if gitBinary == "" { gitBinary = "git" }
 	if maxBlobBytes <= 0 { maxBlobBytes = 2 << 20 }
-	if _, err := exec.LookPath(gitBinary); err != nil {
+	resolvedBinary, err := exec.LookPath(gitBinary)
+	if err != nil {
 		return nil, fmt.Errorf("Git executable unavailable: %w", err)
 	}
-	return &Client{root: realRoot, gitBinary: gitBinary, maxBlob: maxBlobBytes}, nil
+	return &Client{root: realRoot, gitBinary: resolvedBinary, maxBlob: maxBlobBytes}, nil
 }
 
 func (c *Client) ReadFile(ctx context.Context, repositoryID, commitSHA, filePath string) (FileSnapshot, error) {
@@ -116,7 +117,7 @@ func (c *Client) resolveRepository(repositoryID string) (string, error) {
 
 func validRepoPath(value string) bool {
 	if value == "" || strings.HasPrefix(value, "/") || strings.Contains(value, "\\") ||
-		strings.ContainsRune(value, 0) || strings.Contains(value, ":") {
+		strings.ContainsRune(value, 0) || strings.ContainsAny(value, ":\\n\\r") {
 		return false
 	}
 	clean := path.Clean(value)
@@ -190,14 +191,32 @@ func (c *Client) safeEnvironment() []string {
 }
 
 func isGitRepository(dir string) bool {
-	if info, err := os.Stat(filepath.Join(dir, ".git")); err == nil && (info.IsDir() || info.Mode().IsRegular()) {
+	gitDir := filepath.Join(dir, ".git")
+	if info, err := os.Lstat(gitDir); err == nil {
+		// Do not follow .git symlinks or support gitfile worktrees: either can
+		// redirect object reads outside the configured mirror root.
+		if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+			return false
+		}
+		alternates := filepath.Join(gitDir, "objects", "info", "alternates")
+		if data, err := os.ReadFile(alternates); err == nil && len(bytes.TrimSpace(data)) > 0 {
+			return false
+		} else if err != nil && !os.IsNotExist(err) {
+			return false
+		}
 		return true
+	} else if !os.IsNotExist(err) {
+		return false
 	}
-	// Also support bare mirrors, which have HEAD, objects/ and refs/ at the root.
-	head, headErr := os.Stat(filepath.Join(dir, "HEAD"))
-	objects, objectsErr := os.Stat(filepath.Join(dir, "objects"))
-	refs, refsErr := os.Stat(filepath.Join(dir, "refs"))
-	return headErr == nil && head.Mode().IsRegular() &&
-		objectsErr == nil && objects.IsDir() &&
-		refsErr == nil && refs.IsDir()
+
+	// Also support bare mirrors; reject symlinks in their control directories.
+	head, headErr := os.Lstat(filepath.Join(dir, "HEAD"))
+	objects, objectsErr := os.Lstat(filepath.Join(dir, "objects"))
+	refs, refsErr := os.Lstat(filepath.Join(dir, "refs"))
+	if headErr != nil || objectsErr != nil || refsErr != nil {
+		return false
+	}
+	return head.Mode().IsRegular() && head.Mode()&os.ModeSymlink == 0 &&
+		objects.IsDir() && objects.Mode()&os.ModeSymlink == 0 &&
+		refs.IsDir() && refs.Mode()&os.ModeSymlink == 0
 }
