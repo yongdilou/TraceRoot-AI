@@ -22,6 +22,7 @@ func registerProjectRoutes(api *gin.RouterGroup, service *project.Service) {
 		return
 	}
 	api.POST("/projects", func(c *gin.Context) {
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 1<<20)
 		var req createProjectRequest
 		if err := c.ShouldBindJSON(&req); err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "INVALID_REQUEST", "message": "A valid JSON body with key and name is required."}})
