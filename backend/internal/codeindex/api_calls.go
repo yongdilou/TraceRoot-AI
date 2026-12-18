@@ -11,7 +11,7 @@ import (
 
 var (
 	fetchCallPattern     = regexp.MustCompile("\\bfetch\\s*\\(")
-	requestCallPattern   = regexp.MustCompile("(?i)\\b(?:request|apiRequest)\\s*(?:<[^>]*>)?\\s*\\(")
+	requestCallPattern   = regexp.MustCompile("(?i)\\b(?:request|apiRequest)\\s*(?:<[^()\\n]*>)?\\s*\\(")
 	apiClientCallPattern = regexp.MustCompile("(?i)\\b(?:axios|api|http|client|apiClient)\\s*\\.\\s*(get|post|put|patch|delete)\\s*\\(")
 	fetchMethodPattern   = regexp.MustCompile("(?i)\\bmethod\\s*:\\s*['\"]\\s*(GET|POST|PUT|PATCH|DELETE)\\s*['\"]")
 	templateExpression   = regexp.MustCompile("\\x24\\{[^}]*\\}")
