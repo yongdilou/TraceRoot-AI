@@ -22,8 +22,7 @@ var (
 )
 
 type pendingEdge struct {
-	edge         Edge
-	simpleTarget string
+	edge Edge
 }
 
 func Analyze(files []SourceFile) Result {
@@ -84,28 +83,10 @@ func Analyze(files []SourceFile) Result {
 		result.Files = append(result.Files, record)
 	}
 
-	// Resolve only plain, same-snapshot Go function references. Selector calls
-	// remain unresolved because import aliases and method dispatch need type info.
-	candidates := make(map[string][]string)
-	for _, symbol := range result.Symbols {
-		if symbol.Language == "GO" && symbol.Kind == "FUNCTION" {
-			candidates[symbol.Name] = append(candidates[symbol.Name], symbol.Key)
-		}
-	}
+	// Syntax alone is not sufficient to resolve a call across package boundaries.
+	// All call edges remain unresolved until AnalyzeWithModule has type information.
 	for _, item := range pending {
-		edge := item.edge
-		if item.simpleTarget != "" {
-			switch len(candidates[item.simpleTarget]) {
-			case 1:
-				edge.TargetKey = candidates[item.simpleTarget][0]
-				edge.Resolution = "RESOLVED"
-			case 0:
-				edge.Resolution = "UNRESOLVED"
-			default:
-				edge.Resolution = "AMBIGUOUS"
-			}
-		}
-		result.Edges = append(result.Edges, edge)
+		result.Edges = append(result.Edges, item.edge)
 	}
 	return result
 }
@@ -200,11 +181,7 @@ func analyzeGo(source SourceFile) ([]Symbol, []pendingEdge, string) {
 					SourceKey: key, RelationType: "CALLS", TargetRef: target,
 					Resolution: "UNRESOLVED", LineNumber: line,
 				}
-				simple := ""
-				if ident, ok := call.Fun.(*ast.Ident); ok {
-					simple = ident.Name
-				}
-				edges = append(edges, pendingEdge{edge: edge, simpleTarget: simple})
+				edges = append(edges, pendingEdge{edge: edge})
 
 				if selector, ok := call.Fun.(*ast.SelectorExpr); ok && len(call.Args) > 0 {
 					method := strings.ToUpper(selector.Sel.Name)
