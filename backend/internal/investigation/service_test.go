@@ -3,6 +3,7 @@ package investigation
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 )
@@ -53,4 +54,39 @@ func TestCreateRequiresValidProjectAndProblem(t *testing.T) {
 	service:=NewService(&memoryInvestigationRepository{})
 	_,err:=service.Create(context.Background(),CreateInput{ProjectID:"bad",Title:"x",ProblemStatement:"short"})
 	if err==nil {t.Fatal("expected invalid input rejection")}
+}
+
+func TestCreateRequiresExplicitBoundedToolAnchors(t *testing.T) {
+	service := NewService(&memoryInvestigationRepository{})
+	base := CreateInput{
+		ProjectID: "d9428888-122b-4c91-b2c5-7e4f2e7f4c11",
+		Title: "Bounded investigation",
+		ProblemStatement: "Investigate a reported request failure with reproducible anchors.",
+	}
+	base.Anchors = Anchors{RequestID: "req-1", LogIndex: "app-*"}
+	if _, err := service.Create(context.Background(), base); err == nil {
+		t.Fatal("wildcard index or incomplete time scope must be rejected")
+	}
+	base.Anchors = Anchors{RepositoryID: "e2b28888-122b-4c91-b2c5-7e4f2e7f4c22"}
+	if _, err := service.Create(context.Background(), base); err == nil {
+		t.Fatal("partial repository/commit/symbol scope must be rejected")
+	}
+	now := time.Now().UTC()
+	base.Anchors = Anchors{
+		RequestID: "req-1", DeploymentID: "deploy-1",
+		LogIndex: "app-logs",
+		LogFrom: now.Add(-time.Hour).Format(time.RFC3339Nano),
+		LogTo: now.Format(time.RFC3339Nano),
+	}
+	if _, err := service.Create(context.Background(), base); err != nil {
+		t.Fatalf("an explicit bounded log scope should be accepted: %v", err)
+	}
+	base.Anchors = Anchors{
+		RepositoryID: "e2b28888-122b-4c91-b2c5-7e4f2e7f4c22",
+		CommitSHA: strings.Repeat("a", 40),
+		SymbolKey: "invoice.Service.Compute",
+	}
+	if _, err := service.Create(context.Background(), base); err != nil {
+		t.Fatalf("an explicit commit-pinned code scope should be accepted: %v", err)
+	}
 }

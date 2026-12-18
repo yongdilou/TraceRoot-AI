@@ -1,50 +1,53 @@
 # Roadmap
 
 ## V1 foundation
-- [x] Product and trust principles documented.
+- [x] Product, architecture and trust principles documented.
 - [x] Go API and Vue application bootstrap.
-- [x] PostgreSQL initial schema and project/repository registry APIs.
-- [x] Bounded Elasticsearch search with redacted evidence snapshots.
-- [x] Commit-pinned Git text-file reads from pre-populated local mirrors, with redacted code evidence.
-- [x] Bounded commit-scoped source inventory and structural indexing for Go AST plus Vue/TypeScript/JavaScript declarations and import/route edges.
-- [x] Read-only ES/Git policy boundaries and tests.
-- [x] Docker Compose mirror mount and CI baseline.
-- [ ] Automated, operator-approved Git mirror ingestion and real ES 7.7.1 integration test.
-- [ ] Authentication, authorization and secret manager.
-- [ ] First end-to-end logistics investigation.
+- [x] PostgreSQL project/repository registry APIs.
+- [x] Bounded typed Elasticsearch search with redacted evidence capture.
+- [x] Commit-pinned read-only Git file reads and structural code indexing.
+- [x] Go AST/go-types indexing plus conservative Vue/TypeScript/JavaScript structural scanning.
+- [x] Read-only ES/Git boundaries, Docker Compose and CI baseline.
+- [ ] Automated, operator-approved Git mirror ingestion and a real Elasticsearch 7.7.1 integration environment.
+- [ ] Authentication, authorization, secret manager and production deployment controls.
+- [ ] Golden-case validation against the logistics and invoice incidents.
 
-## V1.1 Trustworthy Investigation (in progress)
-- [x] Additive event ledger schema with per-investigation sequence, actor metadata and previous-event hash.
-- [x] Canonical SHA-256 event hashing and complete-chain verification helpers.
-- [x] Atomic investigation intake plus the initial `INVESTIGATION_CREATED` event.
-- [x] Serialized event append repository using a parent-row lock.
-- [x] Bounded, cursor-based read-only investigation event timeline API.
-- [x] Database trigger preventing ordinary UPDATE/DELETE of event rows.
-- [x] Project-scoped composite foreign keys for hypothesis/evidence/test relationships.
-- [x] Unit and HTTP tests authored for event chain integrity and timeline pagination.
-- [ ] Confirm CI green and run PostgreSQL migration/integration tests.
-- [ ] Hypothesis/evidence attach/list APIs and discriminating-test lifecycle.
-- [ ] Investigation transition service, reviewer decision and completion gate.
-- [ ] End-to-end logistics and invoice investigation golden cases.
-- [ ] Claim report assembly with evidence manifest, unknowns and conflict disclosure.
+## V1.1 Trustworthy investigation foundations
+- [x] Additive per-investigation event ledger with serialized append and hash-chain verification.
+- [x] Atomic investigation intake and event creation.
+- [x] Cursor-based read-only event timeline.
+- [x] Hypothesis creation, typed evidence relations, falsification fields and guarded status transitions.
+- [x] Evidence lifecycle transitions with append-only lifecycle event history.
+- [x] Project-scoped hypothesis/evidence relationships and migration assertions.
+- [ ] Reviewer identity, authenticated review decisions and final investigation completion gate.
+- [ ] Golden-case evidence manifests, negative evidence and alternative-hypothesis coverage.
 
 ## V1.2 Code intelligence
-- [x] Initial commit-scoped source file, symbol and edge tables with parser-versioned snapshots.
-- [x] Go AST extraction for packages, functions/methods, types, struct fields, imports, local function calls and literal HTTP route declarations.
-- [x] Vue SFC script extraction and conservative TypeScript/JavaScript declaration/import/route scanning.
-- [x] Go `go/types` local-package checking and type-aware resolution of in-snapshot cross-package function/method calls when dependencies are complete.
-- [x] Literal Gin-style route declaration and route-to-handler method mapping (`ROUTE_HANDLES`) when type information resolves the handler.
-- [x] Snapshot summary, symbol search and typed edge query APIs with bounded pagination; console browsing view.
-- [ ] Full module/workspace and external dependency resolution; TypeScript compiler-backed parsing; API-to-handler and handler-to-service semantic mapping; cross-layer graph queries and impact analysis.
+- [x] Commit-scoped source inventory, snapshots, symbols and typed edges.
+- [x] Go AST extraction and conditional go/types cross-package call resolution for complete in-snapshot packages.
+- [x] Literal Gin route declaration and route-to-handler mapping when statically resolvable.
+- [x] Vue SFC and TypeScript/JavaScript declaration/import scanning.
+- [ ] Full module/workspace resolution; TypeScript compiler-backed parsing; cross-layer business-flow joins and impact analysis.
 
-## V1.3 Requirement reverse engineering
-Page/API/backend flow extraction; atomic claims; observed/inferred/approved/target/unknown separation; review workflow; observability coverage.
+## V1.5 Knowledge governance
+- [x] Claim registry with AS-IS, BUSINESS_RULE, REQUIREMENT, INFERENCE, ASSUMPTION, GAP, UNKNOWN and CONSTRAINT types.
+- [x] Evidence relations and guarded epistemic status transitions.
+- [x] Claim and investigation append-only event histories.
+- [x] Conflict registry (create/list); final conflict review and resolution remain gated.
+- [x] Evidence ACTIVE/STALE/EXPIRED/UNAVAILABLE/INVALIDATED lifecycle.
+- [x] Immutable Claim revision lineage: successor creation, supersedes links and independent approval/validation state preservation.
+- [ ] Authenticated reviewers, RBAC/ABAC and approved conflict-resolution workflow.
+- [ ] Negative knowledge, correction propagation and content-addressed knowledge snapshots.
 
-## V1.4 Continuous reconciliation
-Git change ingestion; impact closure; content-addressed caches; evidence re-anchoring; immutable snapshots; full reconciliation.
+## V1.6 Bounded evidence collection
+- [x] Manual run endpoint uses only investigation-persisted anchors and budgets.
+- [x] Fixed connectors: exact Trace ID lookup, typed log search over one concrete index and explicit time window, same-project commit-pinned CodeGraph lookup and bounded source-file capture.
+- [x] Query budget, synchronous duration cap, capped result counts and no arbitrary shell/URL/SQL/ES DSL/Git commands.
+- [x] Per-run UUID, append-only tool-step rows and matching hash-chained event entries.
+- [x] Explicit SKIPPED/BLOCKED/FAILED/TIMED_OUT outcomes; no fabricated root cause.
+- [ ] Hypothesis-guided evidence planning and discriminating-test suggestions with evaluation.
+- [ ] LLM-based causal synthesis with calibrated uncertainty and contradiction handling.
+- [ ] Asynchronous job execution, recurring patrol and code-change reconciliation.
 
-## V1.5 Patrol and governance
-Scheduled log patrol; checkpoints; anomaly fingerprints; negative knowledge; conflict lifecycle; correction propagation; shadow-mode evaluation and calibration.
-
-## Explicit non-deliverables of this foundation
-Autonomous root-cause analysis, complete project understanding, production security certification and calibrated model confidence are not claimed complete until separately implemented and verified.
+## Explicit non-deliverables
+Autonomous root-cause analysis, complete project understanding, calibrated model confidence and production security certification are not claimed complete. A successful V1.6 collection pass is still INCONCLUSIVE / NOT_EVALUATED until evidence is assessed against explicit hypotheses and validated against ground truth.

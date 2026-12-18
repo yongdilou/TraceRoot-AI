@@ -18,6 +18,7 @@ import (
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/gitreadonly"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/httpapi"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/investigation"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/investigationrunner"
 	claimapp "github.com/yongdilou/TraceRoot-AI/backend/internal/claim"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/evidencelifecycle"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/logsearch"
@@ -90,10 +91,11 @@ func main() {
 	var evidenceLifecycleService *evidencelifecycle.Service
 	var claimService *claimapp.Service
 	var runtimeTraceService *runtimetrace.Service
+	var investigationEventStore *postgres.InvestigationEventRepository
 	if pool != nil {
 		investigationStore := postgres.NewInvestigationRepository(pool)
-		eventStore := postgres.NewInvestigationEventRepository(pool)
-		investigationService = investigation.NewServiceWithEvents(investigationStore, eventStore)
+		investigationEventStore = postgres.NewInvestigationEventRepository(pool)
+		investigationService = investigation.NewServiceWithEvents(investigationStore, investigationEventStore)
 		evidenceLifecycleService = evidencelifecycle.NewService(postgres.NewEvidenceLifecycleRepository(pool))
 		claimService = claimapp.NewService(postgres.NewClaimRepository(pool))
 		runtimeTraceService = runtimetrace.NewService(postgres.NewEvidenceRepository(pool))
@@ -135,6 +137,40 @@ func main() {
 		}
 	}
 
+	var investigationRunService *investigationrunner.Service
+	if pool != nil && investigationService != nil && investigationEventStore != nil {
+		var runLogs investigationrunner.LogSearcher
+		if logsService != nil {
+			runLogs = logsService
+		}
+		var runTraces investigationrunner.RuntimeTraceReader
+		if runtimeTraceService != nil {
+			runTraces = runtimeTraceService
+		}
+		var runCodeGraph investigationrunner.CodeGraphReader
+		if codeGraphService != nil {
+			runCodeGraph = codeGraphService
+		}
+		var runSource investigationrunner.SourceReader
+		if codeReadService != nil {
+			runSource = codeReadService
+		}
+		var runRepositories investigationrunner.RepositoryReader
+		if repositoryService != nil {
+			runRepositories = repositoryService
+		}
+		investigationRunService = investigationrunner.NewService(
+			investigationService,
+			investigationEventStore,
+			postgres.NewInvestigationRunRepository(pool),
+			runLogs,
+			runTraces,
+			runCodeGraph,
+			runSource,
+			runRepositories,
+		)
+	}
+
 	router := httpapi.NewRouter(httpapi.Dependencies{
 		DB: pool,
 		ProjectService: projectService,
@@ -145,6 +181,7 @@ func main() {
 		LogSearch: logsService,
 		RuntimeTraces: runtimeTraceService,
 		InvestigationService: investigationService,
+		InvestigationRunner: investigationRunService,
 		EvidenceLifecycleService: evidenceLifecycleService,
 		ClaimService: claimService,
 		Logger: logger,

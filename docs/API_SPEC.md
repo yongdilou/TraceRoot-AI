@@ -24,17 +24,19 @@ Base path: `/api/v1`. JSON over HTTP. Accept/generate a request ID and return `X
 - `POST /api/v1/projects/{projectId}/investigations`: create a bounded human-submitted investigation intake record.
 - `GET /api/v1/investigations/{id}`: retrieve an intake record.
 - `GET /api/v1/investigations/{id}/events?after=0&limit=50`: retrieve the append-only event timeline in sequence order. `after` is an exclusive sequence cursor; `limit` defaults to 50 and is capped at 100. Each event includes its SHA-256 digest and previous-event digest.
+- `POST /api/v1/investigations/{id}/run`: manually trigger a deterministic bounded evidence-collection pass using only the saved anchors and budget.
+- `GET /api/v1/investigations/{id}/steps?limit=50&run_id={runId}`: retrieve append-only tool-step summaries; `run_id` is optional and scopes the results to one run.
 
 ## Planned contracts (not yet implemented)
 
 The following contracts remain planned until handlers, persistence, authorization and tests are present:
 - Sources: `POST /repositories/{id}/sync`, `POST /projects/{id}/connections`, `POST /connections/{id}/test`.
 - Code: cross-layer semantic graph joins, accurate callers/callees, impact analysis, go/types and TypeScript compiler-backed resolution.
-- Requirements: requirement-analysis, requirements, claims and review endpoints.
+- Requirements: end-to-end requirement reverse engineering, automatic cross-layer requirement extraction and authenticated review workflows.
 - Logs: cross-service correlation, timeline aggregation and saved search endpoints.
-- Investigations: lifecycle actions, steps, hypotheses and report.
-- Governance: evidence, reanchor/invalidate, conflicts, negative knowledge and snapshots.
-- Patrol: schedule CRUD, manual run and run status.
+- Investigations: scheduled runs, autonomous root-cause reasoning, automatic hypothesis generation, cross-investigation orchestration and final diagnosis/report synthesis.
+- Governance: authenticated reviewer decisions, conflict resolution, negative-knowledge workflows and knowledge snapshots.
+- Patrol: schedule CRUD, recurring manual/automatic patrol and run status.
 
 ## Repository registration
 
@@ -199,3 +201,26 @@ Request body (all content fields are optional; at least one must change):
 The prior Claim is marked `SUPERSEDED` in the same transaction that creates the successor. The prior Approval and Validation states remain unchanged. The new revision starts as `UNKNOWN / DRAFT / NOT_TESTED`, points to its immediate predecessor through `supersedes_claim_id`, and emits immutable events on both Claim timelines. A Claim with an existing successor cannot be revised again; create the next revision from the latest Claim.
 
 A revision is a correction record, not an approval. Reviewer identity and approval decisions remain unavailable until authentication and authorization are implemented.
+
+
+## Bounded investigation evidence collection (V1.6)
+
+A manual evidence-collection pass can be triggered for an existing investigation:
+
+- `POST /api/v1/investigations/{id}/run`: starts one deterministic collection pass. The request body is not used; the runner reads only anchors and budgets saved on the investigation.
+- `GET /api/v1/investigations/{id}/steps?limit=50&run_id={runId}`: returns append-only step summaries. The optional `run_id` limits results to one run.
+
+Optional `input_anchors` fields for the fixed collection plan:
+
+- `trace_id`: exact, non-zero 32-character hex Trace ID for runtime span retrieval.
+- `log_index`, `log_from`, `log_to`: must be supplied together; one concrete lowercase index and an explicit RFC3339 time window no wider than seven days. At least one supported correlation anchor must also be present.
+- `repository_id`, `commit_sha`, `symbol_key`: must be supplied together; the repository must belong to the investigation's project, the commit must be a full SHA, and the symbol key must be exact.
+- `request_id`, `business_id`, `service`, `deployment_id`, `environment`: typed correlation fields. Arbitrary Elasticsearch DSL, URLs, SQL, shell commands and Git commands are not accepted.
+
+The fixed plan may retrieve at most 100 runtime spans, 50 log hits, one static call chain (depth 6 / 50 nodes), and three read-only source files chosen only from paths returned by that call chain. Every tool call produces an append-only `investigation_steps` row and an event entry in the investigation hash chain. Each step and its event-ledger entry are committed atomically.
+
+The run has a unique `run_id`; use it to distinguish concurrent or historical runs. Connector work is bounded by the effective duration cap (at most 25 seconds), and external connector calls consume the stored `max_queries` budget. This deterministic V1.6 path invokes no language model, so token usage is zero. Missing anchors and unconfigured sources are recorded as `SKIPPED` or `BLOCKED`, while source failures and timeouts are recorded explicitly.
+
+A completed collection is reported as `INCONCLUSIVE` with `causal_conclusion=NOT_EVALUATED`. It does not infer root cause, manufacture hypotheses, attach SUPPORTS/CONTRADICTS judgments, promote Claims, or resolve conflicts. Hypothesis assessment, Claim changes and reviewer decisions remain separate governed actions. Autonomous causal reasoning and scheduled patrol are not implemented.
+
+Authentication and per-project API authorization are not yet complete. Keep the API on a private/local network or behind an authenticated gateway; do not publicly expose it.

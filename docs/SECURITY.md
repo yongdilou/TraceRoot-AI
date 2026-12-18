@@ -52,6 +52,14 @@ The first release does not yet include user authentication or full RBAC/ABAC enf
 
 The first log-search adapter accepts only a configured base origin and a non-empty index allowlist. Its API accepts typed anchors (request ID, trace ID, business ID or service) and a bounded RFC3339 time window; callers cannot submit arbitrary Elasticsearch DSL or URLs. The adapter rejects writes, scripts/runtime mappings, unapproved indices, redirects and oversized responses. Sensitive values in returned `_source` fields are redacted recursively before they are persisted as evidence payloads. Elasticsearch must still use a server-side read-only role; application checks are defense in depth.
 
-## Investigation intake boundary
+## Investigation run boundary
 
-The current investigation endpoints create and retrieve intake records only. They do not run arbitrary tools, start an LLM workflow, execute tests or modify source systems. Request size and investigation budgets are bounded. Because authentication and project-level RBAC/ABAC are not yet implemented, this API remains restricted to the local development Compose environment.
+The manual investigation run is a deterministic evidence-collection pass, not an unrestricted agent. It reads anchors and budgets already persisted on the investigation and can call only fixed adapters:
+- Exact Trace ID span lookup, capped at 100 spans.
+- Typed Elasticsearch search against one concrete configured index and an explicit time window no wider than seven days, capped at 50 results.
+- Same-project registered repository lookup pinned to a full commit SHA and exact indexed symbol key; static call-chain traversal is capped at depth 6 and 50 nodes.
+- Up to three read-only UTF-8 source-file captures from paths returned by the call-chain query. Source is redacted before evidence persistence.
+
+The synchronous run is capped at 25 seconds and all connector calls consume the persisted query budget. Tool inputs are typed fields; users cannot supply arbitrary shell commands, URLs, SQL, Elasticsearch DSL, Git commands or executable code. Each step is appended to `investigation_steps` and the hash-chained investigation event ledger; step rows cannot be updated or deleted. Connector failures and missing scope are recorded as SKIPPED/BLOCKED/FAILED/TIMED_OUT. The runner does not create causal hypotheses, assert SUPPORTS/CONTRADICTS, promote Claims or declare a root cause.
+
+These controls are defense in depth, not a substitute for identity and project authorization. Authentication and RBAC/ABAC are not complete, so the API remains restricted to a private/local development environment and must not be publicly exposed.

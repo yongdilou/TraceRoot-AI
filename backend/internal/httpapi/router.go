@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/investigation"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/investigationrunner"
 	claimapp "github.com/yongdilou/TraceRoot-AI/backend/internal/claim"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/evidencelifecycle"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/codegraph"
@@ -31,6 +32,7 @@ type Dependencies struct {
 	LogSearch            *logsearch.Service
 	RuntimeTraces        *runtimetrace.Service
 	InvestigationService *investigation.Service
+	InvestigationRunner *investigationrunner.Service
 	EvidenceLifecycleService *evidencelifecycle.Service
 	ClaimService *claimapp.Service
 	Logger               *slog.Logger
@@ -74,6 +76,7 @@ func NewRouter(deps Dependencies) *gin.Engine {
 	registerLogRoutes(api, deps.LogSearch)
 	registerRuntimeTraceRoutes(api, deps.RuntimeTraces)
 	registerInvestigationRoutes(api, deps.InvestigationService)
+	registerInvestigationRunRoutes(api, deps.InvestigationRunner)
 	registerInvestigationLifecycleRoutes(api, deps.InvestigationService)
 	registerEvidenceLifecycleRoutes(api, deps.EvidenceLifecycleService)
 	registerClaimRoutes(api, deps.ClaimService)
@@ -123,11 +126,14 @@ func NewRouter(deps Dependencies) *gin.Engine {
 				implemented = append(implemented, "hypothesis_evidence_lifecycle", "hypothesis_status_transitions", "investigation_hypothesis_report_read")
 			}
 		}
+		if deps.InvestigationRunner != nil && deps.InvestigationRunner.Enabled() {
+			implemented = append(implemented, "bounded_investigation_evidence_collection_run", "append_only_investigation_tool_step_timeline")
+		}
 		c.JSON(http.StatusOK, gin.H{
 			"implemented": implemented,
 			"planned": []string{
 				"git_mirror_ingestion", "cross_layer_semantic_code_graph", "requirement_reverse_engineering",
-				"investigation_orchestrator", "scheduled_patrol", "knowledge_reconciliation",
+				"autonomous_root_cause_reasoning", "scheduled_patrol", "knowledge_reconciliation",
 			},
 			"note": "Planned capabilities are not represented as implemented functionality.",
 		})

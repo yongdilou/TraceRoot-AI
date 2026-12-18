@@ -37,6 +37,14 @@ const (
 	EventInvestigationComplete EventType = "INVESTIGATION_COMPLETED"
 	EventInvestigationUnknown  EventType = "INVESTIGATION_INCONCLUSIVE"
 	EventInvestigationBlocked  EventType = "INVESTIGATION_BLOCKED"
+	EventInvestigationRunStarted EventType = "INVESTIGATION_RUN_STARTED"
+	EventInvestigationRunInconclusive EventType = "INVESTIGATION_RUN_INCONCLUSIVE"
+	EventInvestigationRunBlocked EventType = "INVESTIGATION_RUN_BLOCKED"
+	EventToolStepSucceeded EventType = "TOOL_STEP_SUCCEEDED"
+	EventToolStepSkipped EventType = "TOOL_STEP_SKIPPED"
+	EventToolStepBlocked EventType = "TOOL_STEP_BLOCKED"
+	EventToolStepFailed EventType = "TOOL_STEP_FAILED"
+	EventToolStepTimedOut EventType = "TOOL_STEP_TIMED_OUT"
 )
 
 var (
@@ -184,7 +192,9 @@ func validEventType(v EventType) bool {
 	case EventInvestigationCreated, EventStatusChanged, EventHypothesisCreated, EventHypothesisStatus,
 		EventEvidenceAttached, EventEvidenceInvalidated, EventEvidenceLifecycleChanged, EventConflictOpened, EventConflictResolved,
 		EventReviewRequested, EventReviewDecided, EventInvestigationComplete, EventInvestigationUnknown,
-		EventInvestigationBlocked:
+		EventInvestigationBlocked, EventInvestigationRunStarted, EventInvestigationRunInconclusive,
+		EventInvestigationRunBlocked, EventToolStepSucceeded, EventToolStepSkipped, EventToolStepBlocked,
+		EventToolStepFailed, EventToolStepTimedOut:
 		return true
 	default:
 		return false
