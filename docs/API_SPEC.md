@@ -1,0 +1,32 @@
+# API Specification
+
+Base path: `/api/v1`. JSON over HTTP. Accept/generate a request ID and return `X-Request-ID`.
+
+## Implemented endpoints
+- `GET /healthz`: process liveness.
+- `GET /readyz`: database readiness.
+- `GET /api/v1/meta`: product/API version.
+- `GET /api/v1/capabilities`: implemented vs planned capability declaration.
+
+## Planned contracts (not yet implemented)
+- Projects: `POST /projects`, `GET /projects`, `GET /projects/{id}`, `GET|PUT /projects/{id}/boundary`.
+- Sources: `POST /projects/{id}/repositories`, `POST /repositories/{id}/sync`, `POST /projects/{id}/connections`, `POST /connections/{id}/test`.
+- Code: `POST /projects/{id}/code-analysis`, snapshots, symbols, callers/callees and impact-analysis endpoints.
+- Requirements: requirement-analysis, requirements, claims and review endpoints.
+- Logs: search, correlate and timeline endpoints.
+- Investigations: create, retrieve, lifecycle actions, steps, hypotheses and report.
+- Governance: evidence, reanchor/invalidate, conflicts, negative knowledge and snapshots.
+- Patrol: schedule CRUD, manual run and run status.
+
+## Error envelope
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "The request is invalid.",
+    "request_id": "req_...",
+    "details": []
+  }
+}
+```
+Never return credentials, raw stack traces or sensitive source data in error responses.
