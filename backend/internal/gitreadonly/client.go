@@ -108,8 +108,8 @@ func (c *Client) resolveRepository(repositoryID string) (string, error) {
 	}
 	info, err := os.Stat(realPath)
 	if err != nil || !info.IsDir() { return "", ErrInvalidReference }
-	if _, err := os.Stat(filepath.Join(realPath, ".git")); err != nil {
-		return "", fmt.Errorf("%w: mirror is not a Git working tree", ErrInvalidReference)
+	if !isGitRepository(realPath) {
+		return "", fmt.Errorf("%w: mirror is not a Git repository", ErrInvalidReference)
 	}
 	return realPath, nil
 }
@@ -187,4 +187,17 @@ func (c *Client) safeEnvironment() []string {
 		"GIT_PROTOCOL_FROM_USER=0",
 		"GIT_ALLOW_PROTOCOL=file",
 	}
+}
+
+func isGitRepository(dir string) bool {
+	if info, err := os.Stat(filepath.Join(dir, ".git")); err == nil && (info.IsDir() || info.Mode().IsRegular()) {
+		return true
+	}
+	// Also support bare mirrors, which have HEAD, objects/ and refs/ at the root.
+	head, headErr := os.Stat(filepath.Join(dir, "HEAD"))
+	objects, objectsErr := os.Stat(filepath.Join(dir, "objects"))
+	refs, refsErr := os.Stat(filepath.Join(dir, "refs"))
+	return headErr == nil && head.Mode().IsRegular() &&
+		objectsErr == nil && objects.IsDir() &&
+		refsErr == nil && refs.IsDir()
 }
