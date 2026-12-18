@@ -181,8 +181,8 @@ func resolveRuntimeSnapshot(
 	return "", "UNRESOLVED", nil
 }
 
-// Runtime gRPC spans are linked only to a unique Proto RPC symbol in the
-// exactly matched commit snapshot, using exact rpc.service + rpc.method values.
+// Runtime spans link only to exact static declarations in the exactly matched
+// commit snapshot: Proto RPC metadata or a Gin route template for SERVER spans.
 func resolveRuntimeSymbol(
 	ctx context.Context,
 	tx pgx.Tx,
