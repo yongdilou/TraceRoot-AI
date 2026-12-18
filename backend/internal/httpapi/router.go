@@ -9,17 +9,21 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/yongdilou/TraceRoot-AI/backend/internal/logsearch"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/investigation"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/logsearch"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/project"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/repository"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/sourcecode"
 )
 
 type Dependencies struct {
-	DB             *pgxpool.Pool
-	ProjectService *project.Service
-	LogSearch      *logsearch.Service
+	DB                   *pgxpool.Pool
+	ProjectService       *project.Service
+	RepositoryService    *repository.Service
+	CodeReadService      *sourcecode.Service
+	LogSearch            *logsearch.Service
 	InvestigationService *investigation.Service
-	Logger         *slog.Logger
+	Logger               *slog.Logger
 }
 
 func NewRouter(deps Dependencies) *gin.Engine {
@@ -53,6 +57,8 @@ func NewRouter(deps Dependencies) *gin.Engine {
 
 	api := router.Group("/api/v1")
 	registerProjectRoutes(api, deps.ProjectService)
+	registerRepositoryRoutes(api, deps.RepositoryService)
+	registerCodeRoutes(api, deps.CodeReadService)
 	registerLogRoutes(api, deps.LogSearch)
 	registerInvestigationRoutes(api, deps.InvestigationService)
 	api.GET("/meta", func(c *gin.Context) {
@@ -68,6 +74,12 @@ func NewRouter(deps Dependencies) *gin.Engine {
 		if deps.ProjectService != nil {
 			implemented = append(implemented, "project_registry_crud")
 		}
+		if deps.RepositoryService != nil {
+			implemented = append(implemented, "repository_registry_crud")
+		}
+		if deps.CodeReadService != nil {
+			implemented = append(implemented, "commit_pinned_code_read_with_evidence_capture")
+		}
 		if deps.LogSearch != nil {
 			implemented = append(implemented, "bounded_log_search_with_evidence_capture")
 		}
@@ -77,7 +89,7 @@ func NewRouter(deps Dependencies) *gin.Engine {
 		c.JSON(http.StatusOK, gin.H{
 			"implemented": implemented,
 			"planned": []string{
-				"git_forensics", "code_graph", "requirement_reverse_engineering",
+				"git_mirror_ingestion", "code_graph", "requirement_reverse_engineering",
 				"investigation_orchestrator", "scheduled_patrol", "knowledge_reconciliation",
 			},
 			"note": "Planned capabilities are not represented as implemented functionality.",
