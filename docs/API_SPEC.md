@@ -19,6 +19,8 @@ Base path: `/api/v1`. JSON over HTTP. Accept/generate a request ID and return `X
 - `GET /api/v1/repositories/{id}/symbols?commit_sha={fullSHA}&q={text}&kind={kind}&limit=50&offset=0`: search indexed symbols by name/qualified name and optional kind.
 - `GET /api/v1/repositories/{id}/edges?commit_sha={fullSHA}&relation_type={type}&resolution_status={status}&limit=50&offset=0`: browse typed import/call/route/route-handler/SQL/Protobuf/gRPC relations, including unresolved and ambiguous references.
 - `POST /api/v1/logs/search`: typed anchor search (request/trace/business ID, service, deployed commit SHA, deployment ID or environment) with a maximum seven-day window and 100-hit limit; persists redacted evidence snapshots.
+- `POST /api/v1/otel/v1/traces`: bounded OTLP/HTTP JSON trace receiver. Requires `X-TraceRoot-Project-ID`, accepts at most 5 MiB / 500 spans, and persists sanitized runtime trace evidence with conservative snapshot / Proto RPC linkage.
+- `GET /api/v1/projects/{id}/runtime-spans?trace_id={traceId}&service_name={name}&limit=100`: query runtime span evidence by at least one exact Trace ID or service name; returns evidence ID plus snapshot and static RPC match statuses.
 - `POST /api/v1/projects/{projectId}/investigations`: create a bounded human-submitted investigation intake record.
 - `GET /api/v1/investigations/{id}`: retrieve an intake record.
 
@@ -144,3 +146,28 @@ The initial .proto parser emits service, RPC, message and enum symbols, plus ser
 ## Runtime log version filters
 
 The log search request accepts optional commit_sha, deployment_id and environment values. commit_sha must be a full 40- or 64-character hexadecimal value. Configure corresponding Elasticsearch field paths with ES_COMMIT_SHA_FIELD, ES_DEPLOYMENT_ID_FIELD and ES_ENVIRONMENT_FIELD; defaults are git_commit_sha.keyword, deployment_id.keyword and environment.keyword. These are exact-term filters over log metadata and do not independently attest deployment identity or the running binary.
+
+
+## OpenTelemetry trace ingestion
+
+The OTLP/HTTP JSON receiver is registered only when PostgreSQL is configured. Configure an SDK exporter using HTTP/JSON, for example:
+
+```sh
+OTEL_EXPORTER_OTLP_PROTOCOL=http/json
+OTEL_EXPORTER_OTLP_ENDPOINT=http://api:8080/api/v1/otel
+OTEL_EXPORTER_OTLP_HEADERS=X-TraceRoot-Project-ID=<project-uuid>
+OTEL_RESOURCE_ATTRIBUTES=service.name=orders,service.version=<full-commit-sha>,deployment.environment.name=staging,deployment.id=deploy-42
+```
+
+The SDK appends `/v1/traces` to the endpoint. This receiver currently accepts `application/json` only; OTLP protobuf payloads and OTLP/gRPC are not implemented. The project UUID header is mandatory. Requests are capped at 5 MiB and 500 spans per batch.
+
+Only normalized span identity, operation name, kind/status, timestamps, selected service/version/deployment/environment metadata, and an allowlist of RPC/HTTP/database/messaging attributes are stored. Arbitrary span attributes, event attributes, resource attributes outside the selected metadata, and the original raw OTLP request are not persisted. Export batches are saved as one `OTEL_TRACE` evidence record plus an indexed span set in one PostgreSQL transaction. Evidence is labelled as untrusted external runtime telemetry.
+
+Code linkage is intentionally conservative:
+- A reported full commit SHA may be taken from `vcs.ref.head.revision`, `git.commit.id`, or `service.version` only when it is a full 40- or 64-character hex SHA. Conflicting SHA values disable automatic linking.
+- Resource `service.name` must exactly equal the registered repository name in the same project, and that exact commit must have an indexed source snapshot.
+- gRPC spans link to a `PROTO_RPC` symbol only when `rpc.service` and `rpc.method` exactly match one symbol in that snapshot.
+
+Unmatched data is retained with `UNRESOLVED` status; multiple candidates are `AMBIGUOUS`. A matched snapshot or Proto RPC is a correlation based on telemetry declarations and the commit-pinned index, not independent proof of deployed binary identity or business meaning. The query endpoint requires a Trace ID or service name and returns at most 200 spans.
+
+The receiver has no built-in authentication or per-project authorization in this foundation. Keep it on a private network or behind an authenticated collector gateway; do not expose this endpoint directly to the public internet.
