@@ -14,6 +14,8 @@ import (
 
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/config"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/httpapi"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/project"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/postgres"
 )
 
 func main() {
@@ -39,7 +41,11 @@ func main() {
 		defer pool.Close()
 	}
 
-	router := httpapi.NewRouter(httpapi.Dependencies{DB: pool, Logger: logger})
+	var projectService *project.Service
+	if pool != nil {
+		projectService = project.NewService(postgres.NewProjectRepository(pool))
+	}
+	router := httpapi.NewRouter(httpapi.Dependencies{DB: pool, ProjectService: projectService, Logger: logger})
 	server := &http.Server{
 		Addr: cfg.HTTPAddr, Handler: router,
 		ReadHeaderTimeout: 5 * time.Second,
