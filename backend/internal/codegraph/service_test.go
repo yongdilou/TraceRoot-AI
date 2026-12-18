@@ -49,6 +49,9 @@ func TestFindEdgesAllowsOnlyKnownRelationsAndResolutions(t *testing.T){
 	_,err:=service.FindEdges(context.Background(),repoID,commitID,"calls","unresolved",25,0)
 	if err!=nil{t.Fatal(err)}
 	if store.gotRelation!="CALLS"||store.gotResolution!="UNRESOLVED"{t.Fatalf("filters not normalized: %#v",store)}
+	if _,err:=service.FindEdges(context.Background(),repoID,commitID,"route_handles","resolved",25,0);err!=nil{
+		t.Fatalf("expected ROUTE_HANDLES relation to be queryable, got %v",err)
+	}
 	if _,err:=service.FindEdges(context.Background(),repoID,commitID,"DELETE","",25,0);!errors.Is(err,ErrInvalidQuery){
 		t.Fatalf("expected relation whitelist rejection, got %v",err)
 	}
