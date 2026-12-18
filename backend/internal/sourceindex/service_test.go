@@ -61,6 +61,7 @@ func TestIndexCreatesCommitScopedStructuralIndex(t *testing.T) {
 		t.Fatalf("unexpected response: %#v",response)
 	}
 	if response.Symbols<5||response.Edges==0{t.Fatalf("index is unexpectedly empty: %#v",response)}
+	if response.TypeCheckedPackages!=1{t.Fatalf("expected one Go package type-checked, got %#v",response)}
 	if recorder.calls!=1||recorder.repositoryID!=testRepositoryID||recorder.commitSHA!=testCommit||recorder.treeSHA!=tree.tree.TreeSHA{
 		t.Fatalf("index was not persisted against exact commit: %#v",recorder)
 	}
