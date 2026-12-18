@@ -21,6 +21,7 @@ Project/source registry; bounded ES search; request/business ID correlation; com
 - [x] Go AST extraction for packages, functions/methods, types, struct fields, imports, local function calls and literal HTTP route declarations.
 - [x] Vue SFC script extraction and conservative TypeScript/JavaScript declaration/import/route scanning.
 - [x] Go `go/types` local-package checking and type-aware resolution of in-snapshot cross-package function/method calls when dependencies are complete.
+- [x] Literal Gin-style route declaration and route-to-handler method mapping (`ROUTE_HANDLES`) when type information resolves the handler.
 - [x] Snapshot summary, symbol search and typed edge query APIs with bounded pagination; console browsing view.
 - [ ] Full module/workspace and external dependency resolution; TypeScript compiler-backed parsing; API-to-handler and handler-to-service semantic mapping; cross-layer graph queries and impact analysis.
 
