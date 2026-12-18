@@ -37,9 +37,11 @@ func registerInvestigationLifecycleRoutes(api *gin.RouterGroup, service *investi
 			writeInvestigationLifecycleError(c, err)
 			return
 		}
+		truncated := len(items) > 100
+		if truncated { items = items[:100] }
 		c.Header("Cache-Control", "no-store")
 		c.JSON(http.StatusOK, gin.H{
-			"items": items, "limit": 100, "truncated": len(items) == 100,
+			"items": items, "limit": 100, "truncated": truncated,
 			"semantics": "hypothesis assessments are evidence-linked investigative state, not proof of business truth",
 		})
 	})

@@ -167,7 +167,7 @@ func (r *InvestigationRepository) ListHypotheses(ctx context.Context, investigat
 	var exists bool
 	if err := r.db.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM investigations WHERE id = $1)", investigationID).Scan(&exists); err != nil { return nil, err }
 	if !exists { return nil, investigation.ErrNotFound }
-	rows, err := r.db.Query(ctx, hypothesisSelect+"WHERE investigation_id = $1 ORDER BY created_at, id LIMIT 100", investigationID)
+	rows, err := r.db.Query(ctx, hypothesisSelect+"WHERE investigation_id = $1 ORDER BY created_at, id LIMIT 101", investigationID)
 	if err != nil { return nil, err }
 	defer rows.Close()
 	items := make([]investigation.Hypothesis, 0)
@@ -189,7 +189,7 @@ func (r *InvestigationRepository) ListHypothesisEvidence(ctx context.Context, in
 			"e.evidence_type, e.content_hash, e.lifecycle_status, e.taint_labels, he.created_at::text "+
 			"FROM hypothesis_evidence he JOIN evidence e ON e.id = he.evidence_id AND e.project_id = he.project_id "+
 			"JOIN hypotheses h ON h.id = he.hypothesis_id AND h.project_id = he.project_id "+
-			"WHERE he.hypothesis_id = $1 AND h.investigation_id = $2 ORDER BY he.created_at, he.evidence_id, he.relation_type LIMIT 200",
+			"WHERE he.hypothesis_id = $1 AND h.investigation_id = $2 ORDER BY he.created_at, he.evidence_id, he.relation_type LIMIT 201",
 		hypothesisID, investigationID)
 	if err != nil { return nil, err }
 	defer rows.Close()

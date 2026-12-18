@@ -67,6 +67,7 @@ type HypothesisEvidence struct {
 type HypothesisDetail struct {
 	Hypothesis
 	Evidence []HypothesisEvidence `json:"evidence"`
+	EvidenceTruncated bool `json:"evidence_truncated"`
 }
 
 type CreateHypothesisInput struct {
@@ -196,10 +197,10 @@ func (s *Service) ListHypotheses(ctx context.Context, investigationID string) ([
 		if listErr != nil {
 			return nil, listErr
 		}
-		if evidence == nil {
-			evidence = []HypothesisEvidence{}
-		}
-		details = append(details, HypothesisDetail{Hypothesis: item, Evidence: evidence})
+		evidenceTruncated := len(evidence) > 200
+		if evidenceTruncated { evidence = evidence[:200] }
+		if evidence == nil { evidence = []HypothesisEvidence{} }
+		details = append(details, HypothesisDetail{Hypothesis: item, Evidence: evidence, EvidenceTruncated: evidenceTruncated})
 	}
 	return details, nil
 }
