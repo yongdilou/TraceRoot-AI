@@ -14,6 +14,8 @@ Working database-backed slices include project CRUD, repository registration, hu
 
 The code reader returns UTF-8 text only, bounds blob size and redacts common secret patterns before returning or persisting the snapshot. Evidence retains the original Git blob/content hashes as its source anchor and stores a separate hash for the redacted payload.
 
+A separate commit-scoped structural index reads at most 1,000 Git tree entries, 100 source files by default (300 maximum) and 32 MiB of source content per run. It persists source-file blob hashes, Go AST symbols/calls/imports/routes, and conservative Vue SFC / TypeScript / JavaScript declaration and import structure. Re-indexing the same commit replaces derived rows transactionally and records the parser version. No source text is copied into the structural index tables; source files remain untrusted input and are never executed.
+
 This is still a foundation release, not a claim that autonomous root-cause analysis, complete AST indexing, cross-layer semantic understanding or production security controls are already complete.
 
 ## Quick start
@@ -30,7 +32,7 @@ docker compose up --build
 
 ## Optional read-only Git mirror
 
-Set `GIT_MIRROR_HOST_PATH` to a host directory containing one mirror folder per registered repository UUID. Mount it read-only through Compose. Set `GIT_MIRROR_ROOT=/var/lib/traceroot/git-mirrors` to enable the code reader. No clone/fetch endpoint is exposed; mirror ingestion remains a separate operator-controlled process. Apply migration `003_repository_registry_indexes.sql` to an existing database; new Compose volumes load all migration SQL files during initialization.
+Set `GIT_MIRROR_HOST_PATH` to a host directory containing one mirror folder per registered repository UUID. Mount it read-only through Compose. Set `GIT_MIRROR_ROOT=/var/lib/traceroot/git-mirrors` to enable the code reader. No clone/fetch endpoint is exposed; mirror ingestion remains a separate operator-controlled process. Apply migrations `003_repository_registry_indexes.sql` and `004_code_index.sql` to an existing database; new Compose volumes load all migration SQL files during initialization.
 
 ## Documentation
 
