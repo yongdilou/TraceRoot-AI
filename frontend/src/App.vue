@@ -4,13 +4,14 @@ import { computed, onMounted, reactive, ref, watch } from "vue";
 type Project = { id:string; key:string; name:string; description:string; status:string };
 type Repository = { id:string; project_id:string; name:string; remote_url:string; default_branch:string; access_mode:string };
 type CodeFile = { evidence_id:string; repository_id:string; commit_sha:string; path:string; blob_sha:string; content_sha256:string; size_bytes:number; redacted:boolean; content:string };
+type CodeIndexResult = { snapshot_id:string; repository_id:string; commit_sha:string; tree_sha:string; parser_version:string; status:string; files_found:number; files_indexed:number; symbols:number; edges:number; truncated:boolean; warnings:string[] };
 type Capabilities = { implemented:string[]; planned:string[]; note:string };
 type LogEvent = { evidence_id:string; index:string; document_id:string; source:Record<string,unknown> };
 const apiStatus=ref("Checking");
 const capabilities=ref<Capabilities|null>(null);
 const projects=ref<Project[]>([]);
 const selectedProjectId=ref("");
-const busy=reactive({project:false,repository:false,code:false,investigation:false,logs:false});
+const busy=reactive({project:false,repository:false,code:false,index:false,investigation:false,logs:false});
 const message=ref("");
 const error=ref("");
 const createdInvestigation=ref<{id:string;status:string}|null>(null);
@@ -20,9 +21,11 @@ const canInvestigate=computed(()=>capabilities.value?.implemented.includes("inve
 const canProject=computed(()=>capabilities.value?.implemented.includes("project_registry_crud")??false);
 const canRepository=computed(()=>capabilities.value?.implemented.includes("repository_registry_crud")??false);
 const canCodeRead=computed(()=>capabilities.value?.implemented.includes("commit_pinned_code_read_with_evidence_capture")??false);
+const canCodeIndex=computed(()=>capabilities.value?.implemented.includes("commit_scoped_structural_code_indexing")??false);
 const repositories=ref<Repository[]>([]);
 const selectedRepositoryId=ref("");
 const codeFile=ref<CodeFile|null>(null);
+const codeIndexResult=ref<CodeIndexResult|null>(null);
 
 function localInput(d:Date){const p=(n:number)=>String(n).padStart(2,"0");return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;}
 const projectForm=reactive({key:"",name:"",description:""});
@@ -36,6 +39,7 @@ watch(selectedProjectId, async (value, previous) => {
  repositories.value=[];
  selectedRepositoryId.value="";
  codeFile.value=null;
+ codeIndexResult.value=null;
  logEvents.value=[];
  createdInvestigation.value=null;
  if(value && canRepository.value) await loadRepositories();
@@ -91,6 +95,15 @@ async function readCodeFile(){
   codeFile.value=await request<CodeFile>(`/api/v1/repositories/${selectedRepositoryId.value}/files?${query.toString()}`);
   message.value=`Code evidence captured: ${codeFile.value.evidence_id}`;
  }catch(e){error.value=e instanceof Error?e.message:"Pinned code read failed.";}finally{busy.code=false;}
+}
+async function indexSourceTree(){
+ if(!selectedRepositoryId.value){error.value="Register or select a repository first.";return;}
+ if(!codeRequest.commitSHA){error.value="Enter a full commit SHA first.";return;}
+ busy.index=true;error.value="";message.value="";codeIndexResult.value=null;
+ try{
+  codeIndexResult.value=await request<CodeIndexResult>(`/api/v1/repositories/${selectedRepositoryId.value}/index`,{method:"POST",body:JSON.stringify({commit_sha:codeRequest.commitSHA,max_files:100})});
+  message.value=`Structural index ${codeIndexResult.value.status.toLowerCase()}: ${codeIndexResult.value.files_indexed} files, ${codeIndexResult.value.symbols} symbols, ${codeIndexResult.value.edges} relations.`;
+ }catch(e){error.value=e instanceof Error?e.message:"Source indexing failed.";}finally{busy.index=false;}
 }
 async function createInvestigation(){
  if(!selectedProjectId.value){error.value="Create or select a project first.";return;}
@@ -206,6 +219,17 @@ onMounted(bootstrap);
       <div class="full"><label for="code-path">Repository-relative path</label><input id="code-path" v-model="codeRequest.path" required maxlength="1024" placeholder="internal/order/service.go"/></div>
       <div class="full actions"><button type="submit" :disabled="busy.code||!selectedRepositoryId">{{busy.code?"Reading…":"Read file & capture evidence"}}</button><span class="muted">Exact commit only · UTF-8 text · bounded blob size.</span></div>
      </form>
+     <form v-if="canCodeIndex" class="index-action" @submit.prevent="indexSourceTree">
+      <button type="submit" :disabled="busy.index||!selectedRepositoryId">{{busy.index?"Indexing commit…":"Index source tree & extract structure"}}</button>
+      <span class="muted">Scans up to 1,000 tree entries / 100 source files / 32 MiB per run.</span>
+     </form>
+     <div v-if="codeIndexResult" class="index-result">
+      <div class="code-meta"><span class="tag" :class="{enabled:codeIndexResult.status==='INDEXED',warning:codeIndexResult.status==='PARTIAL'}">{{codeIndexResult.status}}</span><span class="muted">Parser {{codeIndexResult.parser_version}}</span></div>
+      <div class="index-stats"><span><strong>{{codeIndexResult.files_indexed}}</strong><small>files</small></span><span><strong>{{codeIndexResult.symbols}}</strong><small>symbols</small></span><span><strong>{{codeIndexResult.edges}}</strong><small>relations</small></span></div>
+      <div class="evidence-id">Snapshot ID: <code>{{codeIndexResult.snapshot_id}}</code></div>
+      <p class="muted">Commit {{codeIndexResult.commit_sha}} · Tree {{codeIndexResult.tree_sha}} · {{codeIndexResult.files_found}} source file(s) discovered{{codeIndexResult.truncated?" · truncated by safety limit":""}}</p>
+      <ul v-if="codeIndexResult.warnings.length" class="index-warnings"><li v-for="warning in codeIndexResult.warnings" :key="warning">{{warning}}</li></ul>
+     </div>
      <div v-if="codeFile" class="code-result">
       <div class="code-meta"><span class="tag enabled">Evidence captured</span><span v-if="codeFile.redacted" class="tag warning">Secrets redacted</span></div>
       <div class="evidence-id">Evidence ID: <code>{{codeFile.evidence_id}}</code></div>
