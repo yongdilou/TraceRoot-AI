@@ -55,8 +55,15 @@ func NewRouter(deps Dependencies) *gin.Engine {
 		})
 	})
 	api.GET("/capabilities", func(c *gin.Context) {
+		implemented := []string{"health", "metadata", "read_only_policy_validation"}
+		if deps.DB != nil {
+			implemented = append(implemented, "readiness")
+		}
+		if deps.ProjectService != nil {
+			implemented = append(implemented, "project_registry_crud")
+		}
 		c.JSON(http.StatusOK, gin.H{
-			"implemented": []string{"health", "readiness", "metadata", "project_registry_crud", "read_only_policy_validation"},
+			"implemented": implemented,
 			"planned": []string{
 				"project_registry", "elasticsearch_search", "git_forensics",
 				"code_graph", "requirement_reverse_engineering", "investigation_orchestrator",
