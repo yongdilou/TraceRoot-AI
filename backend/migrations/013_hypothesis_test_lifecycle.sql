@@ -95,11 +95,11 @@ FOR EACH ROW EXECUTE FUNCTION guard_hypothesis_test_result_update();
 CREATE OR REPLACE FUNCTION reject_hypothesis_test_delete()
 RETURNS trigger
 LANGUAGE plpgsql
-AS $
+AS $$
 BEGIN
   RAISE EXCEPTION 'hypothesis_tests is append-only; create a new test key for a rerun or correction';
 END;
-$;
+$$;
 
 DROP TRIGGER IF EXISTS trg_hypothesis_test_no_delete ON hypothesis_tests;
 CREATE TRIGGER trg_hypothesis_test_no_delete
@@ -110,7 +110,7 @@ FOR EACH ROW EXECUTE FUNCTION reject_hypothesis_test_delete();
 CREATE OR REPLACE FUNCTION require_active_hypothesis_test_evidence()
 RETURNS trigger
 LANGUAGE plpgsql
-AS $
+AS $$
 DECLARE
   current_lifecycle_status TEXT;
 BEGIN
@@ -124,7 +124,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$$;
 
 DROP TRIGGER IF EXISTS trg_hypothesis_test_evidence_active_only ON hypothesis_test_evidence;
 CREATE TRIGGER trg_hypothesis_test_evidence_active_only
