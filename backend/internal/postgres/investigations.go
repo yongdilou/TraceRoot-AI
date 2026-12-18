@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 
 	"github.com/jackc/pgx/v5"
@@ -9,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/investigation"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/investigationevent"
 )
 
 type InvestigationRepository struct {
@@ -30,8 +32,14 @@ func (r *InvestigationRepository) Create(
 		RETURNING id::text, project_id::text, title, problem_statement, status,
 			input_anchors, budget, created_at, updated_at
 	`
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return investigation.Investigation{}, err
+	}
+	defer tx.Rollback(ctx)
+
 	var result investigation.Investigation
-	err := r.db.QueryRow(ctx, query,
+	err = tx.QueryRow(ctx, query,
 		input.ProjectID, input.Title, input.ProblemStatement, anchorsJSON, budgetJSON,
 	).Scan(
 		&result.ID, &result.ProjectID, &result.Title, &result.ProblemStatement,
@@ -42,6 +50,20 @@ func (r *InvestigationRepository) Create(
 		if errors.As(err, &pgErr) && pgErr.Code == "23503" {
 			return investigation.Investigation{}, investigation.ErrProjectNotFound
 		}
+		return investigation.Investigation{}, err
+	}
+
+	eventPayload, err := json.Marshal(map[string]string{"project_id": result.ProjectID})
+	if err != nil {
+		return investigation.Investigation{}, err
+	}
+	if _, err := appendInvestigationEventTx(ctx, tx, result.ID,
+		investigationevent.EventInvestigationCreated, investigationevent.ActorSystem, "api",
+		"", result.ID, eventPayload); err != nil {
+		return investigation.Investigation{}, err
+	}
+
+	if err := tx.Commit(ctx); err != nil {
 		return investigation.Investigation{}, err
 	}
 	return result, nil
