@@ -14,11 +14,14 @@ import (
 
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/config"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/elasticsearch"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/gitreadonly"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/httpapi"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/investigation"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/logsearch"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/postgres"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/project"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/repository"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/sourcecode"
 )
 
 func main() {
@@ -45,8 +48,27 @@ func main() {
 	}
 
 	var projectService *project.Service
+	var repositoryService *repository.Service
+	var codeReadService *sourcecode.Service
 	if pool != nil {
 		projectService = project.NewService(postgres.NewProjectRepository(pool))
+		repositoryStore := postgres.NewRepositoryRepository(pool)
+		repositoryService = repository.NewService(repositoryStore)
+
+		if cfg.GitMirrorRoot != "" {
+			gitClient, err := gitreadonly.NewClient(cfg.GitMirrorRoot, cfg.GitBinary, cfg.GitMaxBlobBytes)
+			if err != nil {
+				logger.Error("configure read-only Git mirror", "error", err)
+				os.Exit(1)
+			}
+			codeReadService = sourcecode.NewService(
+				repositoryService,
+				gitClient,
+				postgres.NewEvidenceRepository(pool),
+			)
+		}
+	} else if cfg.GitMirrorRoot != "" {
+		logger.Warn("Git mirror is configured but code reading is disabled because PostgreSQL is required for repository lookup and evidence persistence")
 	}
 
 	var investigationService *investigation.Service
@@ -88,7 +110,13 @@ func main() {
 	}
 
 	router := httpapi.NewRouter(httpapi.Dependencies{
-		DB: pool, ProjectService: projectService, LogSearch: logsService, InvestigationService: investigationService, Logger: logger,
+		DB: pool,
+		ProjectService: projectService,
+		RepositoryService: repositoryService,
+		CodeReadService: codeReadService,
+		LogSearch: logsService,
+		InvestigationService: investigationService,
+		Logger: logger,
 	})
 	server := &http.Server{
 		Addr: cfg.HTTPAddr, Handler: router,
