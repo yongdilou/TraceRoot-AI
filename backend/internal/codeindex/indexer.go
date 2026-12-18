@@ -88,6 +88,7 @@ func Analyze(files []SourceFile) Result {
 	for _, item := range pending {
 		result.Edges = append(result.Edges, item.edge)
 	}
+	resolveAPIRouteMatches(&result)
 	return result
 }
 
@@ -167,6 +168,7 @@ func analyzeGo(source SourceFile) ([]Symbol, []pendingEdge, string) {
 				Signature: signature,
 			})
 			if decl.Body != nil {
+				groupPrefixes := staticRouteGroupPrefixes(decl.Body)
 				ast.Inspect(decl.Body, func(node ast.Node) bool {
 				call, ok := node.(*ast.CallExpr)
 				if !ok {
@@ -190,10 +192,12 @@ func analyzeGo(source SourceFile) ([]Symbol, []pendingEdge, string) {
 						if literal, ok := call.Args[0].(*ast.BasicLit); ok && literal.Kind == token.STRING {
 							route, err := strconv.Unquote(literal.Value)
 							if err == nil {
+								route, routePathResolved := routePathForReceiver(selector.X, groupPrefixes, route)
 								edges = append(edges, pendingEdge{edge: Edge{
 									SourceKey: key, RelationType: "DECLARES_ROUTE",
 									TargetRef: method + " " + route, Resolution: "UNRESOLVED",
 									LineNumber: line,
+									Metadata: map[string]any{"http_method": method, "route_path_resolved": routePathResolved},
 								}})
 								if len(call.Args) > 1 {
 									handlerRef := exprName(call.Args[1])
@@ -355,6 +359,7 @@ func analyzeTSLike(filePath, content, language string, lineOffset int) ([]Symbol
 			Resolution: "UNRESOLVED", LineNumber: lineAt(content, match[0]) + lineOffset,
 		}})
 	}
+	edges = append(edges, extractFrontendAPICalls(filePath, content, lineOffset)...)
 	if language == "VUE" && len(symbols) == 0 {
 		return symbols, edges, "script block found but no supported declarations were recognized"
 	}
