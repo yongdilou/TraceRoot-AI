@@ -28,7 +28,8 @@ const validOTLP = `{
         "attributes":[
           {"key":"rpc.service","value":{"stringValue":"InventoryService"}},
           {"key":"rpc.method","value":{"stringValue":"GetItem"}},
-          {"key":"http.request.method","value":{"stringValue":"GET"}},
+          {"key":"http.request.method","value":{"stringValue":"get"}},
+          {"key":"http.route","value":{"stringValue":"/orders/{order_id}"}},
           {"key":"user.email","value":{"stringValue":"private@example.test"}}
         ],
         "status":{"code":1}
@@ -54,6 +55,9 @@ func TestParseOTLPJSONExtractsVersionAndSafeSpanAttributes(t *testing.T) {
 	}
 	if span.Attributes["rpc.service"] != "InventoryService" || span.Attributes["rpc.method"] != "GetItem" {
 		t.Fatalf("RPC attributes not retained: %#v", span.Attributes)
+	}
+	if span.Attributes["http.request.method"] != "GET" || span.Attributes["http.route"] != "/orders/{order_id}" {
+		t.Fatalf("HTTP route attributes not retained or method not normalized: %#v", span.Attributes)
 	}
 	if _, ok := span.Attributes["user.email"]; ok {
 		t.Fatal("non-allowlisted attribute should not be retained")
