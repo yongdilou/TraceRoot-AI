@@ -1,16 +1,13 @@
 # Evaluation Strategy
 
-## Dataset families
-Positive confirmed defects; benign expected behavior; hard negatives with similar symptoms but different causes; unknown/missing-log/unresolved-version cases; static/runtime conflicts; regression cases. The two historical cases are smoke tests, not a statistically sufficient benchmark.
+Use EVALUATION_AND_ACCEPTANCE.md as the complete evaluation specification.
 
-## Ground-truth governance
-Ground truth may itself be wrong. For high-value cases use two independent annotators and a third adjudicator. Preserve provenance for incident reports, code fixes, tests and business-rule approvals. Separate technical root cause from policy correctness.
+Ground truth may itself be wrong. High-value cases use independent annotators and adjudication. Separate observed code behavior, normative business policy, runtime outcome, technical root cause and evidence completeness.
 
-## Metrics
-Precision/recall and false-positive rate by finding type; root-cause and evidence retrieval accuracy; contradiction and alternative-hypothesis coverage; unsupported assertion/overclaim rate; unknown detection/calibration; deployment version resolution; stale evidence exposure; correction latency/downstream invalidation; human vs agent investigation time; token/query/compute costs.
+Dataset families include confirmed defects, benign expected behavior, hard negatives, missing-log/partial-sampling/unresolved-version cases, stale evidence, source conflicts, parser/reconciliation regressions and prompt-injection/provenance-laundering attempts.
 
-## Calibration
-Do not display model confidence as probability until calibrated by task category. Use Brier score, expected calibration error and reliability diagrams. Keep parser, correlation and causal confidence separate.
+Measure precision/recall and false-positive rate by finding type; evidence retrieval; contradiction and alternative coverage; root-cause accuracy; unsupported assertion rate; unknown calibration; deployment mapping; stale knowledge exposure; correction latency/downstream invalidation; human/agent time; token/query/compute cost; reviewer queue depth and Knowledge Correction Cost.
 
-## Shadow mode
-Run patrol without operational action; compare with human triage, annotate misses/false positives, inspect evidence manifests, tune policy and only then increase escalation.
+Do not display model self-reported confidence as probability. Use Brier score, ECE and reliability diagrams by task category. The two historical cases are smoke tests, not statistical proof. Use shadow mode before active patrol notifications.
+
+This evaluation plan is a target. Do not claim statistical accuracy until the dataset, labeling process, evaluation run and results are available.
