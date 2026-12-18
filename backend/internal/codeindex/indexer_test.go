@@ -85,7 +85,7 @@ func TestAnalyzeGoTypesResolvesCrossPackageFunctionsAndMethods(t *testing.T) {
 
 func TestAnalyzeKeepsNameOnlyCallsUnresolvedWithoutModuleTypes(t *testing.T) {
 	files := []SourceFile{
-		{Path: "one/one.go", Content: []byte("package one\nfunc helper() {}\nfunc Call() { helper() }\n")},
+		{Path: "one/one.go", Content: []byte("package one\nfunc Call() { helper() }\n")},
 		{Path: "two/two.go", Content: []byte("package two\nfunc helper() {}\n")},
 	}
 	result := AnalyzeWithModule(files, "example.com/guard")
