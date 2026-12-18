@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -193,32 +194,93 @@ func resolveRuntimeSymbol(
 	}
 	serviceName := span.Attributes["rpc.service"]
 	methodName := span.Attributes["rpc.method"]
-	if serviceName == "" || methodName == "" {
+	if serviceName != "" && methodName != "" {
+		rows, err := tx.Query(ctx, `
+			SELECT id::text
+			FROM code_symbols
+			WHERE snapshot_id = $1
+			  AND symbol_kind = 'PROTO_RPC'
+			  AND name = $2
+			  AND metadata->>'service_name' = $3
+			LIMIT 2
+		`, snapshotID, methodName, serviceName)
+		if err != nil {
+			return "", "", err
+		}
+		defer rows.Close()
+		var matches []string
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				return "", "", err
+			}
+			matches = append(matches, id)
+		}
+		if err := rows.Err(); err != nil {
+			return "", "", err
+		}
+		if len(matches) == 1 {
+			return matches[0], "RESOLVED", nil
+		}
+		if len(matches) > 1 {
+			return "", "AMBIGUOUS", nil
+		}
 		return "", "UNRESOLVED", nil
 	}
+
+	// Gin routes are linked only from SERVER spans with an explicit HTTP method
+	// and OpenTelemetry http.route template. Span names and raw URLs are ignored.
+	if span.Kind != 2 {
+		return "", "UNRESOLVED", nil
+	}
+	httpMethod := strings.ToUpper(strings.TrimSpace(span.Attributes["http.request.method"]))
+	switch httpMethod {
+	case "GET", "POST", "PUT", "PATCH", "DELETE":
+	default:
+		return "", "UNRESOLVED", nil
+	}
+	httpRoute, validRoute := runtimetrace.CanonicalHTTPRoute(span.Attributes["http.route"])
+	if !validRoute {
+		return "", "UNRESOLVED", nil
+	}
+
 	rows, err := tx.Query(ctx, `
-		SELECT id::text
-		FROM code_symbols
-		WHERE snapshot_id = $1
-		  AND symbol_kind = 'PROTO_RPC'
-		  AND name = $2
-		  AND metadata->>'service_name' = $3
-		LIMIT 2
-	`, snapshotID, methodName, serviceName)
+		SELECT cs.id::text, e.target_ref
+		FROM code_edges e
+		JOIN code_symbols cs ON cs.id = e.source_symbol_id
+		WHERE e.snapshot_id = $1
+		  AND e.relation_type = 'DECLARES_ROUTE'
+		  AND e.metadata->>'http_method' = $2
+		  AND e.metadata->>'route_path_resolved' = 'true'
+		LIMIT 1001
+	`, snapshotID, httpMethod)
 	if err != nil {
 		return "", "", err
 	}
 	defer rows.Close()
 	var matches []string
+	candidateCount := 0
 	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
+		var id, targetRef string
+		if err := rows.Scan(&id, &targetRef); err != nil {
 			return "", "", err
 		}
-		matches = append(matches, id)
+		candidateCount++
+		parts := strings.SplitN(targetRef, " ", 2)
+		if len(parts) != 2 || parts[0] != httpMethod {
+			continue
+		}
+		candidateRoute, ok := runtimetrace.CanonicalHTTPRoute(parts[1])
+		if ok && candidateRoute == httpRoute {
+			matches = append(matches, id)
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return "", "", err
+	}
+	if candidateCount > 1000 {
+		// The route candidate set was truncated; do not claim uniqueness.
+		return "", "AMBIGUOUS", nil
 	}
 	if len(matches) == 1 {
 		return matches[0], "RESOLVED", nil
@@ -244,6 +306,7 @@ func (r *EvidenceRepository) ListRuntimeSpans(
 			COALESCE(rs.snapshot_id::text, ''),
 			rs.snapshot_match_status,
 			COALESCE(cs.symbol_key, ''),
+			COALESCE(cs.symbol_kind, ''),
 			rs.symbol_match_status
 		FROM runtime_spans rs
 		JOIN runtime_trace_batches b ON b.id = rs.batch_id
@@ -268,7 +331,7 @@ func (r *EvidenceRepository) ListRuntimeSpans(
 			&item.DeploymentID, &item.Environment, &item.CommitSHA,
 			&item.Name, &item.Kind, &item.StatusCode,
 			&item.StartTime, &item.EndTime, &item.DurationNS, &attributes,
-			&item.SnapshotID, &item.SnapshotMatchStatus, &item.SymbolKey, &item.SymbolMatchStatus,
+			&item.SnapshotID, &item.SnapshotMatchStatus, &item.SymbolKey, &item.SymbolKind, &item.SymbolMatchStatus,
 		); err != nil {
 			return nil, err
 		}
