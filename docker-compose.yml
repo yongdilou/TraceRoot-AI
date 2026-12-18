@@ -44,7 +44,12 @@ services:
       ES_TRACE_ID_FIELD: ${ES_TRACE_ID_FIELD:-trace_id.keyword}
       ES_BUSINESS_ID_FIELD: ${ES_BUSINESS_ID_FIELD:-business_id.keyword}
       ES_SERVICE_FIELD: ${ES_SERVICE_FIELD:-service.keyword}
+      GIT_MIRROR_ROOT: ${GIT_MIRROR_ROOT:-}
+      GIT_BINARY: ${GIT_BINARY:-git}
+      GIT_MAX_BLOB_BYTES: ${GIT_MAX_BLOB_BYTES:-2097152}
     ports: ["127.0.0.1:8080:8080"]
+    volumes:
+      - ${GIT_MIRROR_HOST_PATH:-./.git-mirrors}:/var/lib/traceroot/git-mirrors:ro
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
