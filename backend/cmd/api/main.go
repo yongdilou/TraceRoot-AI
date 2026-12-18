@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/config"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/codegraph"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/elasticsearch"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/gitreadonly"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/httpapi"
@@ -52,6 +53,7 @@ func main() {
 	var repositoryService *repository.Service
 	var codeReadService *sourcecode.Service
 	var codeIndexService *sourceindex.Service
+	var codeGraphService *codegraph.Service
 	if pool != nil {
 		projectService = project.NewService(postgres.NewProjectRepository(pool))
 		repositoryStore := postgres.NewRepositoryRepository(pool)
@@ -123,6 +125,7 @@ func main() {
 		RepositoryService: repositoryService,
 		CodeReadService: codeReadService,
 		CodeIndexService: codeIndexService,
+		CodeGraphService: codeGraphService,
 		LogSearch: logsService,
 		InvestigationService: investigationService,
 		Logger: logger,
