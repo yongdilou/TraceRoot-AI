@@ -16,6 +16,7 @@ import (
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/repository"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/sourcecode"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/sourceindex"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/runtimetrace"
 )
 
 type Dependencies struct {
@@ -26,6 +27,7 @@ type Dependencies struct {
 	CodeIndexService     *sourceindex.Service
 	CodeGraphService     *codegraph.Service
 	LogSearch            *logsearch.Service
+	RuntimeTraces        *runtimetrace.Service
 	InvestigationService *investigation.Service
 	Logger               *slog.Logger
 }
@@ -66,6 +68,7 @@ func NewRouter(deps Dependencies) *gin.Engine {
 	registerCodeIndexRoutes(api, deps.CodeIndexService)
 	registerCodeGraphRoutes(api, deps.CodeGraphService)
 	registerLogRoutes(api, deps.LogSearch)
+	registerRuntimeTraceRoutes(api, deps.RuntimeTraces)
 	registerInvestigationRoutes(api, deps.InvestigationService)
 	api.GET("/meta", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{
@@ -94,6 +97,9 @@ func NewRouter(deps Dependencies) *gin.Engine {
 		}
 		if deps.LogSearch != nil {
 			implemented = append(implemented, "bounded_log_search_with_evidence_capture")
+		}
+		if deps.RuntimeTraces != nil {
+			implemented = append(implemented, "otlp_http_json_trace_ingest", "runtime_span_evidence_and_static_rpc_linking")
 		}
 		if deps.InvestigationService != nil {
 			implemented = append(implemented, "investigation_intake")
