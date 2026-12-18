@@ -11,15 +11,20 @@ type CodePage<T> = { items:T[]; total:number; limit:number; offset:number };
 type CallChain = { root:{symbol_key:string;name:string;qualified_name:string;path:string}; nodes:CodeSymbol[]; edges:CodeEdge[]; max_depth:number; max_nodes:number; truncated:boolean };
 type Capabilities = { implemented:string[]; planned:string[]; note:string };
 type LogEvent = { evidence_id:string; index:string; document_id:string; source:Record<string,unknown> };
+type RuntimeSpan = { evidence_id:string; trace_id:string; span_id:string; parent_span_id:string; service_name:string; service_namespace:string; service_version:string; deployment_id:string; environment:string; commit_sha:string; name:string; kind:number; status_code:number; start_time:string; end_time:string; duration_ns:number; attributes:Record<string,string>; snapshot_id:string; snapshot_match_status:string; symbol_key:string; symbol_match_status:string };
+type RuntimeSpanPage = { items:RuntimeSpan[]; count:number };
 const apiStatus=ref("Checking");
 const capabilities=ref<Capabilities|null>(null);
 const projects=ref<Project[]>([]);
 const selectedProjectId=ref("");
-const busy=reactive({project:false,repository:false,code:false,index:false,graph:false,chain:false,investigation:false,logs:false});
+const busy=reactive({project:false,repository:false,code:false,index:false,graph:false,chain:false,investigation:false,logs:false,runtime:false});
 const message=ref("");
 const error=ref("");
 const createdInvestigation=ref<{id:string;status:string}|null>(null);
 const logEvents=ref<LogEvent[]>([]);
+const runtimeSpans=ref<RuntimeSpan[]>([]);
+const runtimeFilter=reactive({traceID:"",serviceName:"",limit:100});
+const canRuntimeTrace=computed(()=>capabilities.value?.implemented.includes("otlp_http_json_trace_ingest")??false);
 const canLog=computed(()=>capabilities.value?.implemented.includes("bounded_log_search_with_evidence_capture")??false);
 const canInvestigate=computed(()=>capabilities.value?.implemented.includes("investigation_intake")??false);
 const canProject=computed(()=>capabilities.value?.implemented.includes("project_registry_crud")??false);
@@ -53,6 +58,7 @@ watch(selectedProjectId, async (value, previous) => {
  codeEdges.value=[];
  callChain.value=null;
  logEvents.value=[];
+ runtimeSpans.value=[];
  createdInvestigation.value=null;
  if(value && canRepository.value) await loadRepositories();
 });
@@ -167,6 +173,18 @@ async function createInvestigation(){
   message.value="Investigation intake created. Autonomous analysis has not started.";
  }catch(e){error.value=e instanceof Error?e.message:"Investigation creation failed.";}finally{busy.investigation=false;}
 }
+async function searchRuntimeSpans(){
+ if(!selectedProjectId.value){error.value="Create or select a project first.";return;}
+ busy.runtime=true;error.value="";message.value="";runtimeSpans.value=[];
+ try{
+  const query=new URLSearchParams({limit:String(Number(runtimeFilter.limit))});
+  if(runtimeFilter.traceID.trim())query.set("trace_id",runtimeFilter.traceID.trim());
+  if(runtimeFilter.serviceName.trim())query.set("service_name",runtimeFilter.serviceName.trim());
+  const result=await request<RuntimeSpanPage>(`/api/v1/projects/${selectedProjectId.value}/runtime-spans?${query.toString()}`);
+  runtimeSpans.value=result.items??[];
+  message.value=`Loaded ${result.count} runtime span(s). Static snapshot and RPC links are shown only when exact matches exist.`;
+ }catch(e){error.value=e instanceof Error?e.message:"Runtime span query failed.";}finally{busy.runtime=false;}
+}
 async function searchLogs(){
  if(!selectedProjectId.value){error.value="Create or select a project first.";return;}
  busy.logs=true;error.value="";message.value="";logEvents.value=[];
@@ -189,7 +207,7 @@ onMounted(bootstrap);
  <aside class="sidebar">
   <div class="brand"><span class="brand-mark">T</span><div><strong>TraceRoot</strong><small>ENGINEERING INTELLIGENCE</small></div></div>
   <div class="workspace-label">WORKSPACE</div>
-  <nav><a class="active" href="#overview">Overview</a><a href="#projects">Projects</a><a href="#repositories">Repositories</a><a href="#investigations">Investigations</a><a href="#logs">Log Explorer</a></nav>
+  <nav><a class="active" href="#overview">Overview</a><a href="#projects">Projects</a><a href="#repositories">Repositories</a><a href="#investigations">Investigations</a><a href="#logs">Log Explorer</a><a href="#runtime-traces">Trace Explorer</a></nav>
   <div class="sidebar-foot">Trust is a system property.<br/><span>Not a model confidence score.</span></div>
  </aside>
  <main class="content">
@@ -356,6 +374,35 @@ onMounted(bootstrap);
     </article>
    </div>
    <p v-else-if="canLog" class="muted empty-state">Search results and captured evidence will appear here.</p>
+  </section>
+
+
+  <section id="runtime-traces" class="section-block">
+   <div class="section-heading"><div><span class="eyebrow">OTEL / COMMIT-PINNED RUNTIME EVIDENCE</span><h2>Trace Explorer</h2></div><span class="tag" :class="{enabled:canRuntimeTrace}">{{canRuntimeTrace?"OTLP receiver enabled":"Not configured"}}</span></div>
+   <article v-if="canRuntimeTrace" class="panel">
+    <form class="form-grid" @submit.prevent="searchRuntimeSpans">
+     <div><label for="runtime-trace-id">Trace ID</label><input id="runtime-trace-id" v-model="runtimeFilter.traceID" maxlength="32" placeholder="32-character trace ID"/></div>
+     <div><label for="runtime-service">Service name</label><input id="runtime-service" v-model="runtimeFilter.serviceName" maxlength="256" placeholder="Exact service.name"/></div>
+     <div><label for="runtime-limit">Max spans</label><input id="runtime-limit" v-model.number="runtimeFilter.limit" type="number" min="1" max="200"/></div>
+     <div class="full actions"><button type="submit" :disabled="busy.runtime||!selectedProjectId">{{busy.runtime?"Loading…":"Load runtime spans"}}</button><span class="muted">Provide a Trace ID or exact service name. Results are capped at 200 spans.</span></div>
+    </form>
+   </article>
+   <article v-else class="panel muted-panel"><h3>Runtime trace receiver is not enabled</h3><p>Configure PostgreSQL and apply migration 006. The OTLP HTTP JSON receiver is enabled with the database service.</p></article>
+   <div v-if="runtimeSpans.length" class="event-list">
+    <article v-for="span in runtimeSpans" :key="span.evidence_id+span.trace_id+span.span_id" class="event-card">
+     <div class="event-head"><div><strong>{{span.name}}</strong><small>{{span.service_name}}<span v-if="span.service_version"> · {{span.service_version}}</span></small></div><span class="tag enabled">{{span.status_code===2?"Span error":span.status_code===1?"Span OK":"Status unset"}}</span></div>
+     <div class="evidence-id">Evidence: <code>{{span.evidence_id}}</code> · Trace: <code>{{span.trace_id}}</code></div>
+     <div class="runtime-chips"><span>{{span.environment||"environment unknown"}}</span><span>{{span.deployment_id||"deployment unknown"}}</span><span>{{(span.duration_ns/1000000).toFixed(3)}} ms</span></div>
+     <div class="graph-item">
+      <small>Code snapshot: {{span.snapshot_match_status}}<span v-if="span.snapshot_id"> · {{span.snapshot_id}}</span></small>
+      <small>Proto RPC: {{span.symbol_match_status}}<span v-if="span.symbol_key"> · {{span.symbol_key}}</span></small>
+      <small v-if="span.commit_sha">Reported commit: <code>{{span.commit_sha}}</code></small>
+      <small v-if="span.attributes['rpc.service']||span.attributes['rpc.method']">RPC: {{span.attributes['rpc.service']||"unknown service"}} / {{span.attributes['rpc.method']||"unknown method"}}</small>
+     </div>
+     <small>{{new Date(span.start_time).toLocaleString()}} · {{span.span_id}}</small>
+    </article>
+   </div>
+   <p v-else-if="canRuntimeTrace" class="muted empty-state">No span results yet. Configure an OTLP/HTTP JSON exporter and query by Trace ID or service name.</p>
   </section>
 
   <section class="section-block">
