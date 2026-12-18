@@ -13,8 +13,20 @@
 - [ ] Authentication, authorization and secret manager.
 - [ ] First end-to-end logistics investigation.
 
-## V1.1 Investigation MVP
-Project/source registry; bounded ES search; request/business ID correlation; commit-pinned source navigation; Claim/Hypothesis/Evidence persistence; auditable steps; report export; two golden cases (logistics bulk owner update and invoice amount recalculation).
+## V1.1 Trustworthy Investigation (in progress)
+- [x] Additive event ledger schema with per-investigation sequence, actor metadata and previous-event hash.
+- [x] Canonical SHA-256 event hashing and complete-chain verification helpers.
+- [x] Atomic investigation intake plus the initial `INVESTIGATION_CREATED` event.
+- [x] Serialized event append repository using a parent-row lock.
+- [x] Bounded, cursor-based read-only investigation event timeline API.
+- [x] Database trigger preventing ordinary UPDATE/DELETE of event rows.
+- [x] Project-scoped composite foreign keys for hypothesis/evidence/test relationships.
+- [x] Unit and HTTP tests authored for event chain integrity and timeline pagination.
+- [ ] Confirm CI green and run PostgreSQL migration/integration tests.
+- [ ] Hypothesis/evidence attach/list APIs and discriminating-test lifecycle.
+- [ ] Investigation transition service, reviewer decision and completion gate.
+- [ ] End-to-end logistics and invoice investigation golden cases.
+- [ ] Claim report assembly with evidence manifest, unknowns and conflict disclosure.
 
 ## V1.2 Code intelligence
 - [x] Initial commit-scoped source file, symbol and edge tables with parser-versioned snapshots.
