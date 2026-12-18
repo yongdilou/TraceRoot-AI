@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS investigation_events (
     occurred_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     request_id TEXT NOT NULL DEFAULT '',
     correlation_id TEXT NOT NULL DEFAULT '',
-    payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+    payload TEXT NOT NULL DEFAULT '{}' CHECK (jsonb_typeof(payload::jsonb) = 'object'),
     previous_event_hash TEXT,
     event_hash TEXT NOT NULL,
     UNIQUE(investigation_id, sequence_no),
@@ -37,9 +37,36 @@ CREATE INDEX IF NOT EXISTS idx_investigation_events_timeline
 CREATE INDEX IF NOT EXISTS idx_investigation_events_type_time
   ON investigation_events(event_type, occurred_at DESC);
 
+-- Carry the project key into hypothesis rows so relationship tables can enforce
+-- tenant boundaries with composite foreign keys, not only application checks.
+ALTER TABLE investigations ADD COLUMN IF NOT EXISTS event_schema_version INTEGER NOT NULL DEFAULT 1;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_investigations_id_project_unique
+  ON investigations(id, project_id);
+
+ALTER TABLE hypotheses ADD COLUMN IF NOT EXISTS project_id UUID;
+UPDATE hypotheses h
+SET project_id = i.project_id
+FROM investigations i
+WHERE h.investigation_id = i.id AND h.project_id IS NULL;
+ALTER TABLE hypotheses ALTER COLUMN project_id SET NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_hypotheses_id_project_unique
+  ON hypotheses(id, project_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_evidence_id_project_unique
+  ON evidence(id, project_id);
+
+DO $
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_hypotheses_investigation_project') THEN
+    ALTER TABLE hypotheses
+      ADD CONSTRAINT fk_hypotheses_investigation_project
+      FOREIGN KEY (investigation_id, project_id) REFERENCES investigations(id, project_id);
+  END IF;
+END $;
+
 CREATE TABLE IF NOT EXISTS hypothesis_evidence (
-    hypothesis_id UUID NOT NULL REFERENCES hypotheses(id),
-    evidence_id UUID NOT NULL REFERENCES evidence(id),
+    hypothesis_id UUID NOT NULL,
+    evidence_id UUID NOT NULL,
+    project_id UUID NOT NULL REFERENCES projects(id),
     relation_type TEXT NOT NULL CHECK (relation_type IN (
       'SUPPORTS','CONTRADICTS','QUALIFIES','CONTEXTUALIZES','DERIVED_FROM'
     )),
@@ -48,14 +75,17 @@ CREATE TABLE IF NOT EXISTS hypothesis_evidence (
     assessed_by TEXT NOT NULL DEFAULT '',
     assessment_version TEXT NOT NULL DEFAULT '',
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    PRIMARY KEY(hypothesis_id, evidence_id, relation_type)
+    PRIMARY KEY(hypothesis_id, evidence_id, relation_type),
+    FOREIGN KEY (hypothesis_id, project_id) REFERENCES hypotheses(id, project_id),
+    FOREIGN KEY (evidence_id, project_id) REFERENCES evidence(id, project_id)
 );
 CREATE INDEX IF NOT EXISTS idx_hypothesis_evidence_evidence
   ON hypothesis_evidence(evidence_id);
 
 CREATE TABLE IF NOT EXISTS hypothesis_tests (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    hypothesis_id UUID NOT NULL REFERENCES hypotheses(id),
+    hypothesis_id UUID NOT NULL,
+    project_id UUID NOT NULL REFERENCES projects(id),
     test_key TEXT NOT NULL,
     test_kind TEXT NOT NULL CHECK (test_kind IN (
       'LOG_QUERY','TRACE_CORRELATION','SOURCE_INSPECTION','STATIC_ANALYSIS',
@@ -73,10 +103,26 @@ CREATE TABLE IF NOT EXISTS hypothesis_tests (
     performed_by TEXT NOT NULL DEFAULT '',
     performed_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    UNIQUE(hypothesis_id, test_key)
+    UNIQUE(hypothesis_id, test_key),
+    UNIQUE(id, project_id),
+    FOREIGN KEY (hypothesis_id, project_id) REFERENCES hypotheses(id, project_id)
 );
 CREATE INDEX IF NOT EXISTS idx_hypothesis_tests_status
   ON hypothesis_tests(hypothesis_id, result_status);
+
+CREATE TABLE IF NOT EXISTS hypothesis_test_evidence (
+    test_id UUID NOT NULL,
+    evidence_id UUID NOT NULL,
+    project_id UUID NOT NULL REFERENCES projects(id),
+    relation_type TEXT NOT NULL DEFAULT 'OBSERVED_DURING'
+      CHECK (relation_type IN ('SUPPORTS','CONTRADICTS','CONTEXTUALIZES','OBSERVED_DURING')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY(test_id, evidence_id, relation_type),
+    FOREIGN KEY (test_id, project_id) REFERENCES hypothesis_tests(id, project_id),
+    FOREIGN KEY (evidence_id, project_id) REFERENCES evidence(id, project_id)
+);
+CREATE INDEX IF NOT EXISTS idx_hypothesis_test_evidence_evidence
+  ON hypothesis_test_evidence(evidence_id);
 
 -- One logical stream per investigation. Sequence allocation and append must occur
 -- in one transaction while locking the parent investigation row.
