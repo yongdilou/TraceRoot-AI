@@ -62,7 +62,7 @@ Start with logistics investigation: parse relevant Go symbols; follow OrderChang
 
 ## Protobuf and generated gRPC contract slice
 
-The bounded Proto parser indexes .proto package/import declarations, messages, enums, services and unary/streaming RPC methods. Request/response message references resolve only when the target message is unique in the indexed snapshot. For generated Go files ending in _grpc.pb.go, client/server interface methods are linked only when service name, method name, request type and response type match a Proto RPC.
+The bounded Proto parser indexes .proto package/import declarations, messages, enums, services and unary/streaming RPC methods. Fully qualified request/response references are matched by exact name; unqualified references resolve only within the declaring Proto package. Cross-package name-only guesses remain unresolved. Generated Go interface matching also requires message simple names to be unique in the indexed snapshot. For generated Go files ending in _grpc.pb.go, client/server interface methods are linked only when service name, method name, request type and response type match a Proto RPC.
 
 These edges describe generated interface signatures, not concrete server registration or runtime behavior. The current parser does not fully interpret nested message declarations, custom options, every language-specific code-generation convention or complex import roots. Concrete implementation registration, interceptors, authorization, client invocation and runtime RPC execution remain unproven.
 
