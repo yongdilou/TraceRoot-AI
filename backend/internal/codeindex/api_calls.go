@@ -11,6 +11,7 @@ import (
 
 var (
 	fetchCallPattern     = regexp.MustCompile("\\bfetch\\s*\\(")
+	requestCallPattern   = regexp.MustCompile("(?i)\\b(?:request|apiRequest)\\s*(?:<[^>]*>)?\\s*\\(")
 	apiClientCallPattern = regexp.MustCompile("(?i)\\b(?:axios|api|http|client|apiClient)\\s*\\.\\s*(get|post|put|patch|delete)\\s*\\(")
 	fetchMethodPattern   = regexp.MustCompile("(?i)\\bmethod\\s*:\\s*['\"]\\s*(GET|POST|PUT|PATCH|DELETE)\\s*['\"]")
 	templateExpression   = regexp.MustCompile("\\x24\\{[^}]*\\}")
@@ -48,6 +49,22 @@ func extractFrontendAPICalls(filePath, content string, lineOffset int) []pending
 	}
 
 	for _, match := range fetchCallPattern.FindAllStringIndex(content, -1) {
+		openParen := match[1] - 1
+		rawURL, urlEnd, ok := readJSString(content, match[1])
+		if !ok {
+			continue
+		}
+		method := "GET"
+		callEnd := findJSCallEnd(content, openParen)
+		if callEnd > urlEnd {
+			if option := fetchMethodPattern.FindStringSubmatch(content[urlEnd:callEnd]); len(option) > 1 {
+				method = strings.ToUpper(option[1])
+			}
+		}
+		appendCall(method, rawURL, match[0])
+	}
+
+	for _, match := range requestCallPattern.FindAllStringIndex(content, -1) {
 		openParen := match[1] - 1
 		rawURL, urlEnd, ok := readJSString(content, match[1])
 		if !ok {
