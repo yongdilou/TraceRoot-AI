@@ -27,6 +27,10 @@ type Config struct {
 	ESTraceIDField         string
 	ESBusinessIDField      string
 	ESServiceField         string
+
+	GitMirrorRoot    string
+	GitBinary        string
+	GitMaxBlobBytes  int64
 }
 
 func Load() Config {
@@ -48,6 +52,9 @@ func Load() Config {
 		ESTraceIDField: get("ES_TRACE_ID_FIELD", "trace_id.keyword"),
 		ESBusinessIDField: get("ES_BUSINESS_ID_FIELD", "business_id.keyword"),
 		ESServiceField: get("ES_SERVICE_FIELD", "service.keyword"),
+		GitMirrorRoot: strings.TrimSpace(os.Getenv("GIT_MIRROR_ROOT")),
+		GitBinary: get("GIT_BINARY", "git"),
+		GitMaxBlobBytes: int64(intValue("GIT_MAX_BLOB_BYTES", 2<<20)),
 	}
 }
 
