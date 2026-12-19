@@ -32,7 +32,7 @@ WITH evidence_assessment AS (
 		CASE
 			WHEN e.evidence_type <> 'GIT_BLOB' THEN 'NOT_COMPARABLE'
 			WHEN original.id IS NULL THEN 'ORIGINAL_SNAPSHOT_NOT_INDEXED'
-			WHEN newer.id IS NULL THEN 'NO_NEWER_INDEXED_SNAPSHOT'
+			WHEN newer.id IS NULL THEN 'NO_LATER_INDEXED_SNAPSHOT'
 			WHEN newer.content_sha256 IS NULL AND newer.status = 'PARTIAL' THEN 'PARTIAL_SNAPSHOT_INCOMPLETE'
 			WHEN newer.content_sha256 IS NULL THEN 'SOURCE_PATH_MISSING'
 			WHEN newer.content_sha256 IS DISTINCT FROM e.content_hash THEN 'SOURCE_CONTENT_CHANGED'
@@ -77,7 +77,7 @@ reasons AS (
 			WHEN ea.freshness = 'EXPIRED' THEN 'EVIDENCE_EXPIRED'
 			WHEN ea.source_assessment IN (
 				'ORIGINAL_SNAPSHOT_NOT_INDEXED',
-				'NO_NEWER_INDEXED_SNAPSHOT',
+				'NO_LATER_INDEXED_SNAPSHOT',
 				'PARTIAL_SNAPSHOT_INCOMPLETE',
 				'SOURCE_PATH_MISSING',
 				'SOURCE_CONTENT_CHANGED'
@@ -155,7 +155,7 @@ SELECT
 		WHEN 'SOURCE_PATH_MISSING' THEN 'Check whether the source file was renamed or removed in the newer indexed snapshot before revising the linked assessment.'
 		WHEN 'PARTIAL_SNAPSHOT_INCOMPLETE' THEN 'Complete a full source index before deciding whether the source file changed.'
 		WHEN 'ORIGINAL_SNAPSHOT_NOT_INDEXED' THEN 'Index the exact source commit before attempting a source-version comparison.'
-		WHEN 'NO_NEWER_INDEXED_SNAPSHOT' THEN 'Index an explicitly selected newer commit. The stored snapshot is not assumed to be the current deployed version.'
+		WHEN 'NO_LATER_INDEXED_SNAPSHOT' THEN 'Index an explicitly selected newer commit. The stored snapshot is not assumed to be the current deployed version.'
 		ELSE 'Review the evidence and its dependency manually.'
 	END AS recommended_action
 FROM dependencies

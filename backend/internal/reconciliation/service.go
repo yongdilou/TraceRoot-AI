@@ -75,7 +75,8 @@ func (s *Service) Preview(ctx context.Context, projectID string, limit int) (Rep
 		Semantics: []string{
 			"This is a read-only revalidation preview. It does not update evidence, Claims, Hypotheses, test results, or negative-knowledge records.",
 			"GIT_BLOB evidence is compared only with a newer indexed snapshot of the same registered repository and exact source path. A content difference is a review trigger, not proof that the code change caused an incident.",
-			"A missing newer indexed snapshot or missing original indexed snapshot is UNKNOWN, not evidence that the source is unchanged.",
+			"A missing later-indexed snapshot or missing original indexed snapshot is UNKNOWN, not evidence that the source is unchanged.",
+			"Snapshot ordering uses indexed-record creation time only; it does not establish Git ancestry or branch membership. A snapshot from another branch can therefore be a review candidate and must be checked manually.",
 			"A newer indexed snapshot is not a deployment record and does not prove which commit is running in any environment.",
 			"Non-Git evidence is included only when its persisted lifecycle is non-ACTIVE or its expires_at has passed. Log and trace metadata do not independently attest the running binary.",
 			"Only explicit persisted Claim, Hypothesis, Hypothesis Test, and Negative Knowledge evidence links are traversed. Unlinked evidence and semantic dependencies are not inferred.",
