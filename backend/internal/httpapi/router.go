@@ -10,6 +10,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/investigation"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/negativeknowledge"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/evidencegraph"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/investigationrunner"
 	claimapp "github.com/yongdilou/TraceRoot-AI/backend/internal/claim"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/evidencelifecycle"
@@ -35,6 +37,8 @@ type Dependencies struct {
 	InvestigationRunner *investigationrunner.Service
 	EvidenceLifecycleService *evidencelifecycle.Service
 	ClaimService *claimapp.Service
+	NegativeKnowledgeService *negativeknowledge.Service
+	EvidenceGraphService *evidencegraph.Service
 	Logger               *slog.Logger
 }
 
@@ -82,6 +86,8 @@ func NewRouter(deps Dependencies) *gin.Engine {
 	registerInvestigationDossierRoutes(api, deps.InvestigationService, deps.InvestigationRunner)
 	registerEvidenceLifecycleRoutes(api, deps.EvidenceLifecycleService)
 	registerClaimRoutes(api, deps.ClaimService)
+	registerNegativeKnowledgeRoutes(api, deps.NegativeKnowledgeService)
+	registerEvidenceGraphRoutes(api, deps.EvidenceGraphService)
 	api.GET("/meta", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{
 			"name": "TraceRoot AI", "api_version": "v1", "release": "foundation",
@@ -115,6 +121,12 @@ func NewRouter(deps Dependencies) *gin.Engine {
 		}
 		if deps.ClaimService != nil && deps.ClaimService.Enabled() {
 			implemented = append(implemented, "claim_registry", "claim_evidence_relations", "claim_epistemic_state_transitions", "claim_event_history", "conflict_registry", "claim_revision_lineage")
+		}
+		if deps.NegativeKnowledgeService != nil && deps.NegativeKnowledgeService.Enabled() {
+			implemented = append(implemented, "negative_knowledge_registry", "negative_knowledge_append_only_lifecycle", "negative_knowledge_evidence_provenance")
+		}
+		if deps.EvidenceGraphService != nil && deps.EvidenceGraphService.Enabled() {
+			implemented = append(implemented, "evidence_conflict_graph_read", "evidence_dependency_freshness_read")
 		}
 		if deps.EvidenceLifecycleService != nil && deps.EvidenceLifecycleService.Enabled() {
 			implemented = append(implemented, "evidence_lifecycle_transitions", "evidence_lifecycle_audit_timeline")

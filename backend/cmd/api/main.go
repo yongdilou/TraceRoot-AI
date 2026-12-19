@@ -18,6 +18,8 @@ import (
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/gitreadonly"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/httpapi"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/investigation"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/negativeknowledge"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/evidencegraph"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/investigationrunner"
 	claimapp "github.com/yongdilou/TraceRoot-AI/backend/internal/claim"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/evidencelifecycle"
@@ -91,6 +93,8 @@ func main() {
 	var evidenceLifecycleService *evidencelifecycle.Service
 	var claimService *claimapp.Service
 	var runtimeTraceService *runtimetrace.Service
+	var negativeKnowledgeService *negativeknowledge.Service
+	var evidenceGraphService *evidencegraph.Service
 	var investigationEventStore *postgres.InvestigationEventRepository
 	if pool != nil {
 		investigationStore := postgres.NewInvestigationRepository(pool)
@@ -98,6 +102,8 @@ func main() {
 		investigationService = investigation.NewServiceWithEvents(investigationStore, investigationEventStore)
 		evidenceLifecycleService = evidencelifecycle.NewService(postgres.NewEvidenceLifecycleRepository(pool))
 		claimService = claimapp.NewService(postgres.NewClaimRepository(pool))
+		negativeKnowledgeService = negativeknowledge.NewService(postgres.NewNegativeKnowledgeRepository(pool))
+		evidenceGraphService = evidencegraph.NewService(postgres.NewEvidenceConflictGraphRepository(pool))
 		runtimeTraceService = runtimetrace.NewService(postgres.NewEvidenceRepository(pool))
 	}
 
@@ -184,6 +190,8 @@ func main() {
 		InvestigationRunner: investigationRunService,
 		EvidenceLifecycleService: evidenceLifecycleService,
 		ClaimService: claimService,
+		NegativeKnowledgeService: negativeKnowledgeService,
+		EvidenceGraphService: evidenceGraphService,
 		Logger: logger,
 	})
 	server := &http.Server{

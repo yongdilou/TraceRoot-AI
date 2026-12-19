@@ -72,3 +72,14 @@ Autonomous root-cause analysis, complete project understanding, calibrated model
 - [x] Verify the complete investigation event hash chain when the full history is within the read cap; disclose truncated or broken histories.
 - [x] Add a capability-gated Vue dossier panel with interpretation limits.
 - [ ] Implement authenticated project-level access control before exposing dossiers outside a trusted local/private environment.
+
+
+## V1.9 Negative knowledge and evidence conflict graph
+- [x] Reuse the pre-existing negative_knowledge table; add a bounded statement field, same-project evidence junctions and a per-record append-only hash-linked event ledger.
+- [x] Create and list negative findings with explicit scope, conditions, evidence, expiry and invalidation conditions.
+- [x] Invalidate a finding by appending a reasoned event rather than rewriting the original record.
+- [x] Preserve legacy rows as LEGACY_UNAUDITED; do not retroactively grant provenance.
+- [x] Derive negative knowledge dependency freshness from linked evidence lifecycle and expiry at read time.
+- [x] Add a project-scoped read-only graph over explicit Claim conflicts and recorded CONTRADICTS links across Claims, Hypotheses and Hypothesis Tests.
+- [x] Expose evidence lifecycle/expiry freshness, content hashes and taint labels in graph evidence nodes.
+- [ ] Authenticated project-level access control, signed evidence attestations, and scheduled freshness reconciliation remain future work.

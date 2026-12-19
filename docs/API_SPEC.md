@@ -255,3 +255,21 @@ Returns a read-only, versioned consolidation of the investigation record, up to 
 The event ledger reports one of VERIFIED, BROKEN, NOT_VERIFIED_TRUNCATED, EMPTY, or UNAVAILABLE. VERIFIED checks sequence continuity, previous-event hashes and SHA-256 event digests across the complete returned stream. This is tamper-evident consistency metadata, not a digital signature, proof of actor identity, or proof that a source observation is true.
 
 The dossier does not write data, execute tools, infer root cause, resolve project-level conflicts, approve Claims, or promote hypothesis/test states. Hypothesis states and PASS/FAIL test outcomes remain recorded assessments. The route is enabled only when the existing hypothesis lifecycle and hypothesis-test repositories are available; run steps and the event ledger are included when their respective stores are configured. The response is marked Cache-Control: no-store.
+
+
+## Negative knowledge governance (V1.9)
+
+- POST /api/v1/projects/{projectID}/negative-knowledge
+- GET /api/v1/projects/{projectID}/negative-knowledge?limit=50&offset=0
+- POST /api/v1/projects/{projectID}/negative-knowledge/{id}/invalidate
+- GET /api/v1/projects/{projectID}/negative-knowledge/{id}/events?after=0&limit=50
+
+Create accepts one category (EXPECTED_BEHAVIOR, FALSE_POSITIVE, NOT_A_DEFECT, NOT_REPRODUCIBLE, ACCEPTED_RISK, INCONCLUSIVE, DUPLICATE), a bounded statement, JSON-object scope and conditions, 1–20 same-project ACTIVE evidence IDs with a required 10–2000 character explanation of how they support the exclusion, optional future RFC3339 expiry and invalidation conditions. Each record, evidence link and event is append-only. Invalidation appends an INVALIDATED event with a required reason; it does not overwrite the original record. Existing pre-V1.9 rows without events are returned as LEGACY_UNAUDITED, not retroactively trusted.
+
+List derives ACTIVE / EXPIRED / INVALIDATED / LEGACY_UNAUDITED from the current time and latest recorded event. Dependency status is CURRENT or STALE_DEPENDENCIES based on linked evidence lifecycle and expiry at read time. Evidence links are accepted only while ACTIVE but later lifecycle changes remain visible.
+
+## Evidence conflict graph and freshness (V1.9)
+
+- GET /api/v1/projects/{projectID}/evidence-conflicts?limit=250
+
+The read-only graph includes explicit project Claim conflicts and recorded CONTRADICTS relations from Claim, Hypothesis and Hypothesis Test evidence links. Evidence nodes include current lifecycle, expiry-derived freshness, content hash, source version and taint labels. The endpoint does not infer semantic contradictions or root causes. Results are bounded to 500 edges per response and set truncated=true when additional rows exist.
