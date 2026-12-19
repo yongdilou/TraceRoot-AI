@@ -5,8 +5,11 @@ type NegativeRecord={id:string;project_id:string;category:string;statement:strin
 type GraphNode={id:string;kind:string;label:string;status:string;content_hash?:string;evidence_type?:string;lifecycle_status?:string;freshness?:string;taint_labels?:string[];expires_at?:string;source_version?:string};
 type GraphEdge={id:string;source_node_id:string;target_node_id:string;relation_type:string;status:string;description?:string};
 type Graph={nodes:GraphNode[];edges:GraphEdge[];truncated:boolean;semantics:string[]};
+type ReconciliationItem={subject_kind:string;subject_id:string;subject_label:string;subject_status:string;relation_type:string;evidence_id:string;evidence_type:string;evidence_lifecycle_status:string;evidence_freshness:string;evidence_expires_at?:string;evidence_source_version?:string;source_assessment:string;source_path?:string;original_commit_sha?:string;compared_commit_sha?:string;captured_content_hash?:string;compared_content_hash?:string;reason_code:string;recommended_action:string};
+type ReconciliationReport={project_id:string;generated_at:string;items:ReconciliationItem[];returned_count:number;truncated:boolean;semantics:string[]};
 const props=defineProps<{projectId:string}>();
 const records=ref<NegativeRecord[]>([]),graph=ref<Graph|null>(null);
+const reconciliation=ref<ReconciliationReport|null>(null);
 const loading=ref(false),saving=ref(false),error=ref(""),message=ref("");
 const invalidationReasons=reactive<Record<string,string>>({});
 const draft=reactive({category:"FALSE_POSITIVE",statement:"",scope:"{}",conditions:"{}",owner:"",evidenceIDs:"",evidenceRationale:"",expiresAt:"",invalidationConditions:""});
@@ -24,12 +27,14 @@ async function load(){
  if(!props.projectId)return;
  loading.value=true;error.value="";
  try{
-  const [knowledge,conflicts]=await Promise.all([
+  const [knowledge,conflicts,review]=await Promise.all([
    request<{items:NegativeRecord[]}>(`/api/v1/projects/${props.projectId}/negative-knowledge?limit=100&offset=0`),
-   request<Graph>(`/api/v1/projects/${props.projectId}/evidence-conflicts?limit=250`)
+   request<Graph>(`/api/v1/projects/${props.projectId}/evidence-conflicts?limit=250`),
+   request<ReconciliationReport>(`/api/v1/projects/${props.projectId}/reconciliation?limit=100`)
   ]);
   records.value=knowledge.items??[];
   graph.value=conflicts;
+  reconciliation.value=review;
  }catch(e){error.value=e instanceof Error?e.message:"Knowledge governance data could not be loaded.";}
  finally{loading.value=false;}
 }
@@ -121,8 +126,33 @@ onMounted(load);
    <p v-else class="muted empty-state">No explicit Claim / Hypothesis / Test contradiction edges or project Claim conflicts were recorded.</p>
    <details v-if="graph" class="graph-semantics"><summary>Graph interpretation limits</summary><ul><li v-for="(note,i) in graph.semantics" :key="i">{{note}}</li></ul></details>
   </article>
+  <article class="panel reconciliation-panel">
+   <div class="section-heading"><div><span class="eyebrow">KNOWLEDGE RECONCILIATION / V2.0</span><h3>Pending revalidation · {{reconciliation?.returned_count??0}}</h3><span class="muted">Derived from explicit evidence links and indexed source snapshots; no knowledge records are changed.</span></div><span v-if="reconciliation?.truncated" class="tag warning">Truncated</span></div>
+   <div v-if="reconciliation?.items.length" class="conflict-edges">
+    <div v-for="item in reconciliation.items" :key="item.subject_kind+':'+item.subject_id+':'+item.evidence_id" class="conflict-edge">
+     <div class="knowledge-row"><span class="tag warning">{{item.reason_code}}</span><span class="tag">{{item.subject_kind}}</span><span class="tag">{{item.evidence_freshness}}</span></div>
+     <strong>{{item.subject_label}}</strong>
+     <p>{{item.recommended_action}}</p>
+     <div class="knowledge-meta">
+      <span>Assessment: {{item.subject_status}}</span><span>Relation: {{item.relation_type}}</span><span>Evidence: <code>{{item.evidence_id}}</code></span>
+     </div>
+     <div class="knowledge-meta" v-if="item.source_assessment!=='NOT_COMPARABLE'">
+      <span>Source: {{item.source_assessment}}</span>
+      <span v-if="item.original_commit_sha">Captured commit: <code>{{item.original_commit_sha}}</code></span>
+      <span v-if="item.compared_commit_sha">Compared commit: <code>{{item.compared_commit_sha}}</code></span>
+      <span v-if="item.source_path">Path: <code>{{item.source_path}}</code></span>
+     </div>
+     <div class="knowledge-meta" v-if="item.captured_content_hash||item.compared_content_hash">
+      <span v-if="item.captured_content_hash">Captured hash: <code>{{item.captured_content_hash}}</code></span>
+      <span v-if="item.compared_content_hash">Compared hash: <code>{{item.compared_content_hash}}</code></span>
+     </div>
+    </div>
+   </div>
+   <p v-else class="muted empty-state">No explicit dependency currently requires revalidation under the available lifecycle and indexed-source comparisons. This does not prove that every source is current.</p>
+   <details v-if="reconciliation" class="graph-semantics"><summary>Reconciliation interpretation limits</summary><ul><li v-for="(note,i) in reconciliation.semantics" :key="i">{{note}}</li></ul></details>
+  </article>
  </section>
 </template>
 <style scoped>
-.knowledge-governance{display:grid;gap:13px}.knowledge-governance .panel{margin:0}.knowledge-record{border-top:1px solid #263951;padding:13px 0;display:grid;gap:7px}.knowledge-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.knowledge-row strong{font-size:11px}.knowledge-record p,.conflict-edge p{font-size:11px;color:#aab9cc;line-height:1.6;margin:2px 0}.knowledge-meta{display:flex;gap:12px;flex-wrap:wrap;font-size:9px;color:#8294ad}.knowledge-meta code,.knowledge-evidence code{font:9px ui-monospace,monospace;color:#aab8ff;overflow-wrap:anywhere}.knowledge-evidence{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:7px;background:#0b1726;border-radius:5px;font-size:9px;color:#8294ad}.knowledge-evidence small{font-size:9px}.knowledge-invalidate{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:5px}.knowledge-warning{color:#f1c777!important}.conflict-edges{display:grid;gap:9px}.conflict-edge{display:grid;gap:6px;padding:11px;border:1px solid #293d57;border-radius:7px;background:#0b1726}.conflict-edge strong{font-size:10px;overflow-wrap:anywhere}.conflict-arrow{font-size:9px;color:#d1a65e;letter-spacing:.4px}.conflict-edge small{font-size:9px;color:#8294ad;overflow-wrap:anywhere}.graph-semantics{font-size:10px;color:#aab9cc;border-top:1px dashed #2b405b;padding-top:10px}.graph-semantics ul{line-height:1.6;padding-left:18px}@media(max-width:700px){.knowledge-invalidate{grid-template-columns:1fr}}
+.knowledge-governance{display:grid;gap:13px}.reconciliation-panel{border-color:#42516a}.knowledge-governance .panel{margin:0}.knowledge-record{border-top:1px solid #263951;padding:13px 0;display:grid;gap:7px}.knowledge-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.knowledge-row strong{font-size:11px}.knowledge-record p,.conflict-edge p{font-size:11px;color:#aab9cc;line-height:1.6;margin:2px 0}.knowledge-meta{display:flex;gap:12px;flex-wrap:wrap;font-size:9px;color:#8294ad}.knowledge-meta code,.knowledge-evidence code{font:9px ui-monospace,monospace;color:#aab8ff;overflow-wrap:anywhere}.knowledge-evidence{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:7px;background:#0b1726;border-radius:5px;font-size:9px;color:#8294ad}.knowledge-evidence small{font-size:9px}.knowledge-invalidate{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:5px}.knowledge-warning{color:#f1c777!important}.conflict-edges{display:grid;gap:9px}.conflict-edge{display:grid;gap:6px;padding:11px;border:1px solid #293d57;border-radius:7px;background:#0b1726}.conflict-edge strong{font-size:10px;overflow-wrap:anywhere}.conflict-arrow{font-size:9px;color:#d1a65e;letter-spacing:.4px}.conflict-edge small{font-size:9px;color:#8294ad;overflow-wrap:anywhere}.graph-semantics{font-size:10px;color:#aab9cc;border-top:1px dashed #2b405b;padding-top:10px}.graph-semantics ul{line-height:1.6;padding-left:18px}@media(max-width:700px){.knowledge-invalidate{grid-template-columns:1fr}}
 </style>

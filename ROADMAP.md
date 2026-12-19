@@ -83,3 +83,16 @@ Autonomous root-cause analysis, complete project understanding, calibrated model
 - [x] Add a project-scoped read-only graph over explicit Claim conflicts and recorded CONTRADICTS links across Claims, Hypotheses and Hypothesis Tests.
 - [x] Expose evidence lifecycle/expiry freshness, content hashes and taint labels in graph evidence nodes.
 - [ ] Authenticated project-level access control, signed evidence attestations, and scheduled freshness reconciliation remain future work.
+
+
+## V2.0 Knowledge reconciliation preview
+- [x] Add a bounded, read-only project preview over explicit Claim, Hypothesis, Hypothesis Test and Negative Knowledge evidence dependencies.
+- [x] Detect evidence lifecycle and expiry conditions without rewriting prior assessments.
+- [x] Compare commit-pinned Git evidence against the same repository/path in later indexed snapshots.
+- [x] Distinguish changed content, missing source path, incomplete snapshot, missing original baseline and no newer indexed baseline.
+- [x] Expose revalidation candidates and interpretation limits in the Vue governance panel.
+- [x] Add API/service tests for input bounds, response semantics and read-only preview wiring.
+- [ ] Register authoritative environment/deployment baselines and reconcile runtime-reported commit/deployment metadata against them.
+- [ ] Add diff-level impact analysis from changed files/symbols to linked claims and hypothesis tests.
+- [ ] Add authenticated reviewer actions for explicit revalidation decisions; no automatic state transitions are allowed.
+- [ ] Add scheduled read-only preview generation only after authentication, tenant authorization, retention and operator-notification controls exist.

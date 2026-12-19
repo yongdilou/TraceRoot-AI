@@ -30,6 +30,7 @@ import (
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/sourcecode"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/sourceindex"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/runtimetrace"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/reconciliation"
 )
 
 func main() {
@@ -95,6 +96,7 @@ func main() {
 	var runtimeTraceService *runtimetrace.Service
 	var negativeKnowledgeService *negativeknowledge.Service
 	var evidenceGraphService *evidencegraph.Service
+	var reconciliationService *reconciliation.Service
 	var investigationEventStore *postgres.InvestigationEventRepository
 	if pool != nil {
 		investigationStore := postgres.NewInvestigationRepository(pool)
@@ -104,6 +106,7 @@ func main() {
 		claimService = claimapp.NewService(postgres.NewClaimRepository(pool))
 		negativeKnowledgeService = negativeknowledge.NewService(postgres.NewNegativeKnowledgeRepository(pool))
 		evidenceGraphService = evidencegraph.NewService(postgres.NewEvidenceConflictGraphRepository(pool))
+		reconciliationService = reconciliation.NewService(postgres.NewReconciliationRepository(pool))
 		runtimeTraceService = runtimetrace.NewService(postgres.NewEvidenceRepository(pool))
 	}
 
@@ -192,6 +195,7 @@ func main() {
 		ClaimService: claimService,
 		NegativeKnowledgeService: negativeKnowledgeService,
 		EvidenceGraphService: evidenceGraphService,
+		ReconciliationService: reconciliationService,
 		Logger: logger,
 	})
 	server := &http.Server{

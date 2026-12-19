@@ -273,3 +273,14 @@ List derives ACTIVE / EXPIRED / INVALIDATED / LEGACY_UNAUDITED from the current 
 - GET /api/v1/projects/{projectID}/evidence-conflicts?limit=250
 
 The read-only graph includes explicit project Claim conflicts and recorded CONTRADICTS relations from Claim, Hypothesis and Hypothesis Test evidence links. Evidence nodes include current lifecycle, expiry-derived freshness, content hash, source version and taint labels. The endpoint does not infer semantic contradictions or root causes. Results are bounded to 500 edges per response and set truncated=true when additional rows exist.
+
+
+## Knowledge reconciliation preview (V2.0)
+
+- `GET /api/v1/projects/{projectID}/reconciliation?limit=100`
+
+Returns a bounded, read-only revalidation preview across explicit Claim, Hypothesis, Hypothesis Test and Negative Knowledge evidence links. The maximum limit is 200; the response includes `returned_count`, `truncated`, and interpretation semantics.
+
+For evidence lifecycle, the API flags non-ACTIVE evidence and evidence whose `expires_at` has passed. For `GIT_BLOB` evidence, it locates the exact original source snapshot and compares the same repository/path with the latest later indexed snapshot. It distinguishes changed content, a missing path in a complete newer snapshot, a partial snapshot that cannot be compared, a missing original snapshot, and the absence of a newer indexed snapshot. The last two conditions are UNKNOWN, not evidence of unchanged source.
+
+The API does not compare against a deployment registry because no authoritative deployment-baseline registry exists yet. A newer indexed commit is not assumed to be deployed. Non-Git evidence is assessed only for lifecycle and expiry; telemetry metadata is not independently treated as proof of the running binary. Only explicit persisted evidence links are traversed. No Claim, Hypothesis, test result, evidence lifecycle, or Negative Knowledge record is changed; new source captures and test assessments must be recorded through their separate governed workflows. The endpoint returns `Cache-Control: no-store`.

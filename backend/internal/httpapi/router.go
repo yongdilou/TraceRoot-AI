@@ -22,6 +22,7 @@ import (
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/sourcecode"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/sourceindex"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/runtimetrace"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/reconciliation"
 )
 
 type Dependencies struct {
@@ -39,6 +40,7 @@ type Dependencies struct {
 	ClaimService *claimapp.Service
 	NegativeKnowledgeService *negativeknowledge.Service
 	EvidenceGraphService *evidencegraph.Service
+	ReconciliationService *reconciliation.Service
 	Logger               *slog.Logger
 }
 
@@ -88,6 +90,7 @@ func NewRouter(deps Dependencies) *gin.Engine {
 	registerClaimRoutes(api, deps.ClaimService)
 	registerNegativeKnowledgeRoutes(api, deps.NegativeKnowledgeService)
 	registerEvidenceGraphRoutes(api, deps.EvidenceGraphService)
+	registerReconciliationRoutes(api, deps.ReconciliationService)
 	api.GET("/meta", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{
 			"name": "TraceRoot AI", "api_version": "v1", "release": "foundation",
@@ -128,6 +131,9 @@ func NewRouter(deps Dependencies) *gin.Engine {
 		if deps.EvidenceGraphService != nil && deps.EvidenceGraphService.Enabled() {
 			implemented = append(implemented, "evidence_conflict_graph_read", "evidence_dependency_freshness_read")
 		}
+		if deps.ReconciliationService != nil && deps.ReconciliationService.Enabled() {
+			implemented = append(implemented, "knowledge_reconciliation_preview", "read_only_evidence_revalidation_queue", "indexed_git_source_drift_detection")
+		}
 		if deps.EvidenceLifecycleService != nil && deps.EvidenceLifecycleService.Enabled() {
 			implemented = append(implemented, "evidence_lifecycle_transitions", "evidence_lifecycle_audit_timeline")
 		}
@@ -150,7 +156,7 @@ func NewRouter(deps Dependencies) *gin.Engine {
 			"implemented": implemented,
 			"planned": []string{
 				"git_mirror_ingestion", "cross_layer_semantic_code_graph", "requirement_reverse_engineering",
-				"autonomous_root_cause_reasoning", "scheduled_patrol", "knowledge_reconciliation",
+				"autonomous_root_cause_reasoning", "scheduled_patrol", "deployment_baseline_registry", "scheduled_knowledge_revalidation",
 			},
 			"note": "Planned capabilities are not represented as implemented functionality.",
 		})
