@@ -19,6 +19,7 @@ const (
 	ActorAgent     ActorType = "AGENT"
 	ActorSystem    ActorType = "SYSTEM"
 	ActorConnector ActorType = "CONNECTOR"
+	ActorAnonymous ActorType = "ANONYMOUS"
 )
 
 const (
@@ -28,6 +29,7 @@ const (
 	EventHypothesisStatus      EventType = "HYPOTHESIS_STATUS_CHANGED"
 	EventEvidenceAttached      EventType = "EVIDENCE_ATTACHED"
 	EventEvidenceInvalidated   EventType = "EVIDENCE_INVALIDATED"
+	EventEvidenceLifecycleChanged EventType = "EVIDENCE_LIFECYCLE_CHANGED"
 	EventConflictOpened        EventType = "CONFLICT_OPENED"
 	EventConflictResolved      EventType = "CONFLICT_RESOLVED"
 	EventReviewRequested       EventType = "REVIEW_REQUESTED"
@@ -35,6 +37,17 @@ const (
 	EventInvestigationComplete EventType = "INVESTIGATION_COMPLETED"
 	EventInvestigationUnknown  EventType = "INVESTIGATION_INCONCLUSIVE"
 	EventInvestigationBlocked  EventType = "INVESTIGATION_BLOCKED"
+	EventInvestigationRunStarted EventType = "INVESTIGATION_RUN_STARTED"
+	EventInvestigationRunInconclusive EventType = "INVESTIGATION_RUN_INCONCLUSIVE"
+	EventInvestigationRunBlocked EventType = "INVESTIGATION_RUN_BLOCKED"
+	EventToolStepSucceeded EventType = "TOOL_STEP_SUCCEEDED"
+	EventToolStepSkipped EventType = "TOOL_STEP_SKIPPED"
+	EventToolStepBlocked EventType = "TOOL_STEP_BLOCKED"
+	EventToolStepFailed EventType = "TOOL_STEP_FAILED"
+	EventToolStepTimedOut EventType = "TOOL_STEP_TIMED_OUT"
+	EventHypothesisTestCreated EventType = "HYPOTHESIS_TEST_CREATED"
+	EventHypothesisTestResultRecorded EventType = "HYPOTHESIS_TEST_RESULT_RECORDED"
+	EventHypothesisTestEvidenceAttached EventType = "HYPOTHESIS_TEST_EVIDENCE_ATTACHED"
 )
 
 var (
@@ -180,9 +193,12 @@ func validate(e Event) error {
 func validEventType(v EventType) bool {
 	switch v {
 	case EventInvestigationCreated, EventStatusChanged, EventHypothesisCreated, EventHypothesisStatus,
-		EventEvidenceAttached, EventEvidenceInvalidated, EventConflictOpened, EventConflictResolved,
+		EventEvidenceAttached, EventEvidenceInvalidated, EventEvidenceLifecycleChanged, EventConflictOpened, EventConflictResolved,
 		EventReviewRequested, EventReviewDecided, EventInvestigationComplete, EventInvestigationUnknown,
-		EventInvestigationBlocked:
+		EventInvestigationBlocked, EventInvestigationRunStarted, EventInvestigationRunInconclusive,
+		EventInvestigationRunBlocked, EventToolStepSucceeded, EventToolStepSkipped, EventToolStepBlocked,
+		EventToolStepFailed, EventToolStepTimedOut, EventHypothesisTestCreated,
+		EventHypothesisTestResultRecorded, EventHypothesisTestEvidenceAttached:
 		return true
 	default:
 		return false
@@ -191,7 +207,7 @@ func validEventType(v EventType) bool {
 
 func validActor(v ActorType) bool {
 	switch v {
-	case ActorHuman, ActorAgent, ActorSystem, ActorConnector:
+	case ActorHuman, ActorAgent, ActorSystem, ActorConnector, ActorAnonymous:
 		return true
 	default:
 		return false

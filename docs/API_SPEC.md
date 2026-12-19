@@ -24,17 +24,23 @@ Base path: `/api/v1`. JSON over HTTP. Accept/generate a request ID and return `X
 - `POST /api/v1/projects/{projectId}/investigations`: create a bounded human-submitted investigation intake record.
 - `GET /api/v1/investigations/{id}`: retrieve an intake record.
 - `GET /api/v1/investigations/{id}/events?after=0&limit=50`: retrieve the append-only event timeline in sequence order. `after` is an exclusive sequence cursor; `limit` defaults to 50 and is capped at 100. Each event includes its SHA-256 digest and previous-event digest.
+- `POST /api/v1/investigations/{id}/run`: manually trigger a deterministic bounded evidence-collection pass using only the saved anchors and budget.
+- `GET /api/v1/investigations/{id}/steps?limit=50&run_id={runId}`: retrieve append-only tool-step summaries; `run_id` is optional and scopes the results to one run.
+- `POST /api/v1/investigations/{id}/hypotheses/{hypothesisID}/tests`: create a discriminating-test definition with a stable test key and expected observations.
+- `PATCH /api/v1/investigations/{id}/hypotheses/{hypothesisID}/tests/{testID}/result`: record a test outcome once, with an explanatory note.
+- `POST /api/v1/investigations/{id}/hypotheses/{hypothesisID}/tests/{testID}/evidence`: attach ACTIVE project-scoped evidence to a test.
+- `GET /api/v1/investigations/{id}/hypotheses/{hypothesisID}/tests`: retrieve the bounded test and evidence manifest.
 
 ## Planned contracts (not yet implemented)
 
 The following contracts remain planned until handlers, persistence, authorization and tests are present:
 - Sources: `POST /repositories/{id}/sync`, `POST /projects/{id}/connections`, `POST /connections/{id}/test`.
 - Code: cross-layer semantic graph joins, accurate callers/callees, impact analysis, go/types and TypeScript compiler-backed resolution.
-- Requirements: requirement-analysis, requirements, claims and review endpoints.
+- Requirements: end-to-end requirement reverse engineering, automatic cross-layer requirement extraction and authenticated review workflows.
 - Logs: cross-service correlation, timeline aggregation and saved search endpoints.
-- Investigations: lifecycle actions, steps, hypotheses and report.
-- Governance: evidence, reanchor/invalidate, conflicts, negative knowledge and snapshots.
-- Patrol: schedule CRUD, manual run and run status.
+- Investigations: scheduled runs, autonomous root-cause reasoning, automatic hypothesis generation, cross-investigation orchestration and final diagnosis/report synthesis.
+- Governance: authenticated reviewer decisions, conflict resolution, negative-knowledge workflows and knowledge snapshots.
+- Patrol: schedule CRUD, recurring manual/automatic patrol and run status.
 
 ## Repository registration
 
@@ -176,3 +182,105 @@ The Trace Explorer groups returned spans by Trace ID, reconstructs parent/child 
 Unmatched data is retained with `UNRESOLVED` status; multiple candidates are `AMBIGUOUS`. A matched snapshot, Proto RPC or Gin route declaration is a correlation based on telemetry declarations and the commit-pinned index, not independent proof of deployed binary identity, actual handler execution or business meaning. The query endpoint requires a Trace ID or service name and returns at most 200 spans.
 
 The receiver has no built-in authentication or per-project authorization in this foundation. Keep it on a private network or behind an authenticated collector gateway; do not expose this endpoint directly to the public internet.
+
+
+## Claim revision lineage (V1.5)
+
+Create a successor revision without overwriting the prior Claim:
+
+`POST /api/v1/claims/{id}/revisions`
+
+Request body (all content fields are optional; at least one must change):
+
+```json
+{
+  "claim_type": "BUSINESS_RULE",
+  "statement": "The invoice total equals the sum of the active invoice lines.",
+  "scope": {"service": "invoice"},
+  "conditions": ["production"],
+  "change_reason": "Corrected after checking the persisted calculation path."
+}
+```
+
+The prior Claim is marked `SUPERSEDED` in the same transaction that creates the successor. The prior Approval and Validation states remain unchanged. The new revision starts as `UNKNOWN / DRAFT / NOT_TESTED`, points to its immediate predecessor through `supersedes_claim_id`, and emits immutable events on both Claim timelines. A Claim with an existing successor cannot be revised again; create the next revision from the latest Claim.
+
+A revision is a correction record, not an approval. Reviewer identity and approval decisions remain unavailable until authentication and authorization are implemented.
+
+
+## Bounded investigation evidence collection (V1.6)
+
+A manual evidence-collection pass can be triggered for an existing investigation:
+
+- `POST /api/v1/investigations/{id}/run`: starts one deterministic collection pass. The request body is not used; the runner reads only anchors and budgets saved on the investigation.
+- `GET /api/v1/investigations/{id}/steps?limit=50&run_id={runId}`: returns append-only step summaries. The optional `run_id` limits results to one run.
+
+Optional `input_anchors` fields for the fixed collection plan:
+
+- `trace_id`: exact, non-zero 32-character hex Trace ID for runtime span retrieval.
+- `log_index`, `log_from`, `log_to`: must be supplied together; one concrete lowercase index and an explicit RFC3339 time window no wider than seven days. At least one supported correlation anchor must also be present.
+- `repository_id`, `commit_sha`, `symbol_key`: must be supplied together; the repository must belong to the investigation's project, the commit must be a full SHA, and the symbol key must be exact.
+- `request_id`, `business_id`, `service`, `deployment_id`, `environment`: typed correlation fields. Arbitrary Elasticsearch DSL, URLs, SQL, shell commands and Git commands are not accepted.
+
+The fixed plan may retrieve at most 100 runtime spans, 50 log hits, one static call chain (depth 6 / 50 nodes), and three read-only source files chosen only from paths returned by that call chain. Every tool call produces an append-only `investigation_steps` row and an event entry in the investigation hash chain. Each step and its event-ledger entry are committed atomically.
+
+The run has a unique `run_id`; use it to distinguish concurrent or historical runs. Connector work is bounded by the effective duration cap (at most 25 seconds), and external connector calls consume the stored `max_queries` budget. This deterministic V1.6 path invokes no language model, so token usage is zero. Missing anchors and unconfigured sources are recorded as `SKIPPED` or `BLOCKED`, while source failures and timeouts are recorded explicitly.
+
+A completed collection is reported as `INCONCLUSIVE` with `causal_conclusion=NOT_EVALUATED`. It does not infer root cause, manufacture hypotheses, attach SUPPORTS/CONTRADICTS judgments, promote Claims, or resolve conflicts. Hypothesis assessment, Claim changes and reviewer decisions remain separate governed actions. Autonomous causal reasoning and scheduled patrol are not implemented.
+
+Authentication and per-project API authorization are not yet complete. Keep the API on a private/local network or behind an authenticated gateway; do not publicly expose it.
+
+
+## Hypothesis test lifecycle (V1.7)
+
+A hypothesis can contain named discriminating-test records. The API records a test definition, one outcome and the evidence observed during that test. It does not automatically infer what the outcome means for the hypothesis.
+
+- `POST /api/v1/investigations/{id}/hypotheses/{hypothesisID}/tests`: create a definition with `test_key`, `test_kind`, `proposition`, optional `expected_if_true`, `expected_if_false` and optional JSON-object `method`. New tests start as `NOT_RUN`.
+- `PATCH /api/v1/investigations/{id}/hypotheses/{hypothesisID}/tests/{testID}/result`: record `PASS`, `FAIL`, `INCONCLUSIVE`, `BLOCKED` or `STALE`, with a required 10-2000 character `result_note`. Only one result can be recorded; a rerun/correction requires a new `test_key`.
+- `POST /api/v1/investigations/{id}/hypotheses/{hypothesisID}/tests/{testID}/evidence`: attach an ACTIVE evidence record using `evidence_id`, `relation_type` (`SUPPORTS`, `CONTRADICTS`, `CONTEXTUALIZES`, `OBSERVED_DURING`) and a rationale.
+- `GET /api/v1/investigations/{id}/hypotheses/{hypothesisID}/tests`: read test outcomes and evidence links.
+
+Test kinds: `LOG_QUERY`, `TRACE_CORRELATION`, `SOURCE_INSPECTION`, `STATIC_ANALYSIS`, `DEPLOYMENT_CHECK`, `REPRODUCTION`, `HUMAN_REVIEW`, `OTHER`. The kind is descriptive metadata and does not execute the method object. Every result actor is stored as `ANONYMOUS` until authentication exists.
+
+Test definitions cannot be rewritten, result records are single-write, and test-evidence links are append-only. Each write and its corresponding Investigation hash-chain event are committed in one transaction. Only ACTIVE same-project evidence can be attached.
+
+PASS/FAIL is the outcome of the declared test proposition only. It does not automatically change hypothesis status, create or promote a Claim, approve a business rule, or establish deployed behavior. Hypothesis assessment and Claim governance remain separate, explicit actions.
+
+
+## Investigation evidence dossier (V1.8)
+
+GET /api/v1/investigations/{id}/dossier
+
+Returns a read-only, versioned consolidation of the investigation record, up to 100 hypotheses, up to 100 tests per hypothesis, linked evidence provenance, up to 100 collection steps grouped by run ID, and up to 1,000 audit events. The response declares truncation where a configured read cap is reached. Collection evidence IDs found only in step summaries are references; they are not represented as full evidence records unless a hypothesis or test link provides the metadata.
+
+The event ledger reports one of VERIFIED, BROKEN, NOT_VERIFIED_TRUNCATED, EMPTY, or UNAVAILABLE. VERIFIED checks sequence continuity, previous-event hashes and SHA-256 event digests across the complete returned stream. This is tamper-evident consistency metadata, not a digital signature, proof of actor identity, or proof that a source observation is true.
+
+The dossier does not write data, execute tools, infer root cause, resolve project-level conflicts, approve Claims, or promote hypothesis/test states. Hypothesis states and PASS/FAIL test outcomes remain recorded assessments. The route is enabled only when the existing hypothesis lifecycle and hypothesis-test repositories are available; run steps and the event ledger are included when their respective stores are configured. The response is marked Cache-Control: no-store.
+
+
+## Negative knowledge governance (V1.9)
+
+- POST /api/v1/projects/{projectID}/negative-knowledge
+- GET /api/v1/projects/{projectID}/negative-knowledge?limit=50&offset=0
+- POST /api/v1/projects/{projectID}/negative-knowledge/{id}/invalidate
+- GET /api/v1/projects/{projectID}/negative-knowledge/{id}/events?after=0&limit=50
+
+Create accepts one category (EXPECTED_BEHAVIOR, FALSE_POSITIVE, NOT_A_DEFECT, NOT_REPRODUCIBLE, ACCEPTED_RISK, INCONCLUSIVE, DUPLICATE), a bounded statement, JSON-object scope and conditions, 1–20 same-project ACTIVE evidence IDs with a required 10–2000 character explanation of how they support the exclusion, optional future RFC3339 expiry and invalidation conditions. Each record, evidence link and event is append-only. Invalidation appends an INVALIDATED event with a required reason; it does not overwrite the original record. Existing pre-V1.9 rows without events are returned as LEGACY_UNAUDITED, not retroactively trusted.
+
+List derives ACTIVE / EXPIRED / INVALIDATED / LEGACY_UNAUDITED from the current time and latest recorded event. Dependency status is CURRENT or STALE_DEPENDENCIES based on linked evidence lifecycle and expiry at read time. Evidence links are accepted only while ACTIVE but later lifecycle changes remain visible.
+
+## Evidence conflict graph and freshness (V1.9)
+
+- GET /api/v1/projects/{projectID}/evidence-conflicts?limit=250
+
+The read-only graph includes explicit project Claim conflicts and recorded CONTRADICTS relations from Claim, Hypothesis and Hypothesis Test evidence links. Evidence nodes include current lifecycle, expiry-derived freshness, content hash, source version and taint labels. The endpoint does not infer semantic contradictions or root causes. Results are bounded to 500 edges per response and set truncated=true when additional rows exist.
+
+
+## Knowledge reconciliation preview (V2.0)
+
+- `GET /api/v1/projects/{projectID}/reconciliation?limit=100`
+
+Returns a bounded, read-only revalidation preview across explicit Claim, Hypothesis, Hypothesis Test and Negative Knowledge evidence links. The maximum limit is 200; the response includes `returned_count`, `truncated`, and interpretation semantics.
+
+For evidence lifecycle, the API flags non-ACTIVE evidence and evidence whose `expires_at` has passed. For `GIT_BLOB` evidence, it locates the exact original source snapshot and compares the same repository/path with the latest later indexed snapshot. It distinguishes changed content, a missing path in a complete newer snapshot, a partial snapshot that cannot be compared, a missing original snapshot, and the absence of a newer indexed snapshot. The last two conditions are UNKNOWN, not evidence of unchanged source.
+
+The API does not compare against a deployment registry because no authoritative deployment-baseline registry exists yet. Snapshot ordering uses indexing-record creation time only; the schema does not establish Git parent ancestry or branch membership, so a candidate from another branch must be checked manually. A later indexed commit is not assumed to be deployed. Non-Git evidence is assessed only for lifecycle and expiry; telemetry metadata is not independently treated as proof of the running binary. Only explicit persisted evidence links are traversed. No Claim, Hypothesis, test result, evidence lifecycle, or Negative Knowledge record is changed; new source captures and test assessments must be recorded through their separate governed workflows. The endpoint returns `Cache-Control: no-store`.
