@@ -70,6 +70,11 @@ func BuildDerivedProvenance(
 	additionalTaintLabels ...string,
 ) (Provenance, error) {
 	sourceLocator = strings.TrimSpace(sourceLocator)
+	for _, label := range additionalTaintLabels {
+		if len(strings.TrimSpace(label)) > 128 {
+			return Provenance{}, ErrInvalidDerivation
+		}
+	}
 	transformation.Kind = strings.ToUpper(strings.TrimSpace(transformation.Kind))
 	transformation.Version = strings.TrimSpace(transformation.Version)
 	transformation.Description = strings.TrimSpace(transformation.Description)
