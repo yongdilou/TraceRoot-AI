@@ -133,6 +133,46 @@ func (r *ProjectAccessRepository) ListProjectMembers(ctx context.Context, projec
 	return items, rows.Err()
 }
 
+// ListProjectMembershipEvents returns the immutable audit history for one member.
+func (r *ProjectAccessRepository) ListProjectMembershipEvents(
+	ctx context.Context, projectID, subject string, limit int,
+) ([]projectaccess.MembershipEvent, error) {
+	if r == nil || r.db == nil {
+		return nil, errors.New("project access repository is not configured")
+	}
+	if !projectAccessUUIDPattern.MatchString(projectID) ||
+		!validMembershipSubject(subject) || limit < 1 || limit > 100 {
+		return nil, ErrProjectMembershipInvalid
+	}
+	rows, err := r.db.Query(ctx, `
+		SELECT id::text, project_id::text, subject, event_type,
+		       COALESCE(previous_role, ''), COALESCE(new_role, ''),
+		       COALESCE(previous_status, ''), COALESCE(new_status, ''),
+		       actor_subject, occurred_at
+		FROM project_membership_events
+		WHERE project_id = $1 AND subject = $2
+		ORDER BY occurred_at DESC, id DESC
+		LIMIT $3
+	`, projectID, subject, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := make([]projectaccess.MembershipEvent, 0)
+	for rows.Next() {
+		var item projectaccess.MembershipEvent
+		if err := rows.Scan(
+			&item.ID, &item.ProjectID, &item.Subject, &item.EventType,
+			&item.PreviousRole, &item.NewRole, &item.PreviousStatus, &item.NewStatus,
+			&item.ActorSubject, &item.OccurredAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}
+
 func (r *ProjectAccessRepository) UpsertProjectMember(
 	ctx context.Context,
 	projectID, actorSubject, targetSubject, role, requesterRole string,
