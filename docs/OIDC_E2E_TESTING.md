@@ -11,6 +11,7 @@ The suite verifies:
 - The exact API issuer/audience/expiry checks through the Go RFC 7662 introspection client.
 - Bearer-token delivery from the SPA to protected API routes.
 - System-admin project creation, automatic OWNER assignment, and member grant.
+- ADMIN may grant ordinary roles but cannot grant OWNER or modify an existing OWNER; VIEWER cannot mutate project membership.
 - Viewer project isolation and denial of member administration.
 - IdP outage returns 503 without clearing a valid browser session.
 - Revocation makes introspection inactive; the next API request returns 401 and the SPA clears the rejected session.
