@@ -10,6 +10,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/investigation"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/authn"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/projectaccess"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/negativeknowledge"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/evidencegraph"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/investigationrunner"
@@ -29,6 +31,9 @@ import (
 
 type Dependencies struct {
 	DB                   *pgxpool.Pool
+	Authenticator        authn.Authenticator
+	ProjectAccess        projectaccess.Store
+	SystemAdminSubjects  []string
 	ProjectService       *project.Service
 	RepositoryService    *repository.Service
 	CodeReadService      *sourcecode.Service
@@ -78,7 +83,9 @@ func NewRouter(deps Dependencies) *gin.Engine {
 	})
 
 	api := router.Group("/api/v1")
+	api.Use(AuthenticationAndAuthorization(deps.Authenticator, deps.ProjectAccess, deps.SystemAdminSubjects))
 	registerProjectRoutes(api, deps.ProjectService)
+	registerProjectMemberRoutes(api, deps.ProjectAccess)
 	registerRepositoryRoutes(api, deps.RepositoryService)
 	registerCodeRoutes(api, deps.CodeReadService)
 	registerCodeIndexRoutes(api, deps.CodeIndexService)
