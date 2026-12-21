@@ -11,10 +11,15 @@ The suite verifies:
 - The exact API issuer/audience/expiry checks through the Go RFC 7662 introspection client.
 - Bearer-token delivery from the SPA to protected API routes.
 - System-admin project creation, automatic OWNER assignment, and member grant.
+- Full real-API role matrix for OWNER, ADMIN, INVESTIGATOR, VIEWER, and INGESTOR across project read, repository write, OTLP ingest, and member administration.
+- Cross-project detail access is denied and project listings remain membership-scoped for every role.
 - ADMIN may grant ordinary roles but cannot grant OWNER or modify an existing OWNER; VIEWER cannot mutate project membership.
-- Viewer project isolation and denial of member administration.
+- Membership revocation takes effect on the very next protected request, without waiting for access-token expiry.
 - IdP outage returns 503 without clearing a valid browser session.
 - Revocation makes introspection inactive; the next API request returns 401 and the SPA clears the rejected session.
+- The five-role permission matrix is exercised against live protected endpoints: project read, repository creation, OTLP trace ingest, and member listing.
+- A second project has no memberships for the role fixtures; direct project reads are forbidden and membership-scoped project listings do not disclose it.
+- Revoking a Viewer membership is checked with the same still-valid token; its next project request is denied immediately.
 
 ## Components
 
