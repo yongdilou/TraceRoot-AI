@@ -26,7 +26,7 @@ func (f *fakeNegativeKnowledgeRepository) ListEvents(context.Context,string,stri
 func TestNegativeKnowledgeRoutesCreateAndInvalidate(t *testing.T){
 	gin.SetMode(gin.TestMode)
 	repo:=&fakeNegativeKnowledgeRepository{}
-	router:=NewRouter(Dependencies{NegativeKnowledgeService:negativeknowledge.NewService(repo)})
+	router:=newTestRouter(Dependencies{NegativeKnowledgeService:negativeknowledge.NewService(repo)})
 	projectID:="d9428888-122b-4c91-b2c5-7e4f2e7f4c11"
 	recordID:="a1a18888-122b-4c91-b2c5-7e4f2e7f4c11"
 	body:=`{"category":"FALSE_POSITIVE","statement":"The cache fallback is not responsible for this mismatch.","scope":{"service":"invoice"},"evidence_ids":["c3c38888-122b-4c91-b2c5-7e4f2e7f4c33"],"evidence_rationale":"This pinned trace shows the request bypassed the candidate branch.","invalidation_conditions":["A new deployed commit changes the branch."]}`
@@ -44,7 +44,7 @@ func TestNegativeKnowledgeRoutesCreateAndInvalidate(t *testing.T){
 
 func TestNegativeKnowledgeRoutesAreCapabilityGated(t *testing.T){
 	gin.SetMode(gin.TestMode)
-	router:=NewRouter(Dependencies{})
+	router:=newTestRouter(Dependencies{})
 	rec:=httptest.NewRecorder()
 	req:=httptest.NewRequest(http.MethodGet,"/api/v1/projects/d9428888-122b-4c91-b2c5-7e4f2e7f4c11/negative-knowledge",nil)
 	router.ServeHTTP(rec,req)
