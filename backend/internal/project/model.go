@@ -37,6 +37,7 @@ func (in CreateInput) NormalizeAndValidate() (CreateInput, error) {
 	in.Key = strings.TrimSpace(strings.ToLower(in.Key))
 	in.Name = strings.TrimSpace(in.Name)
 	in.Description = strings.TrimSpace(in.Description)
+	in.CreatedBySubject = strings.TrimSpace(in.CreatedBySubject)
 	if !keyPattern.MatchString(in.Key) {
 		return in, fmt.Errorf("%w: key must be 2-63 lowercase letters, digits, '_' or '-'", ErrInvalid)
 	}
