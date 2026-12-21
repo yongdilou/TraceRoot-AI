@@ -103,6 +103,8 @@ jobs:
             echo "Applying $migration"
             psql -v ON_ERROR_STOP=1 -f "$migration"
           done
+      - name: Prepare Go module sums
+        run: cd backend && go mod tidy
       - name: Build API
         run: cd backend && go build -o "$RUNNER_TEMP/traceroot-api" ./cmd/api
       - name: Start authenticated API against the test database
