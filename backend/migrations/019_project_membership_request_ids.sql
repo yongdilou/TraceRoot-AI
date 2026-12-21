@@ -4,6 +4,10 @@
 ALTER TABLE project_membership_events
     ADD COLUMN IF NOT EXISTS request_id TEXT;
 
+CREATE INDEX IF NOT EXISTS idx_project_membership_events_request_id
+    ON project_membership_events(request_id, occurred_at DESC)
+    WHERE request_id IS NOT NULL;
+
 DO $traceroot_membership_event_request_id_constraint$
 BEGIN
     IF NOT EXISTS (
