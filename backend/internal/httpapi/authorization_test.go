@@ -72,11 +72,11 @@ func (s *testProjectAccessStore) ListProjectMembershipEvents(_ context.Context, 
 	s.membershipEventCalls++
 	return s.membershipEvents, nil
 }
-func (s *testProjectAccessStore) UpsertProjectMember(_ context.Context, _, _, _, _, _ string) (projectaccess.Membership, error) {
+func (s *testProjectAccessStore) UpsertProjectMember(_ context.Context, _, _, _, _, _, _ string) (projectaccess.Membership, error) {
 	s.upsertCalls++
 	return projectaccess.Membership{}, nil
 }
-func (s *testProjectAccessStore) RevokeProjectMember(_ context.Context, _, _, _, _ string) error {
+func (s *testProjectAccessStore) RevokeProjectMember(_ context.Context, _, _, _, _, _ string) error {
 	s.revokeCalls++
 	return nil
 }
