@@ -25,7 +25,38 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - run: cd frontend && npm install
+      - run: cd frontend && npm ci
+      - name: Audit frontend dependency advisories
+        run: |
+          cd frontend
+          audit_status=0
+          npm audit --json > "$RUNNER_TEMP/npm-audit.json" || audit_status=$?
+          node - "$RUNNER_TEMP/npm-audit.json" <<'NODE'
+          const fs = require("node:fs");
+          const report = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+          const counts = report.metadata?.vulnerabilities ?? {};
+          console.log("npm audit counts:", JSON.stringify(counts));
+          for (const [name, item] of Object.entries(report.vulnerabilities ?? {})) {
+            const via = (item.via ?? []).map(entry =>
+              typeof entry === "string" ? entry : entry.title + " (" + entry.range + ")"
+            ).join("; ");
+            console.log(
+              name + " | severity=" + item.severity +
+              " | direct=" + item.isDirect +
+              " | range=" + item.range +
+              " | fixAvailable=" + JSON.stringify(item.fixAvailable) +
+              " | advisories=" + via
+            );
+          }
+          if ((counts.high ?? 0) > 0 || (counts.critical ?? 0) > 0) {
+            console.error("High or critical frontend dependency advisories must be fixed.");
+            process.exit(1);
+          }
+          NODE
+          if [ "$audit_status" -gt 1 ]; then
+            echo "npm audit could not complete (exit $audit_status)." >&2
+            exit "$audit_status"
+          fi
       - run: cd frontend && npm run build
 
   postgres-migrations:
