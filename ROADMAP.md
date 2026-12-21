@@ -126,3 +126,10 @@ Autonomous root-cause analysis, complete project understanding, calibrated model
 - [x] Add a partial reverse-traversal index, migration assertion, backend service/HTTP tests, API documentation and baseline workbench visualization.
 - [ ] Add an authenticated reviewer decision workflow and append-only revalidation records. Actor identity and decision authority must remain explicit; unauthenticated actions cannot be labelled verified human review.
 - [ ] Implement trusted deployment/build attestations with issuer identity, verification policy, trust-root rotation, replay protection and revocation before upgrading baseline trust.
+
+## V5.0 engineering integration status
+
+The current repository branch already contains a working foundation and a substantial
+set of versioned implementation slices. The full V5.0 product is not complete. See
+[the V5.0 implementation baseline](docs/V5_IMPLEMENTATION_BASELINE.md) for verified
+implemented/partial/planned boundaries, phase gates and golden-case acceptance criteria.

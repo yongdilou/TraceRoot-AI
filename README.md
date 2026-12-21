@@ -71,3 +71,34 @@ Business source systems are read-only. Initial versions do not modify business d
 ## Optional Elasticsearch setup
 
 Set `ES_BASE_URL`, `ES_ALLOWED_INDEX_PATTERNS`, and either a read-only `ES_API_KEY` or the `ES_USERNAME` / `ES_PASSWORD` pair in the local `.env`. The base URL must be an origin (no embedded credentials/path/query); use a least-privilege Elasticsearch account. The log search API remains disabled unless PostgreSQL evidence persistence is available.
+
+## V5.0 implementation baseline (2026-12-21)
+
+This repository has working, bounded implementation slices. The current code and the
+capability endpoint are authoritative for runtime availability; this document and the
+V5.0 blueprint do not convert planned functions into shipped behavior.
+
+- Project/repository registry and project-scoped membership RBAC are implemented.
+- Browser OIDC Authorization Code + PKCE and backend OAuth2 token introspection are
+  implemented; production IdP compatibility and deployment acceptance are still required.
+- ES search is an allowlisted, bounded, read-only connector. The credential itself must
+  also be restricted to read-only indices. Integration against a real ES 7.7.1 cluster
+  remains an acceptance item.
+- Git source access and indexing are pinned to registered repositories and full commit
+  SHAs. Mirror ingestion is operator-managed; no remote clone/fetch is performed by API.
+- The structural index includes bounded Go AST/go-types analysis, Gin route candidates,
+  conservative Vue/TS/JS scanning and typed unresolved edges. It is not a complete
+  TypeScript compiler or whole-system semantic graph.
+- Investigation intake, append-only event/step ledgers, hypotheses, evidence relations,
+  discriminating-test records, dossier, Claims, evidence lifecycle, negative knowledge,
+  conflict graph, deployment declarations and read-only reconciliation/impact previews
+  are available as bounded slices.
+- The V1.6 runner performs deterministic evidence collection only. It does not generate
+  causal conclusions, execute tests, choose a root cause or auto-promote Claims.
+- Scheduled patrol, automated Git mirror ingestion, full requirement reverse engineering,
+  LLM causal synthesis, authenticated reviewer decisions, signed deployment attestation,
+  asynchronous workers/scheduler and immutable whole-system knowledge snapshot publication
+  are not yet complete.
+
+See `docs/V5_IMPLEMENTATION_BASELINE.md` for the phase-by-phase acceptance matrix and
+the difference between shipped, partial and planned capabilities.

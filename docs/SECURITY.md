@@ -70,3 +70,17 @@ These controls are defense in depth, not a substitute for identity and project a
 Hypothesis test definitions and outcomes are records of declared propositions and reported observations; the API does not execute the `method` JSON object as a command or tool invocation. Definitions cannot be rewritten. A result may be recorded once from `NOT_RUN` to a terminal outcome and requires an explanatory note; a rerun or correction must use a new test key. Test rows and test-evidence links cannot be deleted or rewritten.
 
 All result actors are stored as `ANONYMOUS` while authentication is absent. A test kind such as `HUMAN_REVIEW` is only a category, not proof that a verified human performed the review. PASS/FAIL does not change hypothesis status or Claim epistemic/approval/validation state. Test evidence must be ACTIVE and in the same project; its content hash, lifecycle status and taint labels are exposed in the evidence manifest. The relation describes how evidence relates to the test, not a truth assertion.
+
+## V5.0 release gates
+
+Before deployment beyond a private test environment, require: live identity-provider
+acceptance; HTTPS and reverse-proxy review; secret-manager integration and rotation;
+a real ES 7.7.1 read-only-account test; operator-controlled read-only mirror provisioning;
+database backup/restore and migration rehearsal; tenant-isolation adversarial tests;
+evidence export/retention review; rate/concurrency limits; vulnerability scanning; and
+incident-response/audit verification.
+
+The frontend and API use OIDC/introspection and project membership checks in the current
+integration branch, but this is not a security certification. OTLP ingress uses a
+project selector plus API authorization and must remain behind an authenticated collector
+boundary when exposed.

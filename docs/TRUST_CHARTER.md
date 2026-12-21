@@ -38,3 +38,12 @@ Create Conflict → identify impacted claims/tests/reports/suppressions → mark
 
 ## Success measures
 Traceability, unsupported assertion rate, conflict detection, stale knowledge exposure, unknown calibration, correction latency, downstream invalidation coverage and Knowledge Correction Cost. Do not optimize merely for fewer UNKNOWN results or more reports.
+
+## V5.0 operational rule
+
+Never turn an implementation trace, test record, hash, human approval label or model
+summary into stronger evidence than its provenance supports. Hashes detect content
+changes; they do not attest who created the content. Request IDs correlate records; they
+do not prove common causality. Static call edges describe possible code relationships;
+they do not prove runtime execution. A PASS record is an observed test outcome, not proof
+of a business rule.

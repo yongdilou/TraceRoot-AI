@@ -337,3 +337,15 @@ Crucially, transitive reachability remains a code-structure observation. It does
 ### Trust and authentication boundary
 
 V2.3 does not accept user-supplied signature strings or unsigned attestations as trusted deployment proof. Existing manual declarations remain `ANONYMOUS_DECLARATION`; OTel observations remain `UNVERIFIED_TELEMETRY`. Authenticated deployment proof is still unimplemented until an issuer identity, signature verification, trust-root/identity policy, certificate or key rotation, replay protection, and auditable revocation/expiry model are established.
+
+## API capability governance
+
+The implemented endpoints are the routes registered by the current API process, as
+reported by `GET /api/v1/capabilities`. All other endpoints in the V5 target design are
+planned contracts until a handler, persistence implementation, authorization rule,
+migration and tests exist.
+
+A successful evidence collection run means evidence was collected, not that the cause
+was established. Hypothesis test results are recorded observations; they do not
+automatically transition hypotheses or Claims. Reconciliation and impact APIs are
+read-only previews and must not mutate knowledge state.

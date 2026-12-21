@@ -43,3 +43,20 @@ SUPPORTS, CONTRADICTS, QUALIFIES, DERIVED_FROM, CALLS, IMPLEMENTS, PRECEDES, SAM
 Evidence expiry changes lifecycle and triggers downstream impact evaluation. Claim revisions are append-only; current view points to a revision but prior revisions remain queryable. Reports store evidence manifests and snapshot references.
 
 Initial schema: `backend/migrations/001_initial.sql`. Later migrations are additive and reversible where practical, including `003_repository_registry_indexes.sql`, `004_code_index.sql` and `005_go_type_resolution.sql`.
+
+## V5.0 data-model implementation boundary
+
+Current migrations implement projects, repositories, source snapshots/files/symbols/typed
+edges, runtime traces, investigations/events/steps, hypotheses/tests, evidence lifecycle,
+Claims/revisions/conflicts, negative knowledge, deployment baselines, code impact,
+evidence derivation lineage, memberships and request correlation.
+
+The following target entities remain future work unless a migration and tested repository
+implementation are added: project boundary charter versioning; service/index/environment
+registry completeness; first-class business/process graph; full immutable Knowledge
+Snapshot manifest; persisted patrol schedule/run/checkpoint/anomaly fingerprint; atomic
+reconciliation jobs/outbox; calibrated confidence assessments; explicit authenticated
+review decisions and correction propagation to reports/tests/suppressions.
+
+Additive migrations must preserve old evidence and claim revisions. Do not reinterpret
+legacy rows as reviewed or trusted; retain their legacy provenance status.
