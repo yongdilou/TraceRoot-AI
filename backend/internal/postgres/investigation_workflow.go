@@ -85,7 +85,7 @@ func(r *InvestigationWorkflowRepository)CreateHypothesisTest(ctx context.Context
  &item.ResultStatus,&item.Method,&item.PerformedByType,&item.PerformedBy,&item.CreatedAt)
  if err!=nil{return investigation.HypothesisTest{},err}
  payload,_:=json.Marshal(map[string]any{"test_id":item.ID,"hypothesis_id":item.HypothesisID,"test_key":item.TestKey,"test_kind":item.TestKind})
- if _,err=appendInvestigationEventTx(ctx,tx,investigationID,investigationevent.EventStatusChanged,
+ if _,err=appendInvestigationEventTx(ctx,tx,investigationID,investigationevent.EventHypothesisTestCreated,
  investigationevent.ActorType(in.PerformedByType),in.PerformedBy,"",item.HypothesisID,payload);err!=nil{return investigation.HypothesisTest{},err}
  if err=tx.Commit(ctx);err!=nil{return investigation.HypothesisTest{},err};return item,nil
 }
