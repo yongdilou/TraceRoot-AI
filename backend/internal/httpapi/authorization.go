@@ -85,11 +85,23 @@ func AuthenticationAndAuthorization(
 			c.Next()
 			return
 		}
-		if route == "/api/v1/projects" {
+		if route == "/api/v1/projects" && c.Request.Method == http.MethodPost {
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": gin.H{
 				"code": "SYSTEM_ADMIN_REQUIRED",
-				"message": "Creating or listing all projects requires a configured system administrator.",
+				"message": "Creating projects requires a configured system administrator.",
 			}})
+			return
+		}
+		if route == "/api/v1/projects" && c.Request.Method == http.MethodGet {
+			if access == nil {
+				c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{"error": gin.H{
+					"code": "PROJECT_AUTHORIZATION_NOT_CONFIGURED",
+					"message": "Project membership listing is unavailable.",
+				}})
+				return
+			}
+			c.Set("project_role", "PROJECT_MEMBER_LIST")
+			c.Next()
 			return
 		}
 		if access == nil {
