@@ -216,4 +216,52 @@ func TestProjectRolePermissionMatrix(t *testing.T) {
 	}
 }
 
+func TestMembershipAdministratorsCanManageMembers(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	store := &testProjectAccessStore{
+		roles: map[string]string{authzTestProjectID + "|owner-1": "OWNER"},
+	}
+	router := NewRouter(Dependencies{
+		Authenticator: subjectTestAuthenticator{subject: "owner-1"},
+		ProjectAccess: store,
+	})
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPut, "/api/v1/projects/"+authzTestProjectID+"/members/new-user", strings.NewReader("{\\"role\\":\\"INVESTIGATOR\\"}"))
+	req.Header.Set("Authorization", "Bearer valid-test-token")
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("owner membership update should succeed, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if store.upsertCalls != 1 {
+		t.Fatalf("expected one membership upsert, got %d", store.upsertCalls)
+	}
+}
+
+func TestProjectListIsScopedToAuthenticatedMemberships(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	store := &testProjectAccessStore{
+		projectSummaries: []projectaccess.ProjectSummary{{
+			ID: authzTestProjectID, Key: "member-project", Name: "Member Project", Status: "ACTIVE",
+		}},
+	}
+	router := NewRouter(Dependencies{
+		Authenticator: subjectTestAuthenticator{subject: "viewer-1"},
+		ProjectAccess: store,
+		ProjectService: project.NewService(&projectMemoryStore{}),
+	})
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/projects?limit=20&offset=0", nil)
+	req.Header.Set("Authorization", "Bearer valid-test-token")
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("membership project list should succeed, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if store.listedSubject != "viewer-1" {
+		t.Fatalf("project list was not scoped to verified subject: %q", store.listedSubject)
+	}
+	if !strings.Contains(rec.Body.String(), "member-project") {
+		t.Fatalf("membership project missing from list response: %s", rec.Body.String())
+	}
+}
+
 var _ = errors.Is
