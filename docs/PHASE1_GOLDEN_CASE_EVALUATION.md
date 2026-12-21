@@ -41,6 +41,10 @@ and never changes an approval or validation state.
 3. A production-linked conclusion requires a full runtime Commit SHA, deployment ID and
    evidence of signed build provenance, a verified build ID or a verified runtime revision.
    Manual deployment declarations and unverified telemetry alone do not satisfy this gate.
+   The CLI does not cryptographically verify signatures or query a deployment controller. The
+   `verification_method` field is an upstream assertion; only a separately trusted verifier
+   may populate a signed/verified method after checking the attestation. This evaluator checks
+   that the referenced attestation evidence is ACTIVE and binds to the exact claimed Commit SHA.
 4. `DERIVED_FROM` is lineage, not support. `SUPPORTS` and `QUALIFIES` are evaluated
    separately from `CONTRADICTS`.
 5. A Claim marked `EVIDENCE_SUPPORTED` must have active supporting evidence and no

@@ -348,6 +348,10 @@ taint retention, source-version pins, runtime identity, observability gaps, alte
 conflicts, typed support/contradiction relations and selected overclaim rejection.
 
 This is a quality gate, not end-to-end case completion. The tests use synthetic evidence
-metadata only. Independently reviewed redacted incident fixtures, a trusted deployed
-version attestation path, a real Elasticsearch 7.7.1 integration and successful replay of
-both complete cases remain acceptance requirements.
+metadata only. The CLI does not perform cryptographic signature verification itself; a
+separate trusted verifier must establish build/deployment provenance before the report
+declares a verified runtime identity. The evaluator additionally requires the attestation
+record's source version to match the claimed runtime Commit SHA. Independently reviewed
+redacted incident fixtures, a trusted deployed version attestation path, a real
+Elasticsearch 7.7.1 integration and successful replay of both complete cases remain
+acceptance requirements.

@@ -303,6 +303,24 @@ func TestExplicitForbiddenInferenceFlagIsRejected(t *testing.T) {
 	}
 }
 
+func TestRuntimeAttestationMustBindToTheClaimedCommit(t *testing.T) {
+	catalog, _ := LoadCatalog()
+	report := completeReport(t, "logistics-bulk-owner-update")
+	for i := range report.Evidence {
+		if report.Evidence[i].ID == "deployment-attestation" {
+			report.Evidence[i].SourceVersion = strings.Repeat("b", 40)
+		}
+	}
+
+	result, err := catalog.Evaluate(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Status != StatusRejected || !hasFinding(result, "RUNTIME_IDENTITY_VERSION_MISMATCH") {
+		t.Fatalf("result = %+v, want runtime attestation SHA mismatch rejection", result)
+	}
+}
+
 func hasFinding(result Evaluation, code string) bool {
 	for _, finding := range result.Findings {
 		if finding.Code == code {

@@ -212,7 +212,7 @@ func (e *evaluator) validateRuntimeIdentity(manifest Manifest, identity RuntimeI
 	}
 	switch identity.Status {
 	case "RESOLVED":
-		if !commitPattern.MatchString(identity.CommitSHA) || strings.TrimSpace(identity.DeploymentID) == "" {
+		if !commitPattern.MatchString(identity.CommitSHA) || strings.TrimSpace(identity.DeploymentID) == "" || strings.TrimSpace(identity.Environment) == "" {
 			e.reject("RUNTIME_IDENTITY_INCOMPLETE", "RESOLVED runtime identity requires a full commit SHA and deployment ID")
 			return
 		}
@@ -232,7 +232,11 @@ func (e *evaluator) validateRuntimeIdentity(manifest Manifest, identity RuntimeI
 				continue
 			}
 			if item.Type == "DEPLOYMENT_ATTESTATION" || item.Type == "BUILD_PROVENANCE" {
-				hasAttestation = true
+				if !strings.EqualFold(item.SourceVersion, identity.CommitSHA) {
+					e.reject("RUNTIME_IDENTITY_VERSION_MISMATCH", "deployment/build provenance evidence "+id+" does not bind to the claimed runtime commit SHA")
+				} else {
+					hasAttestation = true
+				}
 			}
 		}
 		if !hasAttestation {
