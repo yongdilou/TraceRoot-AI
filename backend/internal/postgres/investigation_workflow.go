@@ -18,12 +18,16 @@ func NewInvestigationWorkflowRepository(db *pgxpool.Pool) *InvestigationWorkflow
 func (r *InvestigationWorkflowRepository) CreateHypothesis(ctx context.Context,in investigation.CreateHypothesisInput)(investigation.Hypothesis,error){
  tx,err:=r.db.Begin(ctx);if err!=nil{return investigation.Hypothesis{},err};defer tx.Rollback(ctx)
  var item investigation.Hypothesis
- err=tx.QueryRow(ctx,`INSERT INTO hypotheses(investigation_id,project_id,statement,status,falsification_conditions,alternative_explanations)
- SELECT i.id,i.project_id,$2,'PROPOSED',$3,$4 FROM investigations i WHERE i.id=$1
- RETURNING id::text,investigation_id::text,project_id::text,statement,status,created_at`,
- in.InvestigationID,in.Statement,jsonBytes(in.FalsificationConditions),jsonBytes(in.Alternatives)).Scan(
- &item.ID,&item.InvestigationID,&item.ProjectID,&item.Statement,&item.Status,&item.CreatedAt)
+ // Lock the parent before any child insert: this serializes all event appends for
+ // this investigation and preserves the event stream's sequence/hash invariant.
+ err=tx.QueryRow(ctx,"SELECT project_id::text FROM investigations WHERE id=$1 FOR UPDATE",in.InvestigationID).Scan(&item.ProjectID)
  if errors.Is(err,pgx.ErrNoRows){return investigation.Hypothesis{},investigation.ErrNotFound};if err!=nil{return investigation.Hypothesis{},err}
+ err=tx.QueryRow(ctx,`INSERT INTO hypotheses(investigation_id,project_id,statement,status,falsification_conditions,alternative_explanations)
+ VALUES($1,$2,$3,'PROPOSED',$4,$5)
+ RETURNING id::text,investigation_id::text,project_id::text,statement,status,created_at`,
+ in.InvestigationID,item.ProjectID,in.Statement,jsonBytes(in.FalsificationConditions),jsonBytes(in.Alternatives)).Scan(
+ &item.ID,&item.InvestigationID,&item.ProjectID,&item.Statement,&item.Status,&item.CreatedAt)
+ if err!=nil{return investigation.Hypothesis{},err}
  item.Rationale,item.ExpectedEvidence=in.Rationale,in.ExpectedEvidence
  item.FalsificationConditions,item.Alternatives=in.FalsificationConditions,in.Alternatives
  item.Uncertainty,item.NextAction=in.Uncertainty,in.NextAction
@@ -53,7 +57,8 @@ func(r *InvestigationWorkflowRepository)ListHypotheses(ctx context.Context,inves
 func(r *InvestigationWorkflowRepository)UpdateHypothesisStatus(ctx context.Context,id string,status investigation.HypothesisStatus,actorType,actorID string)(investigation.Hypothesis,error){
  tx,err:=r.db.Begin(ctx);if err!=nil{return investigation.Hypothesis{},err};defer tx.Rollback(ctx)
  var item investigation.Hypothesis;var oldStatus string
- err=tx.QueryRow(ctx,`SELECT investigation_id::text,project_id::text,statement,status,created_at FROM hypotheses WHERE id=$1 FOR UPDATE`,id).
+ err=tx.QueryRow(ctx,`SELECT h.investigation_id::text,h.project_id::text,h.statement,h.status,h.created_at
+ FROM hypotheses h JOIN investigations i ON i.id=h.investigation_id WHERE h.id=$1 FOR UPDATE OF i,h`,id).
  Scan(&item.InvestigationID,&item.ProjectID,&item.Statement,&oldStatus,&item.CreatedAt)
  if errors.Is(err,pgx.ErrNoRows){return investigation.Hypothesis{},investigation.ErrNotFound};if err!=nil{return investigation.Hypothesis{},err}
  if !allowedHypothesisTransition(investigation.HypothesisStatus(oldStatus),status){return investigation.Hypothesis{},investigation.ErrInvalidHypothesis}
@@ -75,7 +80,10 @@ func allowedHypothesisTransition(from,to investigation.HypothesisStatus)bool{
 func(r *InvestigationWorkflowRepository)CreateHypothesisTest(ctx context.Context,in investigation.CreateTestInput)(investigation.HypothesisTest,error){
  tx,err:=r.db.Begin(ctx);if err!=nil{return investigation.HypothesisTest{},err};defer tx.Rollback(ctx)
  var item investigation.HypothesisTest;var investigationID string
- err=tx.QueryRow(ctx,`SELECT h.investigation_id::text FROM hypotheses h WHERE h.id=$1 FOR UPDATE`,in.HypothesisID).Scan(&investigationID)
+ // Lock the investigation row first, following the same serialization order used by
+ // event append, then lock the hypothesis to avoid interleaved hash-chain sequences.
+ err=tx.QueryRow(ctx,`SELECT h.investigation_id::text FROM investigations i
+ JOIN hypotheses h ON h.investigation_id=i.id WHERE h.id=$1 FOR UPDATE OF i,h`,in.HypothesisID).Scan(&investigationID)
  if errors.Is(err,pgx.ErrNoRows){return investigation.HypothesisTest{},investigation.ErrNotFound};if err!=nil{return investigation.HypothesisTest{},err}
  err=tx.QueryRow(ctx,`INSERT INTO hypothesis_tests(hypothesis_id,project_id,test_key,test_kind,proposition,expected_if_true,expected_if_false,method,performed_by_type,performed_by)
  SELECT h.id,h.project_id,$2,$3,$4,$5,$6,$7,$8,$9 FROM hypotheses h WHERE h.id=$1
