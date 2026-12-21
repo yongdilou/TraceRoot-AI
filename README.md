@@ -1,34 +1,34 @@
 # TraceRoot AI
 
-> Evidence-driven engineering intelligence.
+> Evidence-driven, trust-first engineering intelligence.
 
 **Core principle:** Understanding determines what the product can do; credibility maintenance determines how long it can survive.
 
-TraceRoot is designed to say **“I don't know”** when evidence is insufficient, make incorrect conclusions cheap to overturn, and prevent AI-generated mistakes from becoming organizational facts.
+TraceRoot is designed to say **“I don't know”**, make errors cheap to overturn, and prevent AI-generated mistakes from becoming organizational facts.
 
-## V1 foundation
+## Final product blueprint V5
 
-This branch establishes product requirements, architecture, trust charter, code reverse-engineering design, API/data contracts, Go and Vue application shells, PostgreSQL schema, read-only connector boundaries, Docker Compose and CI.
+The V5 target design and engineering requirements are in [FINAL_PRODUCT_BLUEPRINT_V5.md](docs/FINAL_PRODUCT_BLUEPRINT_V5.md).
 
-Working database-backed slices include project CRUD, repository registration, human investigation intake, hash-chained investigation events, hypothesis/evidence lifecycle, Claim and conflict registries, immutable Claim revisions, bounded Elasticsearch search, runtime trace evidence, and commit-pinned code indexing/reads. A manually triggered V1.6 evidence-collection run can gather explicitly scoped logs and Trace spans, traverse a commit-pinned call chain, capture up to three redacted source files, and persist append-only run steps plus event-ledger entries. A V1.8 read-only dossier consolidates hypotheses, test observations, evidence provenance, run steps and the event ledger, while explicitly preserving truncation and uncertainty. V1.9 adds governed negative knowledge backed by at least one current same-project evidence record, append-only invalidation events, and a project-scoped evidence conflict graph derived only from explicitly recorded contradictions. Evidence dependency freshness is calculated at read time from lifecycle and expiry metadata. These features do not infer semantic contradictions or root causes; autonomous reasoning, scheduled patrol, authenticated review and authorization remain unimplemented. Repository registration stores an HTTPS GitHub/GitLab remote reference only; it does not clone, fetch, or execute code. The Git read route is enabled only when operators provide a pre-populated, read-only local mirror root. The code reader requires a registered repository UUID, full commit SHA and safe relative file path.
+Supporting specifications:
+- [Trust Charter](docs/TRUST_CHARTER_V5.md)
+- [Claims, Evidence, Provenance and Trust Model](docs/CLAIMS_EVIDENCE_AND_TRUST_MODEL.md)
+- [Code Reverse Engineering](docs/CODE_REVERSE_ENGINEERING_V5.md)
+- [Continuous Change and Reconciliation](docs/CONTINUOUS_CHANGE_AND_RECONCILIATION.md)
+- [Runtime Patrol and Investigation](docs/RUNTIME_PATROL_AND_INVESTIGATION.md)
+- [Read-only Security and Deployment Trust](docs/SECURITY_READ_ONLY_AND_DEPLOYMENT_TRUST.md)
+- [Data Model and API Evolution](docs/DATA_MODEL_AND_API_EVOLUTION_V5.md)
+- [AI Coding Implementation Playbook](docs/AI_CODING_IMPLEMENTATION_PLAYBOOK_V5.md)
+- [Implementation Backlog](docs/IMPLEMENTATION_BACKLOG_V5.md)
+- [Evaluation and Trust Metrics](docs/EVALUATION_AND_TRUST_METRICS_V5.md)
 
-The code reader returns UTF-8 text only, bounds blob size and redacts common secret patterns before returning or persisting the snapshot. Evidence retains the original Git blob/content hashes as its source anchor and stores a separate hash for the redacted payload.
+## Existing implementation baseline
 
-A separate commit-scoped structural index reads at most 1,000 Git tree entries, 100 source files by default (300 maximum) and 32 MiB of source content per run. It persists source-file blob hashes, Go AST symbols/calls/imports/routes, and conservative Vue SFC / TypeScript / JavaScript declaration and import structure. When a root `go.mod` and all required in-repository dependencies are present in the bounded snapshot, Go `go/types` checks the packages and resolves calls to exact local function/method declarations, including literal Gin-style route-to-handler links. The snapshot records how many Go packages were type-checked; incomplete packages retain unresolved edges and make the index partial. Re-indexing the same commit replaces derived rows transactionally and records the parser version. Snapshot summary, symbol search and relationship browsing APIs expose the indexed metadata. No source text is copied into the structural index tables; source files remain untrusted input and are never executed.
+The investigation branch already contains foundations for project/repository registry, bounded ES search/evidence capture, commit-pinned Git read/source indexing, Go AST and conservative Vue/TypeScript/JavaScript indexing, runtime trace evidence, investigation event ledger, Claims, hypotheses, evidence lifecycle, immutable Claim revisions, bounded evidence collection, dossier, negative knowledge, deployment declarations and commit-diff/reverse-call impact preview.
 
-This is still a foundation release, not a claim that autonomous root-cause analysis, complete AST indexing, cross-layer semantic understanding or production security controls are already complete.
+The V5 documents are a target specification and backlog, not a claim that every capability is implemented. Documented gaps include authenticated user identity/project authorization, authenticated reviewer approvals, trusted signed deployment attestation, full semantic frontend/backend business-flow mapping, autonomous causal synthesis, scheduled patrol and full reconciliation automation. Verify current code and CI before treating any capability as production-ready.
 
-## V2.0 Knowledge reconciliation preview
-
-The project governance panel now exposes a bounded, read-only revalidation queue. It traces explicit evidence links into Claims, Hypotheses, Hypothesis Tests and Negative Knowledge, flags stale/expired evidence, and compares commit-pinned Git evidence against later indexed snapshots of the same repository and path. Unknown baselines remain explicitly unknown. This preview is not a deployment inventory: a newer indexed commit is not assumed to be running in production. No assessment, evidence lifecycle or knowledge record is automatically changed. See [API specification](docs/API_SPEC.md) for the endpoint and interpretation limits.
-
-## V2.1 Deployment baseline declarations
-
-The governance UI can append environment-scoped deployment declarations and compare a candidate commit with the latest declaration using read-only Git ancestry checks. Manual declarations remain anonymous; OTel-derived tuples remain unverified external telemetry. Records are append-only, and missing or shallow Git history remains UNKNOWN. This is not an authenticated deployment inventory and does not assert that a declared SHA is the binary currently running in production. See [API specification](docs/API_SPEC.md).
-
-## V2.2 Commit-diff impact preview
-
-The deployment baseline workbench can compare a candidate descendant commit with the latest environment declaration. It uses a bounded path-only diff, inspects exact indexed snapshots and traces direct source-evidence links into Claims, Hypotheses, Hypothesis Tests and Negative Knowledge. V2.3 separately traverses resolved CALLS and EXECUTES_SQL edges in the exact baseline and candidate snapshots to expose bounded reverse caller reachability. Indirect graph reachability is never converted into a Claim/Hypothesis evidence link or a root-cause conclusion. Missing or partial indexes, unresolved edges, depth limits and traversal caps are disclosed. Results do not mutate stored knowledge. Authenticated deployment attestations and append-only human revalidation decisions remain planned. See [API specification](docs/API_SPEC.md).
+Keep unauthenticated API and telemetry intake private/local or behind an authenticated gateway. Verify real Elasticsearch 7.7.1 write denial and Git mirror isolation before using production sources.
 
 ## Quick start
 
@@ -39,31 +39,8 @@ cp .env.example .env
 docker compose up --build
 ```
 
-- API: http://localhost:8080/healthz
-- Web: http://localhost:5173
-
-## Optional read-only Git mirror
-
-Set `GIT_MIRROR_HOST_PATH` to a host directory containing one mirror folder per registered repository UUID. Mount it read-only through Compose. Set `GIT_MIRROR_ROOT=/var/lib/traceroot/git-mirrors` to enable the code reader. No clone/fetch endpoint is exposed; mirror ingestion remains a separate operator-controlled process. For an existing PostgreSQL volume, apply all migrations that were introduced after that volume was created, in filename order (including migrations 008 through 015 where not already applied). New Compose volumes load all migration SQL files during initialization. Migration 007 adds the event ledger, hypothesis/evidence relations and project-scoped composite foreign keys; investigation creation now depends on this migration being present.
-
-## Documentation
-
-- [Product requirements](docs/PRODUCT_REQUIREMENTS.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Trust charter](docs/TRUST_CHARTER.md)
-- [Code reverse engineering](docs/CODE_REVERSE_ENGINEERING.md)
-- [Data model](docs/DATA_MODEL.md)
-- [API specification](docs/API_SPEC.md)
-- [Security](docs/SECURITY.md)
-- [Implementation plan](docs/IMPLEMENTATION_PLAN.md)
-- [Evaluation](docs/EVALUATION.md)
-- [Roadmap](ROADMAP.md)
-- [V1.1 Trustworthy Investigation](docs/V1_1_TRUSTWORTHY_INVESTIGATION.md)
+See existing deployment and API documentation for routes and configuration.
 
 ## Safety boundary
 
-Business source systems are read-only. Initial versions do not modify business databases, Elasticsearch documents, source repositories, or deployments. Any future write capability requires a separate authorization design and explicit human approval.
-
-## Optional Elasticsearch setup
-
-Set `ES_BASE_URL`, `ES_ALLOWED_INDEX_PATTERNS`, and either a read-only `ES_API_KEY` or the `ES_USERNAME` / `ES_PASSWORD` pair in the local `.env`. The base URL must be an origin (no embedded credentials/path/query); use a least-privilege Elasticsearch account. The log search API remains disabled unless PostgreSQL evidence persistence is available.
+Business source systems are read-only. Initial versions do not modify business databases, Elasticsearch documents, source repositories or deployments. Any future write capability requires a separate authorization design and explicit human approval.
