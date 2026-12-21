@@ -120,6 +120,8 @@ server.service.addRoute("POST", "/__test/introspection-outage", (request, respon
 });
 
 await server.start(port, "127.0.0.1");
+// Pin the issuer to the exact loopback host used by the browser and API.
+server.issuer.url = "http://127.0.0.1:" + server.address().port;
 console.log("Test-only OIDC provider listening at " + server.issuer.url);
 
 async function shutdown() {
