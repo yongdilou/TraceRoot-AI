@@ -88,5 +88,14 @@ BEGIN
             RAISE;
         END IF;
     END;
+
+    BEGIN
+        INSERT INTO evidence(id, project_id, evidence_type, content_hash, taint_labels)
+        VALUES (gen_random_uuid(), project_id, 'TEST_INVALID_TAINT', repeat('d', 64),
+                jsonb_build_array(repeat('x', 129)));
+        RAISE EXCEPTION 'expected oversized taint label to be rejected';
+    EXCEPTION WHEN check_violation THEN
+        NULL;
+    END;
 END;
 $traceroot_evidence_derivation_assertions$;
