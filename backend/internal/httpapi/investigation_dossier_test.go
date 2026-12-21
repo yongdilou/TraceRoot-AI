@@ -57,7 +57,7 @@ func TestInvestigationDossierConsolidatesEvidenceWithoutPromotingConclusions(t *
 		OutputSummary:json.RawMessage(`{"evidence_ids":["c3c38888-122b-4c91-b2c5-7e4f2e7f4c33"]}`),Status:"SUCCEEDED",
 	}}}
 	runner := investigationrunner.NewService(reader,&runTestEventStore{},stepStore,nil,nil,nil,nil,nil)
-	router := NewRouter(Dependencies{InvestigationService:investigation.NewServiceWithEvents(repo,events),InvestigationRunner:runner})
+	router := newTestRouter(Dependencies{InvestigationService:investigation.NewServiceWithEvents(repo,events),InvestigationRunner:runner})
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet,"/api/v1/investigations/"+investigationID+"/dossier",nil)
 	router.ServeHTTP(rec,req)
@@ -83,7 +83,7 @@ func TestInvestigationDossierConsolidatesEvidenceWithoutPromotingConclusions(t *
 
 func TestInvestigationDossierRouteRequiresExistingLifecycleCapabilities(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	router:=NewRouter(Dependencies{InvestigationService:investigation.NewService(&fakeInvestigationRepository{})})
+	router:=newTestRouter(Dependencies{InvestigationService:investigation.NewService(&fakeInvestigationRepository{})})
 	rec:=httptest.NewRecorder()
 	req:=httptest.NewRequest(http.MethodGet,"/api/v1/investigations/a1a18888-122b-4c91-b2c5-7e4f2e7f4c11/dossier",nil)
 	router.ServeHTTP(rec,req)

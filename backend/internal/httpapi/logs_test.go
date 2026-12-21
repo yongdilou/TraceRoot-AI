@@ -52,7 +52,7 @@ func TestLogSearchRoutePersistsRedactedEvidence(t *testing.T) {
 	}}
 	recorder := &fakeEvidenceRecorder{}
 	logs := logsearch.NewService(searcher, recorder, logsearch.DefaultFieldNames())
-	router := NewRouter(Dependencies{LogSearch: logs})
+	router := newTestRouter(Dependencies{LogSearch: logs})
 
 	now := time.Now().UTC()
 	payload := map[string]any{
@@ -94,7 +94,7 @@ func TestLogSearchRejectsInvalidRequest(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	searcher := &fakeLogSearcher{}
 	recorder := &fakeEvidenceRecorder{}
-	router := NewRouter(Dependencies{LogSearch: logsearch.NewService(searcher, recorder, logsearch.DefaultFieldNames())})
+	router := newTestRouter(Dependencies{LogSearch: logsearch.NewService(searcher, recorder, logsearch.DefaultFieldNames())})
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/logs/search", strings.NewReader(`{"project_id":"bad","index":"*","from":"yesterday","to":"today"}`))
 	router.ServeHTTP(rec, req)

@@ -36,7 +36,7 @@ func TestInvestigationIntakeRoute(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	repo := &fakeInvestigationRepository{}
 	service := investigation.NewService(repo)
-	router := NewRouter(Dependencies{InvestigationService: service})
+	router := newTestRouter(Dependencies{InvestigationService: service})
 	body := `{
 		"title":"Invoice amount mismatch",
 		"problem_statement":"The submitted invoice amount differs from the persisted amount.",
@@ -61,7 +61,7 @@ func TestInvestigationIntakeRoute(t *testing.T) {
 func TestInvestigationIntakeRejectsInvalidBudget(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	repo := &fakeInvestigationRepository{}
-	router := NewRouter(Dependencies{InvestigationService: investigation.NewService(repo)})
+	router := newTestRouter(Dependencies{InvestigationService: investigation.NewService(repo)})
 	body := `{
 		"title":"Bug report",
 		"problem_statement":"A bounded report with enough details.",
@@ -101,7 +101,7 @@ func TestInvestigationEventTimelineRoute(t *testing.T) {
 		}}, After: 2, NextAfter: 3},
 	}
 	service := investigation.NewServiceWithEvents(repo, events)
-	router := NewRouter(Dependencies{InvestigationService: service})
+	router := newTestRouter(Dependencies{InvestigationService: service})
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet,
 		"/api/v1/investigations/a1a18888-122b-4c91-b2c5-7e4f2e7f4c11/events?after=2&limit=25", nil)
@@ -123,7 +123,7 @@ func TestInvestigationEventTimelineRoute(t *testing.T) {
 func TestInvestigationEventTimelineRejectsInvalidCursor(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	service := investigation.NewServiceWithEvents(&fakeInvestigationRepository{}, &fakeInvestigationEventRepository{})
-	router := NewRouter(Dependencies{InvestigationService: service})
+	router := newTestRouter(Dependencies{InvestigationService: service})
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet,
 		"/api/v1/investigations/a1a18888-122b-4c91-b2c5-7e4f2e7f4c11/events?after=-1", nil)
@@ -136,7 +136,7 @@ func TestInvestigationEventTimelineRejectsInvalidCursor(t *testing.T) {
 func TestInvestigationEventTimelineUnavailableWithoutStore(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	service := investigation.NewService(&fakeInvestigationRepository{})
-	router := NewRouter(Dependencies{InvestigationService: service})
+	router := newTestRouter(Dependencies{InvestigationService: service})
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet,
 		"/api/v1/investigations/a1a18888-122b-4c91-b2c5-7e4f2e7f4c11/events", nil)

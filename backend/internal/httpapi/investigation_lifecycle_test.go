@@ -128,7 +128,7 @@ func TestHypothesisLifecycleRoutesCreateAttachTransitionAndRead(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	repo := &fakeLifecycleRepository{}
 	repo.item.ProjectID = "d9428888-122b-4c91-b2c5-7e4f2e7f4c11"
-	router := NewRouter(Dependencies{
+	router := newTestRouter(Dependencies{
 		InvestigationService: investigation.NewServiceWithEvents(repo, nil),
 	})
 	investigationID := "a1a18888-122b-4c91-b2c5-7e4f2e7f4c11"
@@ -171,7 +171,7 @@ func TestHypothesisLifecycleRoutesCreateAttachTransitionAndRead(t *testing.T) {
 
 func TestHypothesisLifecycleRoutesRemainUnavailableWithoutRepositorySupport(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	router := NewRouter(Dependencies{
+	router := newTestRouter(Dependencies{
 		InvestigationService: investigation.NewService(&fakeInvestigationRepository{}),
 	})
 	rec := httptest.NewRecorder()
@@ -191,7 +191,7 @@ func TestHypothesisTestRoutesCreateRecordAttachAndList(t *testing.T) {
 		ID: "b2b28888-122b-4c91-b2c5-7e4f2e7f4c22",
 		Status: investigation.HypothesisProposed,
 	}}
-	router := NewRouter(Dependencies{
+	router := newTestRouter(Dependencies{
 		InvestigationService: investigation.NewServiceWithEvents(repo, nil),
 	})
 	investigationID := "a1a18888-122b-4c91-b2c5-7e4f2e7f4c11"
@@ -243,7 +243,7 @@ func TestHypothesisTestRoutesCreateRecordAttachAndList(t *testing.T) {
 
 func TestHypothesisTestRoutesRemainUnavailableWithoutTestRepository(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	router := NewRouter(Dependencies{
+	router := newTestRouter(Dependencies{
 		InvestigationService: investigation.NewService(&fakeInvestigationRepository{}),
 	})
 	rec := httptest.NewRecorder()

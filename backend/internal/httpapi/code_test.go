@@ -43,7 +43,7 @@ func TestPinnedCodeReadRouteReturnsEvidenceReference(t *testing.T) {
 		}},
 		codeEvidenceStub{},
 	)
-	router := NewRouter(Dependencies{CodeReadService: service})
+	router := newTestRouter(Dependencies{CodeReadService: service})
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet,
 		"/api/v1/repositories/"+repositoryID+"/files?commit_sha="+commitSHA+"&path=main.go", nil)
@@ -62,7 +62,7 @@ func TestPinnedCodeReadRouteReturnsEvidenceReference(t *testing.T) {
 
 func TestPinnedCodeReadRouteRequiresCommitAndPath(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	router := NewRouter(Dependencies{CodeReadService: sourcecode.NewService(nil, nil, nil)})
+	router := newTestRouter(Dependencies{CodeReadService: sourcecode.NewService(nil, nil, nil)})
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/repositories/e9428888-122b-4c91-b2c5-7e4f2e7f4c11/files", nil)
 	router.ServeHTTP(rec, req)

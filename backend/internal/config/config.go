@@ -31,6 +31,14 @@ type Config struct {
 	ESDeploymentIDField    string
 	ESEnvironmentField     string
 
+	AuthIntrospectionURL string
+	AuthIssuer            string
+	AuthAudience          string
+	AuthClientID          string
+	AuthClientSecret      string
+	AuthSystemAdmins      []string
+	AuthTimeout           time.Duration
+
 	GitMirrorRoot    string
 	GitBinary        string
 	GitMaxBlobBytes  int64
@@ -58,6 +66,13 @@ func Load() Config {
 		ESCommitSHAField: get("ES_COMMIT_SHA_FIELD", "git_commit_sha.keyword"),
 		ESDeploymentIDField: get("ES_DEPLOYMENT_ID_FIELD", "deployment_id.keyword"),
 		ESEnvironmentField: get("ES_ENVIRONMENT_FIELD", "environment.keyword"),
+		AuthIntrospectionURL: strings.TrimSpace(os.Getenv("AUTH_INTROSPECTION_URL")),
+		AuthIssuer: strings.TrimSpace(os.Getenv("AUTH_ISSUER")),
+		AuthAudience: strings.TrimSpace(os.Getenv("AUTH_AUDIENCE")),
+		AuthClientID: strings.TrimSpace(os.Getenv("AUTH_CLIENT_ID")),
+		AuthClientSecret: os.Getenv("AUTH_CLIENT_SECRET"),
+		AuthSystemAdmins: splitList(os.Getenv("AUTH_SYSTEM_ADMIN_SUBJECTS")),
+		AuthTimeout: time.Duration(intValue("AUTH_TIMEOUT_SECONDS", 3)) * time.Second,
 		GitMirrorRoot: strings.TrimSpace(os.Getenv("GIT_MIRROR_ROOT")),
 		GitBinary: get("GIT_BINARY", "git"),
 		GitMaxBlobBytes: int64(intValue("GIT_MAX_BLOB_BYTES", 2<<20)),

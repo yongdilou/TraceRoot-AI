@@ -45,7 +45,7 @@ func (codeGraphStoreStub) TraceCallChain(context.Context,string,string,string,in
 func TestCodeGraphQueryRoutes(t *testing.T){
 	gin.SetMode(gin.TestMode)
 	service:=codegraph.NewService(codeGraphRepoStub{},codeGraphStoreStub{})
-	router:=NewRouter(Dependencies{CodeGraphService:service})
+	router:=newTestRouter(Dependencies{CodeGraphService:service})
 
 	snapshot:=httptest.NewRecorder()
 	router.ServeHTTP(snapshot,httptest.NewRequest(http.MethodGet,
@@ -83,7 +83,7 @@ func TestCodeGraphQueryRoutes(t *testing.T){
 
 func TestCodeGraphRoutesRequireCommitSHA(t *testing.T){
 	gin.SetMode(gin.TestMode)
-	router:=NewRouter(Dependencies{CodeGraphService:codegraph.NewService(codeGraphRepoStub{},codeGraphStoreStub{})})
+	router:=newTestRouter(Dependencies{CodeGraphService:codegraph.NewService(codeGraphRepoStub{},codeGraphStoreStub{})})
 	response:=httptest.NewRecorder()
 	router.ServeHTTP(response,httptest.NewRequest(http.MethodGet,
 		"/api/v1/repositories/"+codeGraphRepositoryID+"/index",nil))

@@ -52,7 +52,7 @@ func TestInvestigationRunRoutesExposeResultAndPersistedSteps(t *testing.T) {
 	events:=&runTestEventStore{}
 	steps:=&runTestStepStore{}
 	runner:=investigationrunner.NewService(reader,events,steps,nil,nil,nil,nil,nil)
-	router:=NewRouter(Dependencies{InvestigationRunner:runner})
+	router:=newTestRouter(Dependencies{InvestigationRunner:runner})
 
 	rec:=httptest.NewRecorder()
 	req:=httptest.NewRequest(http.MethodPost,"/api/v1/investigations/"+testRunID+"/run",nil)
@@ -92,7 +92,7 @@ func TestInvestigationRunRoutesExposeResultAndPersistedSteps(t *testing.T) {
 
 func TestInvestigationRunRouteUnavailableWithoutStores(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	router:=NewRouter(Dependencies{})
+	router:=newTestRouter(Dependencies{})
 	rec:=httptest.NewRecorder()
 	req:=httptest.NewRequest(http.MethodPost,"/api/v1/investigations/"+testRunID+"/run",nil)
 	router.ServeHTTP(rec,req)

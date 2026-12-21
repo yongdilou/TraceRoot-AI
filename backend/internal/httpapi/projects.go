@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/project"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/projectaccess"
 )
 
 type createProjectRequest struct {
@@ -17,7 +18,7 @@ type createProjectRequest struct {
 	Description string `json:"description"`
 }
 
-func registerProjectRoutes(api *gin.RouterGroup, service *project.Service) {
+func registerProjectRoutes(api *gin.RouterGroup, service *project.Service, access projectaccess.Store) {
 	if service == nil {
 		return
 	}
@@ -30,6 +31,7 @@ func registerProjectRoutes(api *gin.RouterGroup, service *project.Service) {
 		}
 		created, err := service.Create(c.Request.Context(), project.CreateInput{
 			Key: strings.TrimSpace(req.Key), Name: req.Name, Description: req.Description,
+			CreatedBySubject: CurrentPrincipal(c).Subject,
 		})
 		if err != nil {
 			writeProjectError(c, err)
@@ -49,7 +51,14 @@ func registerProjectRoutes(api *gin.RouterGroup, service *project.Service) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "INVALID_OFFSET", "message": "offset must be a non-negative integer"}})
 			return
 		}
-		items, err := service.List(c.Request.Context(), limit, offset)
+		var items any
+		if c.GetString("project_role") == "SYSTEM_ADMIN" {
+			items, err = service.List(c.Request.Context(), limit, offset)
+		} else if access != nil {
+			items, err = access.ListProjectsForSubject(c.Request.Context(), CurrentPrincipal(c).Subject, limit, offset)
+		} else {
+			err = project.ErrNotFound
+		}
 		if err != nil {
 			writeProjectError(c, err)
 			return
@@ -57,8 +66,8 @@ func registerProjectRoutes(api *gin.RouterGroup, service *project.Service) {
 		c.JSON(http.StatusOK, gin.H{"items": items, "limit": limit, "offset": offset})
 	})
 
-	api.GET("/projects/:id", func(c *gin.Context) {
-		item, err := service.GetByID(c.Request.Context(), c.Param("id"))
+	api.GET("/projects/:projectID", func(c *gin.Context) {
+		item, err := service.GetByID(c.Request.Context(), c.Param("projectID"))
 		if err != nil {
 			writeProjectError(c, err)
 			return

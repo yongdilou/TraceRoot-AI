@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/config"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/authn"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/codegraph"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/elasticsearch"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/gitreadonly"
@@ -39,6 +40,28 @@ func main() {
 	cfg := config.Load()
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel}))
 	slog.SetDefault(logger)
+
+	var tokenAuthenticator authn.Authenticator
+	if cfg.AuthIntrospectionURL != "" {
+		introspector, err := authn.NewIntrospector(authn.IntrospectionConfig{
+			Endpoint: cfg.AuthIntrospectionURL,
+			Issuer: cfg.AuthIssuer,
+			Audience: cfg.AuthAudience,
+			ClientID: cfg.AuthClientID,
+			ClientSecret: cfg.AuthClientSecret,
+			Timeout: cfg.AuthTimeout,
+		})
+		if err != nil {
+			logger.Error("configure OAuth2 token introspection", "error", err)
+			os.Exit(1)
+		}
+		tokenAuthenticator = introspector
+	} else if cfg.AppEnv == "production" {
+		logger.Error("AUTH_INTROSPECTION_URL, AUTH_ISSUER, AUTH_AUDIENCE, AUTH_CLIENT_ID and AUTH_CLIENT_SECRET are required in production")
+		os.Exit(1)
+	} else {
+		logger.Warn("OAuth2 authentication is not configured; protected API routes will fail closed")
+	}
 
 	var pool *pgxpool.Pool
 	if cfg.DatabaseURL != "" {
@@ -195,6 +218,12 @@ func main() {
 	router := httpapi.NewRouter(httpapi.Dependencies{
 		DB: pool,
 		ProjectService: projectService,
+		Authenticator: tokenAuthenticator,
+		ProjectAccess: func() *postgres.ProjectAccessRepository {
+			if pool == nil { return nil }
+			return postgres.NewProjectAccessRepository(pool)
+		}(),
+		SystemAdminSubjects: cfg.AuthSystemAdmins,
 		RepositoryService: repositoryService,
 		CodeReadService: codeReadService,
 		CodeIndexService: codeIndexService,
