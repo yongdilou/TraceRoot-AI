@@ -1,0 +1,123 @@
+import { OAuth2Server, Events } from "oauth2-mock-server";
+
+const port = Number(process.env.MOCK_OIDC_PORT || 8092);
+const apiAudience = process.env.MOCK_OIDC_AUDIENCE || "https://traceroot-api.test";
+const introspectionClientID = process.env.MOCK_INTROSPECTION_CLIENT_ID || "traceroot-resource-server";
+const introspectionClientSecret = process.env.MOCK_INTROSPECTION_CLIENT_SECRET || "mock-introspection-secret";
+
+const issuedAccessTokens = new Set();
+const revokedTokens = new Set();
+let currentSubject = "johndoe";
+let introspectionUnavailable = false;
+
+function decodeJwtPayload(token) {
+  if (typeof token !== "string") return {};
+  const parts = token.split(".");
+  if (parts.length !== 3) return {};
+  try {
+    return JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+  } catch {
+    return {};
+  }
+}
+
+function requestBody(request) {
+  return request && typeof request.body === "object" && request.body !== null
+    ? request.body
+    : {};
+}
+
+function sendJson(response, status, body) {
+  response.statusCode = status;
+  response.setHeader("Content-Type", "application/json; charset=utf-8");
+  response.end(JSON.stringify(body));
+}
+
+const server = new OAuth2Server(undefined, undefined, {
+  shouldIssuerUrlBeSuffixedWithATralingSlash: false,
+});
+
+await server.issuer.keys.generate("RS256");
+
+// Access tokens receive the API audience. ID tokens already have the public
+// SPA client identifier as audience and must retain it for oidc-client-ts validation.
+server.service.on(Events.BeforeTokenSigning, (token) => {
+  if (!token.payload.aud) token.payload.aud = apiAudience;
+  token.payload.sub = currentSubject;
+});
+
+server.service.on(Events.BeforeResponse, (response) => {
+  const body = response.body;
+  if (body && typeof body === "object" && typeof body.access_token === "string") {
+    issuedAccessTokens.add(body.access_token);
+  }
+});
+
+server.service.on(Events.BeforeRevoke, (_response, request) => {
+  const token = requestBody(request).token;
+  if (typeof token === "string" && token.length > 0) revokedTokens.add(token);
+});
+
+server.service.on(Events.BeforeIntrospect, (response, request) => {
+  if (introspectionUnavailable) {
+    response.statusCode = 503;
+    response.body = { error: "temporarily_unavailable" };
+    return;
+  }
+
+  const authorization = request.headers.authorization || "";
+  const expectedAuthorization = "Basic " + Buffer.from(
+    introspectionClientID + ":" + introspectionClientSecret,
+  ).toString("base64");
+
+  if (authorization !== expectedAuthorization) {
+    response.statusCode = 401;
+    response.body = { error: "invalid_client" };
+    return;
+  }
+
+  const token = requestBody(request).token;
+  const claims = decodeJwtPayload(token);
+  const expiresAt = Number(claims.exp || 0);
+  const active = typeof token === "string"
+    && issuedAccessTokens.has(token)
+    && !revokedTokens.has(token)
+    && expiresAt > Math.floor(Date.now() / 1000);
+
+  response.body = {
+    active,
+    iss: server.issuer.url,
+    aud: claims.aud || apiAudience,
+    sub: claims.sub || currentSubject,
+    exp: expiresAt,
+    scope: claims.scope || "openid profile",
+    client_id: "traceroot-web-e2e",
+  };
+});
+
+// Test control endpoints exist only in this loopback-bound process. They let
+// the browser suite switch identities and simulate provider outages.
+server.service.addRoute("POST", "/__test/subject", (request, response) => {
+  const requested = requestBody(request).sub;
+  if (!["johndoe", "viewer.e2e"].includes(requested)) {
+    sendJson(response, 400, { error: "unsupported_test_subject" });
+    return;
+  }
+  currentSubject = requested;
+  sendJson(response, 200, { sub: currentSubject });
+});
+
+server.service.addRoute("POST", "/__test/introspection-outage", (request, response) => {
+  introspectionUnavailable = requestBody(request).enabled === true;
+  sendJson(response, 200, { unavailable: introspectionUnavailable });
+});
+
+await server.start(port, "127.0.0.1");
+console.log("Test-only OIDC provider listening at " + server.issuer.url);
+
+async function shutdown() {
+  await server.stop().catch(() => {});
+  process.exit(0);
+}
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);
