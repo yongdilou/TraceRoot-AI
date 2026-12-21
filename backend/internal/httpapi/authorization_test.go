@@ -33,6 +33,8 @@ type testProjectAccessStore struct {
 	roles map[string]string
 	resolved map[string]string
 	members []projectaccess.Membership
+	projectSummaries []projectaccess.ProjectSummary
+	listedSubject string
 	upsertCalls int
 	revokeCalls int
 }
@@ -50,7 +52,8 @@ func (s *testProjectAccessStore) ResolveResourceProjectID(_ context.Context, kin
 	return "", projectaccess.ErrResourceNotFound
 }
 func (s *testProjectAccessStore) ListProjectsForSubject(_ context.Context, subject string, limit, offset int) ([]projectaccess.ProjectSummary, error) {
-	return []projectaccess.ProjectSummary{}, nil
+	s.listedSubject = subject
+	return s.projectSummaries, nil
 }
 func (s *testProjectAccessStore) ListProjectMembers(_ context.Context, projectID string) ([]projectaccess.Membership, error) {
 	return s.members, nil
