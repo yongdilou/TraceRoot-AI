@@ -29,7 +29,7 @@ async function setIntrospectionOutage(enabled) {
 
 async function introspect(token) {
   const body = new URLSearchParams({ token, token_type_hint: "access_token" });
-  const response = await fetch(issuer + "/introspect", {
+  const response = await fetch(issuer + "/__test/introspect", {
     method: "POST",
     headers: {
       "Content-Type": "application/x-www-form-urlencoded",
