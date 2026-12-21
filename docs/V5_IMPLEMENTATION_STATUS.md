@@ -27,19 +27,32 @@ The implementation builds on the inspected `feat/traceroot-v1-foundation` branch
   - `WEAKENED → INVESTIGATING | REFUTED | INCONCLUSIVE`
 - Every creation and status transition is written to the investigation event ledger in the same database transaction.
 
-### Discriminating-test registration
+### Discriminating-test lifecycle
 
 - Create and list hypothesis tests.
 - Supported test kinds: log query, trace correlation, source inspection, static analysis, deployment check, reproduction, human review and other.
-- Tests are created as `NOT_RUN`. A test definition is not represented as an executed test result.
-- Test creation is recorded as a dedicated `HYPOTHESIS_TEST_CREATED` event.
-- Input sizes, actor type, text fields, test kinds and structured method JSON are bounded and validated.
+- Tests start as `NOT_RUN`; creating a plan is never represented as an executed or passing test.
+- Record a bounded result summary and one of `PASS`, `FAIL`, `INCONCLUSIVE`, `BLOCKED`, or `STALE`.
+- A result can reference the evidence observed during the test; these links use the project's existing `hypothesis_test_evidence` relation table.
+- Test creation and result recording are appended to the investigation event ledger in the same transaction.
+
+### Evidence-to-hypothesis relations
+
+- Attach and list evidence relationships for a hypothesis.
+- Supported relation types: `SUPPORTS`, `CONTRADICTS`, `QUALIFIES`, `CONTEXTUALIZES`, and `DERIVED_FROM`.
+- Evidence must belong to the same project as the investigation/hypothesis and be in an active or re-anchored lifecycle state at the time of attachment.
+- Listing returns provenance metadata and taint labels, not the raw captured evidence payload.
+- Evidence linkage is an assessment; it does not make the hypothesis or its source automatically true.
+- Evidence attachment is appended to the event ledger in the same database transaction.
 
 ### Persistence and project boundaries
 
-- New migration `008_investigation_workflow.sql` adds hypothesis details and versioned investigation report storage.
-- New migration `009_hypothesis_test_event.sql` extends the append-only event type constraint.
-- Existing project-scoped foreign keys are retained. New detail/report rows are constrained to the same project as their parent investigation/hypothesis.
+- Migration `008_investigation_workflow.sql` adds hypothesis details and versioned investigation report storage.
+- Migration `009_hypothesis_test_event.sql` extends the append-only event type constraint for test registration.
+- Migration `010_hypothesis_test_result_summary.sql` stores a bounded human-readable test result summary.
+- Migration `011_test_result_event.sql` adds a dedicated test-result event type.
+- Existing project-scoped composite foreign keys protect hypothesis/evidence and test/evidence relations.
+- Evidence lifecycle and taint fields remain visible on relation reads.
 
 ### API
 
@@ -48,18 +61,20 @@ The implementation builds on the inspected `feat/traceroot-v1-foundation` branch
 - `PATCH /api/v1/hypotheses/{id}/status`
 - `POST /api/v1/hypotheses/{id}/tests`
 - `GET /api/v1/hypotheses/{id}/tests`
+- `POST /api/v1/hypotheses/{id}/evidence`
+- `GET /api/v1/hypotheses/{id}/evidence`
+- `PATCH /api/v1/hypothesis-tests/{id}/result`
 
-The capability endpoint advertises the hypothesis and test-registration operations only when the workflow repository is configured.
+The capability endpoint advertises these workflow operations only when the workflow repository is configured.
 
 ## Explicitly not delivered by this slice
 
-- Evidence attachment/listing to hypotheses (`hypothesis_evidence` already exists in the foundation schema, but this branch does not yet expose the relation API).
-- Updating a test from `NOT_RUN` to `PASS/FAIL/INCONCLUSIVE/BLOCKED/STALE`.
 - LLM-backed hypothesis generation, tool gateway and autonomous investigation orchestration.
 - Claim approval workflow and evidence quality scoring/calibration.
 - Full report assembly and publishing from persisted evidence.
 - Patrol scheduler, anomaly detection and knowledge correction.
 - Authentication and RBAC/ABAC enforcement.
+- Frontend screens for reviewing hypothesis/evidence relations and test outcomes.
 
 Actor type/actor ID fields in this local-development API are attribution metadata supplied by the caller, not authenticated identity. Do not trust them for authorization or production audit identity. Until authentication and project-level authorization are implemented and reviewed, keep the Compose stack bound to localhost as documented in the security guide.
 
