@@ -44,6 +44,7 @@ type MembershipEvent struct {
 	PreviousStatus string   `json:"previous_status,omitempty"`
 	NewStatus     string    `json:"new_status,omitempty"`
 	ActorSubject  string    `json:"actor_subject"`
+	RequestID     string    `json:"request_id,omitempty"`
 	OccurredAt    time.Time `json:"occurred_at"`
 }
 
@@ -53,6 +54,6 @@ type Store interface {
 	ListProjectsForSubject(context.Context, string, int, int) ([]ProjectSummary, error)
 	ListProjectMembers(context.Context, string) ([]Membership, error)
 	ListProjectMembershipEvents(context.Context, string, string, int) ([]MembershipEvent, error)
-	UpsertProjectMember(context.Context, string, string, string, string, string) (Membership, error)
-	RevokeProjectMember(context.Context, string, string, string, string) error
+	UpsertProjectMember(context.Context, string, string, string, string, string, string) (Membership, error)
+	RevokeProjectMember(context.Context, string, string, string, string, string) error
 }
