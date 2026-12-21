@@ -72,6 +72,36 @@ func (r *ProjectAccessRepository) ResolveResourceProjectID(ctx context.Context, 
 	return projectID, err
 }
 
+func (r *ProjectAccessRepository) ListProjectsForSubject(ctx context.Context, subject string, limit, offset int) ([]projectaccess.ProjectSummary, error) {
+	if r == nil || r.db == nil {
+		return nil, errors.New("project access repository is not configured")
+	}
+	if !validMembershipSubject(subject) || limit < 1 || limit > 100 || offset < 0 || offset > 100000 {
+		return nil, ErrProjectMembershipInvalid
+	}
+	rows, err := r.db.Query(ctx, `
+		SELECT p.id::text, p.key, p.name, p.description, p.status, p.created_at, p.updated_at
+		FROM projects p
+		JOIN project_memberships m ON m.project_id = p.id
+		WHERE m.subject = $1 AND m.status = 'ACTIVE'
+		ORDER BY p.created_at DESC, p.id
+		LIMIT $2 OFFSET $3
+	`, subject, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := make([]projectaccess.ProjectSummary, 0)
+	for rows.Next() {
+		var item projectaccess.ProjectSummary
+		if err := rows.Scan(&item.ID, &item.Key, &item.Name, &item.Description, &item.Status, &item.CreatedAt, &item.UpdatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}
+
 func (r *ProjectAccessRepository) ListProjectMembers(ctx context.Context, projectID string) ([]ProjectMembership, error) {
 	if r == nil || r.db == nil {
 		return nil, errors.New("project access repository is not configured")
