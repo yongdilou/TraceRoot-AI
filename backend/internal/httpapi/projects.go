@@ -66,8 +66,8 @@ func registerProjectRoutes(api *gin.RouterGroup, service *project.Service, acces
 		c.JSON(http.StatusOK, gin.H{"items": items, "limit": limit, "offset": offset})
 	})
 
-	api.GET("/projects/:id", func(c *gin.Context) {
-		item, err := service.GetByID(c.Request.Context(), c.Param("id"))
+	api.GET("/projects/:projectID", func(c *gin.Context) {
+		item, err := service.GetByID(c.Request.Context(), c.Param("projectID"))
 		if err != nil {
 			writeProjectError(c, err)
 			return
