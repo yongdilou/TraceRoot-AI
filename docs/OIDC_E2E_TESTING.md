@@ -16,11 +16,13 @@ The suite verifies:
 - A user who belongs only to a second project cannot read Repository, Investigation, or Claim resources from the first project by their resource IDs; the API resolves each resource's owning project before checking membership.
 - ADMIN may grant ordinary roles but cannot grant OWNER or modify an existing OWNER; VIEWER cannot mutate project membership.
 - Membership revocation takes effect on the very next protected request, without waiting for access-token expiry.
+- OWNER/ADMIN can read a member's immutable audit timeline; VIEWER is denied. E2E checks grant/revoke events, prior/new role and status, and the authenticated actor subject.
 - IdP outage returns 503 without clearing a valid browser session.
 - Revocation makes introspection inactive; the next API request returns 401 and the SPA clears the rejected session.
 - The five-role permission matrix is exercised against live protected endpoints: project read, repository creation, OTLP trace ingest, and member listing.
 - A second project has no memberships for the role fixtures; direct project reads are forbidden and membership-scoped project listings do not disclose it.
 - Revoking a Viewer membership is checked with the same still-valid token; its next project request is denied immediately.
+- The membership audit endpoint reads the append-only PostgreSQL event table, is served with `Cache-Control: no-store`, and is restricted by the same project OWNER/ADMIN permission check as member management.
 
 ## Components
 
