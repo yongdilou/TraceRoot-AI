@@ -6,7 +6,7 @@ TraceRoot has a browser-level authentication test path that runs the real Vue ap
 
 The suite verifies:
 
-- OIDC discovery, RSA/JWKS signing, Authorization Code flow, and enforced PKCE S256 (the mock provider rejects requests without a non-empty S256 challenge).
+- OIDC discovery, RSA/JWKS signing, Authorization Code flow, enforced PKCE S256, and the configured RFC 8707 `resource` indicator (the mock provider rejects missing or mismatched values).
 - Browser callback handling and access-token storage.
 - The exact API issuer/audience/expiry checks through the Go RFC 7662 introspection client.
 - Bearer-token delivery from the SPA to protected API routes.
@@ -26,7 +26,7 @@ The suite verifies:
 | Resource server | Actual Go API process and authn.Introspector |
 | Database | Actual PostgreSQL 16 with every migration applied |
 
-The mock issuer requires a non-empty `code_challenge` with `code_challenge_method=S256` before it will redirect an authorization code; the browser test checks the provider-side PKCE observation. It also advertises dedicated form-parsing introspection and revocation routes in its Discovery document. It validates the resource-server's Basic client authentication, returns the signed access token's issuer, audience, subject and expiry, and maintains an in-memory revoked-token set for the duration of the test process.
+The mock issuer requires a non-empty `code_challenge` with `code_challenge_method=S256` and an exact `resource` value matching the configured API audience before it will redirect an authorization code. The browser test checks both observations at the provider boundary, so a missing or mismatched frontend resource indicator cannot pass merely because the test issuer later adds an API audience to the token. The issuer also advertises dedicated form-parsing introspection and revocation routes in its Discovery document. It validates the resource-server's Basic client authentication, returns the signed access token's issuer, audience, subject and expiry, and maintains an in-memory revoked-token set for the duration of the test process.
 
 The test process binds the mock issuer to 127.0.0.1 only. Its subject-switch and outage-control routes are test fixtures, not application endpoints.
 
