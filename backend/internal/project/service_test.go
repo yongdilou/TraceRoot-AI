@@ -23,7 +23,7 @@ func (m *memoryRepository) GetByID(context.Context, string) (Project, error) {
 func TestCreateNormalizesInput(t *testing.T) {
 	repo := &memoryRepository{}
 	svc := NewService(repo)
-	got, err := svc.Create(context.Background(), CreateInput{Key: " My_Project ", Name: " Demo "})
+	got, err := svc.Create(context.Background(), CreateInput{Key: " My_Project ", Name: " Demo ", CreatedBySubject: "test-creator"})
 	if err != nil {
 		t.Fatal(err)
 	}
