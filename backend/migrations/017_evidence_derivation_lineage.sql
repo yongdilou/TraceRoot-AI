@@ -14,6 +14,7 @@ AS $$
            FROM jsonb_array_elements(value) AS item
            WHERE jsonb_typeof(item) <> 'string'
               OR btrim(item #>> '{}') = ''
+              OR length(item #>> '{}') > 128
        );
 $$;
 
