@@ -27,6 +27,7 @@ const (
 	EventHypothesisCreated EventType = "HYPOTHESIS_CREATED"
 	EventHypothesisStatus EventType = "HYPOTHESIS_STATUS_CHANGED"
 	EventHypothesisTestCreated EventType = "HYPOTHESIS_TEST_CREATED"
+	EventHypothesisTestResultRecorded EventType = "HYPOTHESIS_TEST_RESULT_RECORDED"
 	EventEvidenceAttached EventType = "EVIDENCE_ATTACHED"
 	EventEvidenceInvalidated EventType = "EVIDENCE_INVALIDATED"
 	EventConflictOpened EventType = "CONFLICT_OPENED"
