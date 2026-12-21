@@ -123,6 +123,9 @@ BEGIN
 
     IF OLD.role = 'OWNER' AND OLD.status = 'ACTIVE'
        AND (NEW.role <> 'OWNER' OR NEW.status <> 'ACTIVE') THEN
+        -- Serialize owner changes per project so two concurrent transactions
+        -- cannot each remove the other's owner and leave no active owner.
+        PERFORM 1 FROM projects WHERE id = OLD.project_id FOR UPDATE;
         SELECT count(*) INTO remaining_owners
         FROM project_memberships
         WHERE project_id = OLD.project_id
