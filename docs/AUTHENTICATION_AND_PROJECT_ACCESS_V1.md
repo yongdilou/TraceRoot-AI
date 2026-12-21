@@ -49,9 +49,11 @@ Configure these public frontend variables in the web container (or the Vite envi
 | `VITE_OIDC_RESOURCE` | Optional RFC 8707 resource indicator so the provider issues an access token for the API. |
 | `VITE_API_BASE_URL` | Optional API base URL; keep empty when the web proxy serves `/api`. |
 
-Register the application as a **public client** with Authorization Code + PKCE (S256), exact redirect and post-logout URIs, and CORS enabled for the web origin on discovery/JWKS/token endpoints. The access token must be intended for the API audience configured as `AUTH_AUDIENCE`; the provider's introspection response must return the exact `AUTH_ISSUER` and audience expected by the API. Do not expose `AUTH_CLIENT_SECRET` or any provider client secret to the browser.
+Register the application as a **public client** with Authorization Code + PKCE (S256), exact same-origin redirect and post-logout URIs, and CORS enabled for the web origin on discovery/JWKS/token endpoints. Browser redirects must use HTTPS except for loopback-only local development. The access token must be intended for the API audience configured as `AUTH_AUDIENCE`; the provider's introspection response must return the exact `AUTH_ISSUER` and audience expected by the API. The optional `VITE_OIDC_RESOURCE` value is sent through the library's RFC 8707 `resource` parameter. Do not expose `AUTH_CLIENT_SECRET` or any provider client secret to the browser.
 
-The OIDC client stores its protocol state and user session in tab-scoped `sessionStorage`; it does not use `localStorage`. Silent renewal is disabled in this first slice: an expired or rejected access token requires a new sign-in. Configure MFA, credential lifecycle and account recovery at the identity provider. Provider-specific logout behavior must be verified during integration.
+The OIDC client stores its protocol state and user session in tab-scoped `sessionStorage`; it does not use `localStorage`. PKCE remains explicitly enabled. Silent renewal is disabled in this first slice: an expired or rejected access token requires a new sign-in. On sign-out, the frontend attempts RFC 7009 token revocation when the provider exposes a compatible revocation endpoint, then continues RP-initiated logout even if revocation is unavailable. Configure MFA, credential lifecycle and account recovery at the identity provider. Provider-specific logout and revocation behavior must be verified during integration.
+
+Protected API requests carry a bearer token only to HTTPS endpoints. HTTP is accepted only for loopback-to-loopback local development; the browser omits cookies, rejects redirects, and disables HTTP cache for authenticated API requests. Keep `VITE_API_BASE_URL` empty when the same-origin web proxy is used.
 
 ## Roles
 
@@ -112,5 +114,5 @@ The CI migration job applies every migration to a fresh PostgreSQL 16 database a
 - Verify the returned **access token** (not the ID token) is accepted by RFC 7662 introspection and has the configured issuer and API audience.
 - Verify missing, expired, revoked and wrong-audience tokens are rejected by the API.
 - Verify OWNER, ADMIN, INVESTIGATOR, VIEWER and INGESTOR behavior against the real identity provider subject values.
-- Verify RP-initiated logout and provider SSO behavior; this frontend does not silently refresh tokens.
+- Verify RP-initiated logout, provider SSO behavior and the optional token revocation endpoint; this frontend does not silently refresh tokens.
 - Test the production reverse proxy, TLS, callback route fallback and CORS configuration before exposing the service.

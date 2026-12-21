@@ -10,17 +10,35 @@ const postLogoutRedirectUri = (import.meta.env.VITE_OIDC_LOGOUT_REDIRECT_URI ?? 
 const requestedScope = (import.meta.env.VITE_OIDC_SCOPE ?? "").trim() || "openid profile";
 const resource = (import.meta.env.VITE_OIDC_RESOURCE ?? "").trim();
 
+function isLoopbackHost(hostname: string): boolean {
+  return ["localhost", "127.0.0.1", "::1", "[::1]"].includes(hostname);
+}
+
 function isSecureProvider(value: string): boolean {
   try {
     const parsed = new URL(value);
     return parsed.protocol === "https:"
-      || (parsed.protocol === "http:" && ["localhost", "127.0.0.1", "::1"].includes(parsed.hostname));
+      || (parsed.protocol === "http:" && isLoopbackHost(parsed.hostname));
   } catch {
     return false;
   }
 }
 
-export const oidcConfigured = Boolean(authority && clientId && isSecureProvider(authority));
+function isSafeAppRedirect(value: string): boolean {
+  try {
+    const parsed = new URL(value, window.location.origin);
+    if (parsed.origin !== window.location.origin) return false;
+    return parsed.protocol === "https:"
+      || (parsed.protocol === "http:" && isLoopbackHost(parsed.hostname));
+  } catch {
+    return false;
+  }
+}
+
+export const oidcConfigured = Boolean(
+  authority && clientId && isSecureProvider(authority)
+  && isSafeAppRedirect(redirectUri) && isSafeAppRedirect(postLogoutRedirectUri),
+);
 export const oidcCallbackPath = (() => {
   try {
     return new URL(redirectUri, window.location.origin).pathname;
@@ -36,7 +54,9 @@ const manager = oidcConfigured
       redirect_uri: redirectUri,
       post_logout_redirect_uri: postLogoutRedirectUri,
       response_type: "code",
+      disablePKCE: false,
       scope: requestedScope,
+      ...(resource ? { resource } : {}),
       automaticSilentRenew: false,
       monitorSession: false,
       loadUserInfo: false,
@@ -68,7 +88,7 @@ export async function startOidcSignIn(): Promise<void> {
   const safeReturnTo = returnTo.startsWith("/") && !returnTo.startsWith("//") ? returnTo : "/";
   await requireManager().signinRedirect({
     state: { returnTo: safeReturnTo },
-    ...(resource ? { extraQueryParams: { resource } } : {}),
+    ...(resource ? { resource } : {}),
   });
 }
 
@@ -89,7 +109,15 @@ export function getPostSigninReturnTo(user: User): string {
 }
 
 export async function startOidcSignOut(): Promise<void> {
-  await requireManager().signoutRedirect();
+  const oidc = requireManager();
+  // Revocation is best-effort because some providers omit a revocation endpoint
+  // or do not allow browser CORS. RP-initiated logout must still proceed.
+  try {
+    await oidc.revokeTokens(["access_token", "refresh_token"]);
+  } catch {
+    // The backend still validates token activity and expiry on every request.
+  }
+  await oidc.signoutRedirect();
 }
 
 export async function clearOidcUser(): Promise<void> {

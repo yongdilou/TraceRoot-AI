@@ -183,8 +183,23 @@ watch(selectedRepositoryId, (value, previous) => {
  }
 });
 
-const apiBaseURL=(import.meta.env.VITE_API_BASE_URL??"").trim().replace(/\/+$/,"");
-function apiURL(path:string){return apiBaseURL+path;}
+const rawApiBaseURL=(import.meta.env.VITE_API_BASE_URL??"").trim();
+const parsedApiBaseURL=rawApiBaseURL?new URL(rawApiBaseURL,window.location.origin):null;
+if(parsedApiBaseURL&&(parsedApiBaseURL.username||parsedApiBaseURL.password||parsedApiBaseURL.search||parsedApiBaseURL.hash)){
+ throw new Error("VITE_API_BASE_URL must not contain credentials, query parameters, or a fragment.");
+}
+const apiBaseURL=rawApiBaseURL.replace(/\/+$/,"");
+function isLoopbackHost(hostname:string){return ["localhost","127.0.0.1","::1","[::1]"].includes(hostname);}
+function apiURL(path:string){
+ const target=new URL(apiBaseURL+path,window.location.origin);
+ const localDevelopment=target.protocol==="http:"&&window.location.protocol==="http:"
+  &&isLoopbackHost(target.hostname)&&isLoopbackHost(window.location.hostname);
+ if(target.protocol!=="https:"&&!localDevelopment){
+  throw new Error("Bearer-token API requests require HTTPS. HTTP is allowed only between loopback hosts in local development.");
+ }
+ if(target.username||target.password)throw new Error("API URL credentials are not permitted.");
+ return target.toString();
+}
 
 async function request<T>(url:string,init?:RequestInit):Promise<T>{
  const user=authUser.value??await getOidcUser();
@@ -196,7 +211,9 @@ async function request<T>(url:string,init?:RequestInit):Promise<T>{
  const headers=new Headers(init?.headers??{});
  headers.set("Content-Type","application/json");
  headers.set("Authorization","Bearer "+user.access_token);
- const res=await fetch(apiURL(url),{...init,headers});
+ const res=await fetch(apiURL(url),{
+  ...init,headers,credentials:"omit",redirect:"error",cache:"no-store"
+ });
  const body=res.status===204?{}:await res.json().catch(()=>({}));
  if(res.status===401){
   authUser.value=null;
