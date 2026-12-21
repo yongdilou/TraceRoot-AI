@@ -54,16 +54,21 @@ server.service.on(Events.BeforeResponse, (response) => {
 });
 
 let lastAuthorizationUsedPKCES256 = false;
+let lastAuthorizationUsedResource = false;
 
 server.service.on(Events.BeforeAuthorizeRedirect, (redirect, request) => {
   const authorizationURL = new URL(request.url || "/", server.issuer.url);
   const challenge = authorizationURL.searchParams.get("code_challenge") || "";
   const method = authorizationURL.searchParams.get("code_challenge_method");
   lastAuthorizationUsedPKCES256 = challenge.length > 0 && method === "S256";
-  if (!lastAuthorizationUsedPKCES256) {
+  lastAuthorizationUsedResource = authorizationURL.searchParams.get("resource") === apiAudience;
+  if (!lastAuthorizationUsedPKCES256 || !lastAuthorizationUsedResource) {
     redirect.url.searchParams.delete("code");
     redirect.url.searchParams.set("error", "invalid_request");
-    redirect.url.searchParams.set("error_description", "This test provider requires PKCE S256.");
+    redirect.url.searchParams.set(
+      "error_description",
+      "This test provider requires PKCE S256 and the configured RFC 8707 resource indicator.",
+    );
   }
 });
 
@@ -119,7 +124,10 @@ server.service.addRoute("POST", "/__test/revoke", (request, response) => {
 // Test control endpoints exist only in this loopback-bound process. They let
 // the browser suite switch identities and simulate provider outages.
 server.service.addRoute("GET", "/__test/pkce-status", (_request, response) => {
-  sendJson(response, 200, { valid: lastAuthorizationUsedPKCES256 });
+  sendJson(response, 200, {
+    valid: lastAuthorizationUsedPKCES256,
+    resourceValid: lastAuthorizationUsedResource,
+  });
 });
 
 server.service.addRoute("POST", "/__test/subject", (request, response) => {
