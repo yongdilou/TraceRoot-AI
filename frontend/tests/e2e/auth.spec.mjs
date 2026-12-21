@@ -241,6 +241,37 @@ test("all five project roles enforce read, write, ingest, member, and tenant bou
   );
   expect(isolatedTenantGrant.status).toBe(200);
 
+  const investigationCreate = await apiRequest(
+    page,
+    systemAdminToken,
+    "POST",
+    "/api/v1/projects/" + projectID + "/investigations",
+    {
+      title: "Cross-tenant resource authorization",
+      problem_statement: "Verify investigation resource identifiers remain scoped to their owning project.",
+    },
+  );
+  expect(investigationCreate.status, "create an investigation resource for the tenant-boundary test").toBe(201);
+  const investigationID = investigationCreate.body.id;
+  expect(investigationID).toMatch(/^[0-9a-f-]{36}$/i);
+
+  const claimCreate = await apiRequest(
+    page,
+    systemAdminToken,
+    "POST",
+    "/api/v1/projects/" + projectID + "/claims",
+    {
+      claim_key: "cross-tenant-resource-authorization",
+      claim_type: "UNKNOWN",
+      statement: "Claim resource identifiers must remain scoped to their owning project.",
+      scope: {},
+      conditions: [],
+    },
+  );
+  expect(claimCreate.status, "create a Claim resource for the tenant-boundary test").toBe(201);
+  const claimID = claimCreate.body.id;
+  expect(claimID).toMatch(/^[0-9a-f-]{36}$/i);
+
   // Project listing is membership-scoped. The second project deliberately has
   // no memberships for any of the five role identities.
   await page.getByRole("button", { name: "Sign out" }).click();
@@ -346,7 +377,13 @@ test("all five project roles enforce read, write, ingest, member, and tenant bou
   )).status).toBe(403);
   expect((await apiRequest(
     page, isolatedToken, "GET", "/api/v1/repositories/" + investigatorRepositoryID,
-  )).status, "resource-ID routes must resolve the owning project before authorizing").toBe(403);
+  )).status, "repository-ID routes must resolve the owning project before authorizing").toBe(403);
+  expect((await apiRequest(
+    page, isolatedToken, "GET", "/api/v1/investigations/" + investigationID,
+  )).status, "investigation-ID routes must resolve the owning project before authorizing").toBe(403);
+  expect((await apiRequest(
+    page, isolatedToken, "GET", "/api/v1/claims/" + claimID,
+  )).status, "claim-ID routes must resolve the owning project before authorizing").toBe(403);
   const isolatedProjectList = await apiRequest(page, isolatedToken, "GET", "/api/v1/projects");
   const isolatedVisibleIDs = (isolatedProjectList.body.items || []).map(item => item.id);
   expect(isolatedVisibleIDs).toContain(secondProjectID);
