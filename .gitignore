@@ -23,3 +23,7 @@ var/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Playwright browser-test artifacts
+frontend/playwright-report/
+frontend/test-results/
