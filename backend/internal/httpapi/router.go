@@ -31,12 +31,9 @@ type Dependencies struct {
 	InvestigationService *investigation.Service
 	Logger *slog.Logger
 }
-
-func NewRouter(deps Dependencies) *gin.Engine {
-	if deps.Logger==nil{deps.Logger=slog.Default()}
-	gin.SetMode(gin.ReleaseMode)
-	router:=gin.New()
-	router.Use(gin.Recovery(),RequestID(),AccessLog(deps.Logger))
+func NewRouter(deps Dependencies)*gin.Engine{
+	if deps.Logger==nil{deps.Logger=slog.Default()};gin.SetMode(gin.ReleaseMode)
+	router:=gin.New();router.Use(gin.Recovery(),RequestID(),AccessLog(deps.Logger))
 	router.GET("/healthz",func(c *gin.Context){c.JSON(http.StatusOK,gin.H{"status":"ok"})})
 	router.GET("/readyz",func(c *gin.Context){
 		if deps.DB==nil{c.JSON(http.StatusServiceUnavailable,gin.H{"status":"not_ready","reason":"database_not_configured"});return}
@@ -44,16 +41,11 @@ func NewRouter(deps Dependencies) *gin.Engine {
 		if err:=deps.DB.Ping(ctx);err!=nil{c.JSON(http.StatusServiceUnavailable,gin.H{"status":"not_ready","reason":"database_unavailable"});return}
 		c.JSON(http.StatusOK,gin.H{"status":"ready"})
 	})
-
 	api:=router.Group("/api/v1")
-	registerProjectRoutes(api,deps.ProjectService)
-	registerRepositoryRoutes(api,deps.RepositoryService)
-	registerCodeRoutes(api,deps.CodeReadService)
-	registerCodeIndexRoutes(api,deps.CodeIndexService)
-	registerCodeGraphRoutes(api,deps.CodeGraphService)
-	registerLogRoutes(api,deps.LogSearch)
-	registerRuntimeTraceRoutes(api,deps.RuntimeTraces)
-	registerInvestigationRoutes(api,deps.InvestigationService)
+	registerProjectRoutes(api,deps.ProjectService);registerRepositoryRoutes(api,deps.RepositoryService)
+	registerCodeRoutes(api,deps.CodeReadService);registerCodeIndexRoutes(api,deps.CodeIndexService)
+	registerCodeGraphRoutes(api,deps.CodeGraphService);registerLogRoutes(api,deps.LogSearch)
+	registerRuntimeTraceRoutes(api,deps.RuntimeTraces);registerInvestigationRoutes(api,deps.InvestigationService)
 	api.GET("/meta",func(c *gin.Context){c.JSON(http.StatusOK,gin.H{"name":"TraceRoot AI","api_version":"v1","release":"foundation"})})
 	api.GET("/capabilities",func(c *gin.Context){
 		implemented:=[]string{"health","metadata","read_only_policy_validation"}
@@ -69,13 +61,12 @@ func NewRouter(deps Dependencies) *gin.Engine {
 			implemented=append(implemented,"investigation_intake")
 			if deps.InvestigationService.EventsEnabled(){implemented=append(implemented,"investigation_event_timeline")}
 			if deps.InvestigationService.WorkflowEnabled(){implemented=append(implemented,
-				"hypothesis_create_and_list","hypothesis_status_transition","falsification_test_create_and_list")}
+				"hypothesis_create_and_list","hypothesis_status_transition","falsification_test_create_and_list",
+				"hypothesis_evidence_relations","falsification_test_result_recording")}
 		}
-		c.JSON(http.StatusOK,gin.H{
-			"implemented":implemented,
+		c.JSON(http.StatusOK,gin.H{"implemented":implemented,
 			"planned":[]string{"git_mirror_ingestion","cross_layer_semantic_code_graph","requirement_reverse_engineering","investigation_orchestrator","scheduled_patrol","knowledge_reconciliation"},
-			"note":"Planned capabilities are not represented as implemented functionality.",
-		})
+			"note":"Planned capabilities are not represented as implemented functionality."})
 	})
 	return router
 }
