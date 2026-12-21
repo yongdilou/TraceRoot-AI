@@ -1,10 +1,10 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/investigation"
@@ -80,9 +80,10 @@ func registerInvestigationRoutes(api *gin.RouterGroup, service *investigation.Se
 		c.Request.Body=http.MaxBytesReader(c.Writer,c.Request.Body,32<<10);var req createHypothesisTestRequest
 		if err:=c.ShouldBindJSON(&req);err!=nil{writeAPIError(c,http.StatusBadRequest,"INVALID_REQUEST","A valid test proposition and actor type are required.");return}
 		method:=req.Method;if method==nil{method=map[string]any{}}
+		raw,err:=json.Marshal(method);if err!=nil{writeAPIError(c,http.StatusBadRequest,"INVALID_TEST_METHOD","The test method must be a JSON object.");return}
 		item,err:=service.CreateHypothesisTest(c.Request.Context(),investigation.CreateTestInput{
 			HypothesisID:c.Param("id"),TestKey:req.TestKey,TestKind:req.TestKind,Proposition:req.Proposition,
-			ExpectedIfTrue:req.ExpectedIfTrue,ExpectedIfFalse:req.ExpectedIfFalse,Method:mustJSON(method),
+			ExpectedIfTrue:req.ExpectedIfTrue,ExpectedIfFalse:req.ExpectedIfFalse,Method:raw,
 			PerformedByType:req.ActorType,PerformedBy:req.ActorID})
 		if err!=nil{writeWorkflowError(c,err);return};c.JSON(http.StatusCreated,item)
 	})
@@ -98,7 +99,6 @@ func writeWorkflowError(c *gin.Context,err error){
 	default:writeAPIError(c,http.StatusInternalServerError,"WORKFLOW_ERROR","The workflow operation could not be completed.")
 	}
 }
-func mustJSON(v any) []byte { raw,err:=jsonMarshal(v);if err!=nil{return []byte("{}")};return raw }
 func writeAPIError(c *gin.Context,status int,code,message string){c.JSON(status,gin.H{"error":gin.H{"code":code,"message":message}})}
 func writeInvestigationError(c *gin.Context,err error){
 	switch{
@@ -108,5 +108,3 @@ func writeInvestigationError(c *gin.Context,err error){
 	default:writeAPIError(c,http.StatusInternalServerError,"INTERNAL_ERROR","The investigation request could not be completed.")
 	}
 }
-
-var _ = strings.TrimSpace
