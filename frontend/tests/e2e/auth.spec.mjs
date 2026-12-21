@@ -108,6 +108,21 @@ async function updateMemberRole(page, projectID, token, subject, role) {
   }, { projectID, token, subject, role });
 }
 
+async function apiRequest(page, token, method, path, body, extraHeaders = {}) {
+  return page.evaluate(async ({ token, method, path, body, extraHeaders }) => {
+    const headers = { Authorization: "Bearer " + token, ...extraHeaders };
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+    const response = await fetch(path, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    let responseBody = null;
+    try { responseBody = await response.json(); } catch {}
+    return { status: response.status, body: responseBody };
+  }, { token, method, path, body, extraHeaders });
+}
+
 test("real OIDC PKCE login, API introspection, project membership, and viewer isolation", async ({ page }) => {
   const tokens = captureAccessTokens(page);
   const ownerToken = await signIn(page, "johndoe", tokens);
@@ -187,6 +202,154 @@ test("real OIDC PKCE login, API introspection, project membership, and viewer is
   );
   expect(viewerCannotManageMembers.status, "VIEWER must not mutate project membership").toBe(403);
   await expect(page.locator(".signed-in")).toContainText(viewerSubject);
+});
+
+test("all five project roles enforce read, write, ingest, member, and tenant boundaries", async ({ page }) => {
+  const ownerTokens = captureAccessTokens(page);
+  const systemAdminToken = await signIn(page, "johndoe", ownerTokens);
+  const projectKey = await createProject(page, "role-matrix-" + Date.now());
+  const projectID = await page.locator("#project-select").inputValue();
+  expect(projectID).toMatch(/^[0-9a-f-]{36}$/i);
+
+  const secondProjectResponse = await apiRequest(
+    page,
+    systemAdminToken,
+    "POST",
+    "/api/v1/projects",
+    { key: "isolated-" + Date.now(), name: "Isolated role-matrix project" },
+  );
+  expect(secondProjectResponse.status).toBe(201);
+  const secondProjectID = secondProjectResponse.body.id;
+  expect(secondProjectID).toMatch(/^[0-9a-f-]{36}$/i);
+  expect(secondProjectID).not.toBe(projectID);
+
+  const roleFixtures = [
+    { subject: "owner.e2e", role: "OWNER" },
+    { subject: "admin.e2e", role: "ADMIN" },
+    { subject: "investigator.e2e", role: "INVESTIGATOR" },
+    { subject: "viewer.e2e", role: "VIEWER" },
+    { subject: "ingestor.e2e", role: "INGESTOR" },
+  ];
+  for (const fixture of roleFixtures) {
+    const grant = await updateMemberRole(
+      page, projectID, systemAdminToken, fixture.subject, fixture.role,
+    );
+    expect(grant.status, "system admin should provision " + fixture.role).toBe(200);
+  }
+
+  // Project listing is membership-scoped. The second project deliberately has
+  // no memberships for any of the five role identities.
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("button", { name: "Continue with identity provider" })).toBeVisible();
+
+  const expectations = {
+    OWNER:          { read: 200, write: 201, ingest: 200, members: 200 },
+    ADMIN:          { read: 200, write: 201, ingest: 200, members: 200 },
+    INVESTIGATOR:   { read: 200, write: 201, ingest: 403, members: 403 },
+    VIEWER:         { read: 200, write: 403, ingest: 403, members: 403 },
+    INGESTOR:       { read: 403, write: 403, ingest: 200, members: 403 },
+  };
+  let ingestSequence = 0;
+
+  for (const fixture of roleFixtures) {
+    const tokens = captureAccessTokens(page);
+    const token = await signIn(page, fixture.subject, tokens);
+    const expected = expectations[fixture.role];
+
+    const read = await apiRequest(
+      page, token, "GET", "/api/v1/projects/" + projectID,
+    );
+    expect(read.status, fixture.role + " read permission").toBe(expected.read);
+
+    const crossProjectRead = await apiRequest(
+      page, token, "GET", "/api/v1/projects/" + secondProjectID,
+    );
+    expect(crossProjectRead.status, fixture.role + " must not read a non-member project").toBe(403);
+
+    const projectList = await apiRequest(page, token, "GET", "/api/v1/projects");
+    expect(projectList.status).toBe(200);
+    const visibleIDs = (projectList.body.items || []).map(item => item.id);
+    expect(visibleIDs, fixture.role + " project listing must remain membership-scoped").toContain(projectID);
+    expect(visibleIDs, fixture.role + " project listing must not disclose another tenant").not.toContain(secondProjectID);
+
+    const repositoryName = "role-" + fixture.role.toLowerCase() + "-" + Date.now();
+    const write = await apiRequest(
+      page,
+      token,
+      "POST",
+      "/api/v1/projects/" + projectID + "/repositories",
+      {
+        name: repositoryName,
+        remote_url: "https://github.com/traceroot-e2e/" + repositoryName,
+        default_branch: "main",
+      },
+    );
+    expect(write.status, fixture.role + " write permission").toBe(expected.write);
+
+    const traceKey = (BigInt(Date.now()) * 100n + BigInt(++ingestSequence)).toString(16);
+    const traceId = traceKey.padStart(32, "0").slice(-32);
+    const spanId = traceKey.padStart(16, "0").slice(-16);
+    const ingest = await apiRequest(
+      page,
+      token,
+      "POST",
+      "/api/v1/otel/v1/traces",
+      {
+        resourceSpans: [{
+          resource: {
+            attributes: [{ key: "service.name", value: { stringValue: "role-matrix" } }],
+          },
+          scopeSpans: [{
+            scope: { name: "role-matrix-e2e" },
+            spans: [{
+              traceId,
+              spanId,
+              name: "authorization-matrix",
+              kind: 1,
+              startTimeUnixNano: "1766000000000000000",
+              endTimeUnixNano: "1766000000000001000",
+            }],
+          }],
+        }],
+      },
+      { "X-TraceRoot-Project-ID": projectID },
+    );
+    expect(ingest.status, fixture.role + " ingest permission").toBe(expected.ingest);
+
+    const members = await apiRequest(
+      page, token, "GET", "/api/v1/projects/" + projectID + "/members",
+    );
+    expect(members.status, fixture.role + " member-management permission").toBe(expected.members);
+
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page.getByRole("button", { name: "Continue with identity provider" })).toBeVisible();
+  }
+
+  // Revoke a Viewer while its previously issued access token is still valid.
+  // The next protected request must be denied without waiting for token expiry.
+  const adminTokens = captureAccessTokens(page);
+  const adminToken = await signIn(page, "admin.e2e", adminTokens);
+  const revokeViewer = await apiRequest(
+    page,
+    adminToken,
+    "DELETE",
+    "/api/v1/projects/" + projectID + "/members/viewer.e2e",
+  );
+  expect(revokeViewer.status, "ADMIN can revoke a non-privileged membership").toBe(204);
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("button", { name: "Continue with identity provider" })).toBeVisible();
+
+  const viewerTokens = captureAccessTokens(page);
+  const viewerToken = await signIn(page, "viewer.e2e", viewerTokens);
+  const afterRevocation = await apiRequest(
+    page, viewerToken, "GET", "/api/v1/projects/" + projectID,
+  );
+  expect(afterRevocation.status, "membership revocation must take effect on the very next request").toBe(403);
+  const afterRevocationList = await apiRequest(page, viewerToken, "GET", "/api/v1/projects");
+  expect((afterRevocationList.body.items || []).map(item => item.id)).not.toContain(projectID);
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("button", { name: "Continue with identity provider" })).toBeVisible();
 });
 
 test("identity-provider outage returns 503 without clearing the SPA session; revoked access returns 401", async ({ page }) => {
