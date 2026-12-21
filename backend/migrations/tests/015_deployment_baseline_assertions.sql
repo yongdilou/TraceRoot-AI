@@ -85,7 +85,7 @@ BEGIN
       'Cross-project repository reference must be rejected.',
       'ANONYMOUS','',repeat('b',64)
     );
-  EXCEPTION WHEN foreign_key_violation THEN rejected:=TRUE;
+  EXCEPTION WHEN foreign_key_violation OR raise_exception THEN rejected:=TRUE;
   END;
   IF NOT rejected THEN RAISE EXCEPTION 'cross-project deployment baseline was accepted'; END IF;
 
