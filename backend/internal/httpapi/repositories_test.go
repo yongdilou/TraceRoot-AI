@@ -59,7 +59,7 @@ func TestRepositoryCreateAndListRoutes(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	projectID := "d9428888-122b-4c91-b2c5-7e4f2e7f4c11"
 	store := &repositoryMemoryStore{}
-	router := NewRouter(Dependencies{RepositoryService: repository.NewService(store)})
+	router := newTestRouter(Dependencies{RepositoryService: repository.NewService(store)})
 
 	body := strings.NewReader(`{"name":"orders","remote_url":"https://github.com/acme/orders.git"}`)
 	create := httptest.NewRecorder()
@@ -85,7 +85,7 @@ func TestRepositoryCreateAndListRoutes(t *testing.T) {
 func TestRepositoryCreateRejectsUntrustedRemote(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	projectID := "d9428888-122b-4c91-b2c5-7e4f2e7f4c11"
-	router := NewRouter(Dependencies{RepositoryService: repository.NewService(&repositoryMemoryStore{})})
+	router := newTestRouter(Dependencies{RepositoryService: repository.NewService(&repositoryMemoryStore{})})
 	body := strings.NewReader(`{"name":"bad","remote_url":"http://127.0.0.1:9200/" }`)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/projects/"+projectID+"/repositories", body))
