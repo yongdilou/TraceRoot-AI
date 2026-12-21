@@ -8,14 +8,16 @@ LANGUAGE SQL
 IMMUTABLE
 PARALLEL SAFE
 AS $$
-    SELECT jsonb_typeof(value) = 'array'
-       AND NOT EXISTS (
-           SELECT 1
-           FROM jsonb_array_elements(value) AS item
-           WHERE jsonb_typeof(item) <> 'string'
-              OR btrim(item #>> '{}') = ''
-              OR length(item #>> '{}') > 128
-       );
+    SELECT CASE
+        WHEN jsonb_typeof(value) IS DISTINCT FROM 'array' THEN FALSE
+        ELSE NOT EXISTS (
+            SELECT 1
+            FROM jsonb_array_elements(value) AS expanded(item)
+            WHERE jsonb_typeof(item) <> 'string'
+               OR btrim(item #>> '{}') = ''
+               OR octet_length(item #>> '{}') > 128
+        )
+    END;
 $$;
 
 DO $traceroot_taint_preflight$
