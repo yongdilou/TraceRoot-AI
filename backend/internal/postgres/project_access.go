@@ -161,10 +161,10 @@ func (r *ProjectAccessRepository) UpsertProjectMember(
 			return ProjectMembership{}, err
 		}
 	}
-	if actorRole != "OWNER" && actorRole != "ADMIN" {
+	if actorRole != "SYSTEM_ADMIN" && actorRole != "OWNER" && actorRole != "ADMIN" {
 		return ProjectMembership{}, ErrProjectMembershipForbidden
 	}
-	if actorRole != "OWNER" && (role == "OWNER" || role == "ADMIN") {
+	if actorRole != "SYSTEM_ADMIN" && actorRole != "OWNER" && (role == "OWNER" || role == "ADMIN") {
 		return ProjectMembership{}, ErrProjectMembershipForbidden
 	}
 	var targetRole string
@@ -231,7 +231,7 @@ func (r *ProjectAccessRepository) RevokeProjectMember(
 			return err
 		}
 	}
-	if actorRole != "OWNER" && actorRole != "ADMIN" {
+	if actorRole != "SYSTEM_ADMIN" && actorRole != "OWNER" && actorRole != "ADMIN" {
 		return ErrProjectMembershipForbidden
 	}
 	var targetRole string
