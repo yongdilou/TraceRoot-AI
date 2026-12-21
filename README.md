@@ -102,3 +102,18 @@ V5.0 blueprint do not convert planned functions into shipped behavior.
 
 See `docs/V5_IMPLEMENTATION_BASELINE.md` for the phase-by-phase acceptance matrix and
 the difference between shipped, partial and planned capabilities.
+
+## Phase 1 golden-case evaluation gate
+
+The backend now includes an offline, deterministic acceptance evaluator for the two redacted
+historical case patterns. It validates required investigation checks, evidence provenance
+and lifecycle, source taint, alternative explanations, runtime-version attestation, explicit
+unknowns and selected forbidden inference patterns. It does not read production data and
+does not determine whether a historical incident's root cause is true.
+
+Run the unit suite with `cd backend && go test ./internal/goldencase ./cmd/golden-case-eval`.
+To evaluate a locally prepared, redacted report, use
+`cd backend && go run ./cmd/golden-case-eval -report /path/to/report.json`.
+Exit codes: 0 = READY_FOR_HUMAN_REVIEW, 3 = INCONCLUSIVE, 1 = REJECTED, 2 = invalid
+input or evaluator setup failure. READY_FOR_HUMAN_REVIEW is not a root-cause verdict.
+See [Phase 1 golden-case evaluation](docs/PHASE1_GOLDEN_CASE_EVALUATION.md).

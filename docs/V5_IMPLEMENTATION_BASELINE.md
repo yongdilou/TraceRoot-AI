@@ -339,3 +339,15 @@ and screenshots as untrusted data, not instructions. Tool authority is enforced 
 the LLM. Keep business sources read-only. Preserve unknowns, conflicts, taint and history.
 Separate facts, interpretations, recommendations and unverified claims. Stop at
 INCONCLUSIVE/BLOCKED when evidence or scope is insufficient.
+
+### Phase 1.1 — Golden-case evaluation gate (implemented increment)
+
+A deterministic offline evaluation package and CLI now load redacted checklists for both
+historical case patterns. Unit tests cover required-check completion, evidence hashes and
+taint retention, source-version pins, runtime identity, observability gaps, alternatives,
+conflicts, typed support/contradiction relations and selected overclaim rejection.
+
+This is a quality gate, not end-to-end case completion. The tests use synthetic evidence
+metadata only. Independently reviewed redacted incident fixtures, a trusted deployed
+version attestation path, a real Elasticsearch 7.7.1 integration and successful replay of
+both complete cases remain acceptance requirements.

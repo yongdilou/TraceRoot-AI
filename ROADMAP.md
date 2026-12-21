@@ -133,3 +133,15 @@ The current repository branch already contains a working foundation and a substa
 set of versioned implementation slices. The full V5.0 product is not complete. See
 [the V5.0 implementation baseline](docs/V5_IMPLEMENTATION_BASELINE.md) for verified
 implemented/partial/planned boundaries, phase gates and golden-case acceptance criteria.
+
+## Phase 1.1 Golden-case evaluation gate
+
+- [x] Add machine-readable redacted acceptance manifests for the logistics and invoice case patterns.
+- [x] Add a deterministic evaluator for required checks, typed evidence, hashes, lifecycle, taint, claim/evidence relations, alternatives, deployment identity and observability unknowns.
+- [x] Reject unsupported negative assertions, causal assertions based only on temporal ordering, and evidence relations that misuse DERIVED_FROM as SUPPORTS.
+- [x] Add an offline CLI and unit tests for ready-for-review, inconclusive and rejected outcomes.
+- [ ] Bind independently reviewed, production-derived redacted fixtures to the manifests and run both complete historical case replays.
+- [ ] Add verified deployment/build attestations and a real ES 7.7.1 integration environment before claiming end-to-end golden-case acceptance.
+
+The tests use synthetic metadata only to exercise evaluator behavior. They are not the
+historical incidents, not ground truth, and not evidence that either case is solved.

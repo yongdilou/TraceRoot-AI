@@ -1,0 +1,23 @@
+{
+  "schema_version": "traceroot.golden-case.v1",
+  "id": "invoice-amount-recalculation",
+  "title": "Invoice amount differs from submitted amount",
+  "description": "Redacted case pattern: submitted and persisted values differ across a multi-request cancel/change/resubmit sequence, with a residual redistribution branch and mutable reference data as candidate explanations. The evaluator is an acceptance gate, not proof that any candidate is the root cause.",
+  "requires_runtime_identity": true,
+  "minimum_alternatives": 4,
+  "required_checks": [
+    {"id":"ui_and_persisted_amounts","description":"Capture submitted/displayed and persisted values with source evidence.","requires_evidence":true},
+    {"id":"currency_minor_units","description":"Normalize currency, scale and integer minor units before comparing amounts.","requires_evidence":true},
+    {"id":"request_event_timeline","description":"Reconstruct each request and event independently using explicit identifiers and timestamps.","requires_evidence":true},
+    {"id":"cancel_change_resubmit_sequence","description":"Verify the cancel, price-change and resubmission sequence instead of assuming one request.","requires_evidence":true},
+    {"id":"calculation_residual_branch","description":"Inspect the residual/redistribution calculation branch at a pinned source commit.","requires_evidence":true},
+    {"id":"mutable_reference_semantics","description":"Inspect pointer/reference aliasing and whether calculation inputs are mutated.","requires_evidence":true},
+    {"id":"rounding_conversion_retry_alternatives","description":"Evaluate rounding, currency conversion, retries and later edits as competing explanations.","requires_evidence":true},
+    {"id":"runtime_deployment_identity","description":"Verify which source revision was deployed to the affected runtime instance.","requires_evidence":true},
+    {"id":"hypothesis_revision_history","description":"Preserve the initial hypothesis and record why later evidence changes or supersedes it.","requires_evidence":true}
+  ],
+  "required_evidence": [
+    {"type":"ELASTICSEARCH_LOG","minimum_count":3,"requires_source_version":true},
+    {"type":"GIT_BLOB","minimum_count":1,"requires_source_version":true}
+  ]
+}

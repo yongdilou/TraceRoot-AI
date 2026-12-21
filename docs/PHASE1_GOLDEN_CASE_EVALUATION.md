@@ -1,0 +1,90 @@
+# Phase 1 — Golden-case evaluation gate
+
+## Scope
+
+This increment creates a deterministic, offline quality gate for the two redacted case
+patterns already documented in this repository:
+
+- `logistics-bulk-owner-update`
+- `invoice-amount-recalculation`
+
+It does not include production identifiers, raw log records, source code, customer data or
+asserted historical ground truth. The manifests describe the investigation work that must
+be evidenced before a report can reach human review.
+
+## Implementation
+
+- `backend/internal/goldencase`: embedded manifest catalog, strict manifest validation,
+  report contract and deterministic evaluator.
+- `backend/internal/goldencase/testdata`: case-specific required checks and evidence types.
+- `backend/cmd/golden-case-eval`: offline CLI for a locally prepared redacted report.
+- `backend/internal/goldencase/*_test.go`: unit tests for both case manifests and the
+  non-overclaim guardrails.
+
+## Evaluator outcomes
+
+| Outcome | Meaning |
+|---|---|
+| `READY_FOR_HUMAN_REVIEW` | Required evidence-quality checks are complete. This does not confirm the root cause or business correctness. |
+| `INCONCLUSIVE` | Required checks/evidence/alternatives are missing, version is unresolved, observability is partial/unknown, or conflicts remain open. |
+| `REJECTED` | Invalid evidence provenance, unsupported Claim state, missing taint, prohibited inference or overclaimed conclusion was detected. |
+
+The evaluator never emits `ROOT_CAUSE_CONFIRMED`, never updates an Investigation or Claim,
+and never changes an approval or validation state.
+
+## Core guardrails
+
+1. Evidence references must resolve to evidence records with source type, locator, SHA-256
+   hash, lifecycle status and non-empty taint labels.
+2. Required Git evidence must use a full Commit SHA. A branch name or repository HEAD is
+   not a runtime deployment identity.
+3. A production-linked conclusion requires a full runtime Commit SHA, deployment ID and
+   evidence of signed build provenance, a verified build ID or a verified runtime revision.
+   Manual deployment declarations and unverified telemetry alone do not satisfy this gate.
+4. `DERIVED_FROM` is lineage, not support. `SUPPORTS` and `QUALIFIES` are evaluated
+   separately from `CONTRADICTS`.
+5. A Claim marked `EVIDENCE_SUPPORTED` must have active supporting evidence and no
+   retained contradicting link. A `CONTESTED` Claim must preserve both sides.
+6. Approval, epistemic status and implementation validation are separate fields. An
+   `APPROVED` label does not promote an `UNKNOWN` Claim.
+7. Partial/unknown observability requires an explicit UNKNOWN code. A negative assertion
+   cannot be marked observed or evidence-supported when the evidence window is incomplete.
+8. Temporal order and static call relationships alone do not establish causality. Causal
+   assertions require a controlled reproduction or intervention.
+9. Distinct alternative explanations must be recorded. Open conflicts remain visible.
+10. A valid report still requires human review. The evaluator is not a truth oracle.
+
+## Run
+
+From the repository's `backend` directory:
+
+```bash
+go test ./internal/goldencase ./cmd/golden-case-eval
+go run ./cmd/golden-case-eval -report /path/to/redacted-report.json
+```
+
+CLI exit codes:
+
+- `0`: `READY_FOR_HUMAN_REVIEW`
+- `3`: `INCONCLUSIVE`
+- `1`: `REJECTED`
+- `2`: invalid input, unknown case, oversized report or evaluator setup failure
+
+Input is one strict JSON object and is limited to 4 MiB. The CLI performs no network calls,
+does not run repository code and does not access source systems. Report files must be
+redacted before use; keep production identifiers, hostnames, raw source/log bodies and
+credentials outside public fixtures.
+
+## Current limitations
+
+- Test reports use synthetic metadata only. They prove evaluator branches, not either
+  incident's historical root cause.
+- The manifests are investigation checklists, not a replacement for a verified business
+  ground-truth dataset.
+- The current repository's deployment baseline declarations are not signed attestations.
+  Consequently, those declarations alone cannot satisfy the runtime identity gate.
+- Real Elasticsearch 7.7.1 integration, independently reviewed redacted incident fixtures,
+  trusted deployment/build evidence and full historical replays remain open.
+
+Phase 1 is therefore still **in progress**. This increment makes its acceptance criteria
+executable; it does not claim the two historical investigations are complete.
