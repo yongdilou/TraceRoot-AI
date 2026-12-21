@@ -78,6 +78,10 @@ BEGIN
         );
         RETURN NEW;
     ELSIF TG_OP = 'UPDATE' THEN
+        IF OLD.role IS NOT DISTINCT FROM NEW.role
+           AND OLD.status IS NOT DISTINCT FROM NEW.status THEN
+            RETURN NEW;
+        END IF;
         IF OLD.role IS DISTINCT FROM NEW.role THEN
             event_kind := 'ROLE_CHANGED';
         ELSIF OLD.status IS DISTINCT FROM NEW.status AND NEW.status = 'REVOKED' THEN
