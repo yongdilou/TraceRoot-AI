@@ -57,6 +57,9 @@ async function signIn(page, subject, capturedTokens) {
   await expect(page.locator(".signed-in")).toContainText(subject);
   await expect(page.locator(".status-pill")).toContainText("API Online");
 
+  const pkceStatus = await fetch(issuer + "/__test/pkce-status").then((response) => response.json());
+  expect(pkceStatus.valid, "the authorization request must use a non-empty PKCE S256 challenge").toBe(true);
+
   const token = capturedTokens.find(Boolean);
   expect(token, "the SPA should send a bearer access token to its API").toBeTruthy();
   return token;
