@@ -100,12 +100,18 @@ The CI migration job applies every migration to a fresh PostgreSQL 16 database a
 
 ## Known limitations
 
-- The frontend OIDC flow is provider-configurable but has not yet been tested against a live identity provider. Discovery, token, JWKS, introspection audience and RP-initiated logout behavior must be verified with the selected provider.
+- The frontend OIDC flow is provider-configurable and is exercised end-to-end against a loopback-only Mock OIDC Provider and the real Go API/PostgreSQL stack. It has not yet been tested against a live production identity provider. Discovery, token, JWKS, introspection audience, provider-specific revocation and RP-initiated logout behavior must still be verified with the selected provider.
 - This version does not include organization/group synchronization, SCIM, invitation emails or a user directory.
 - System administrators are configured as exact subject IDs and require an application restart to change.
 - Introspection requires the identity provider to be reachable for every protected API request.
 - Database membership permissions are enforced by the API layer and database constraints; deployment must still restrict direct database credentials to trusted operators and the backend service.
 - This is not yet an independent security audit or a live-provider integration test. Configure and test against the intended identity provider before production rollout.
+
+## Automated OIDC end-to-end test
+
+The repository includes a loopback-only Mock OIDC Provider and Playwright Chromium suite. It exercises the browser's real oidc-client-ts Authorization Code + PKCE flow, the mock issuer's RSA/JWKS and token endpoints, the actual Go API's RFC 7662 introspection client, PostgreSQL-backed project creation/membership, Viewer isolation, IdP outage semantics (503), and revoked-token behavior (401). See [OIDC end-to-end testing](OIDC_E2E_TESTING.md) for local setup and the CI topology.
+
+This validates an interoperable local test configuration; it does not certify compatibility with a particular commercial IdP or replace a production-provider test.
 
 ## Browser integration acceptance checklist
 
