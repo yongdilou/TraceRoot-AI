@@ -1,0 +1,83 @@
+# OIDC end-to-end test environment
+
+## Purpose
+
+TraceRoot has a browser-level authentication test path that runs the real Vue application, the real oidc-client-ts client, a local OpenID Connect issuer, the Go API resource server, and PostgreSQL.
+
+The suite verifies:
+
+- OIDC discovery, RSA/JWKS signing, Authorization Code flow, and PKCE S256.
+- Browser callback handling and access-token storage.
+- The exact API issuer/audience/expiry checks through the Go RFC 7662 introspection client.
+- Bearer-token delivery from the SPA to protected API routes.
+- System-admin project creation, automatic OWNER assignment, and member grant.
+- Viewer project isolation and denial of member administration.
+- IdP outage returns 503 without clearing a valid browser session.
+- Revocation makes introspection inactive; the next API request returns 401 and the SPA clears the rejected session.
+
+## Components
+
+| Component | Test implementation |
+|---|---|
+| Browser | Playwright 1.66.1 / Chromium |
+| Frontend | Existing Vue 3 + Vite app |
+| OIDC client | Existing oidc-client-ts Authorization Code + PKCE implementation |
+| Mock issuer | oauth2-mock-server 9.5.0, RS256 key, Discovery, JWKS, token, end-session |
+| Resource server | Actual Go API process and authn.Introspector |
+| Database | Actual PostgreSQL 16 with every migration applied |
+
+The mock issuer advertises dedicated form-parsing introspection and revocation routes in its Discovery document. It validates the resource-server's Basic client authentication, returns the signed access token's issuer, audience, subject and expiry, and maintains an in-memory revoked-token set for the duration of the test process.
+
+The test process binds the mock issuer to 127.0.0.1 only. Its subject-switch and outage-control routes are test fixtures, not application endpoints.
+
+## Run locally
+
+Start PostgreSQL with the repository Compose configuration:
+
+```bash
+docker compose up -d postgres
+```
+
+For a fresh PostgreSQL volume, Compose applies the migration directory during initial database creation. For an existing volume, ensure the latest migrations and assertions have been applied before the test.
+
+Start the API in a separate terminal:
+
+```bash
+cd backend
+
+APP_ENV=development \
+HTTP_ADDR=127.0.0.1:8080 \
+DATABASE_URL='postgres://traceroot:traceroot_dev_only@127.0.0.1:5432/traceroot?sslmode=disable' \
+AUTH_INTROSPECTION_URL='http://127.0.0.1:8092/__test/introspect' \
+AUTH_ISSUER='http://127.0.0.1:8092' \
+AUTH_AUDIENCE='https://traceroot-api.test' \
+AUTH_CLIENT_ID='traceroot-resource-server' \
+AUTH_CLIENT_SECRET='mock-introspection-secret' \
+AUTH_SYSTEM_ADMIN_SUBJECTS='johndoe' \
+go run ./cmd/api
+```
+
+In another terminal, install the frontend dependencies and Chromium once, then run the suite:
+
+```bash
+cd frontend
+npm ci
+npx playwright install chromium
+npm run test:e2e
+```
+
+Playwright starts the loopback-only Mock OIDC Provider and Vite development server automatically. The Vite proxy forwards API and health requests to the local Go API.
+
+The test subject johndoe is a configured test-only system administrator. The suite creates uniquely named projects and a test Viewer membership in the selected database.
+
+## CI behavior
+
+The auth-e2e GitHub Actions job provisions an isolated PostgreSQL 16 service, applies all SQL migrations, builds and starts the Go API with test-only introspection settings, installs frontend dependencies and Chromium, then runs the browser suite. No live IdP credentials are required.
+
+The regular backend unit-test, frontend dependency audit/build, and standalone PostgreSQL migration jobs remain separate checks.
+
+## Security boundary
+
+**Never expose this mock issuer outside loopback or use its credentials in a shared environment.** It is a development/test dependency, not a hardened identity provider. The provider uses ephemeral signing keys and in-memory subjects/tokens, and contains explicit test-control routes. The hard-coded test secret and system-admin subject are valid only for this isolated test setup.
+
+This suite proves the configured client/resource-server integration against the mock issuer. It does not replace an integration test with the intended production IdP, which must still validate provider-specific discovery metadata, API audience issuance, revocation and end-session behavior.
