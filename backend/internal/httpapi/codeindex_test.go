@@ -39,7 +39,7 @@ func TestCreateCodeIndexRouteReturnsSnapshotSummary(t *testing.T) {
 		indexRouteFileStub{snapshot:gitreadonly.FileSnapshot{RepositoryID:repositoryID,CommitSHA:commitSHA,Path:"main.go",BlobSHA:"cccccccccccccccccccccccccccccccccccccccc",ContentSHA256:"source-hash",Content:[]byte("package main\nfunc main() {}\n")}},
 		indexRouteRecorderStub{},
 	)
-	router:=NewRouter(Dependencies{CodeIndexService:service})
+	router:=newTestRouter(Dependencies{CodeIndexService:service})
 	request:=httptest.NewRequest(http.MethodPost,"/api/v1/repositories/"+repositoryID+"/index",strings.NewReader(`{"commit_sha":"`+commitSHA+`","max_files":10}`))
 	request.Header.Set("Content-Type","application/json")
 	response:=httptest.NewRecorder()
@@ -55,7 +55,7 @@ func TestCreateCodeIndexRouteReturnsSnapshotSummary(t *testing.T) {
 
 func TestCreateCodeIndexRouteRequiresCommitSHA(t *testing.T){
 	gin.SetMode(gin.TestMode)
-	router:=NewRouter(Dependencies{CodeIndexService:sourceindex.NewService(nil,nil,nil,nil)})
+	router:=newTestRouter(Dependencies{CodeIndexService:sourceindex.NewService(nil,nil,nil,nil)})
 	response:=httptest.NewRecorder()
 	request:=httptest.NewRequest(http.MethodPost,"/api/v1/repositories/e9428888-122b-4c91-b2c5-7e4f2e7f4c11/index",strings.NewReader("{}"))
 	router.ServeHTTP(response,request)
