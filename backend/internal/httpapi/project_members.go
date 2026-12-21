@@ -40,7 +40,7 @@ func registerProjectMemberRoutes(api *gin.RouterGroup, store projectaccess.Store
 		principal := CurrentPrincipal(c)
 		item, err := store.UpsertProjectMember(
 			c.Request.Context(), c.Param("projectID"), principal.Subject,
-			c.Param("subject"), strings.ToUpper(strings.TrimSpace(req.Role)),
+			c.Param("subject"), strings.ToUpper(strings.TrimSpace(req.Role)), c.GetString("project_role"),
 		)
 		if err != nil {
 			writeProjectMembershipError(c, err)
@@ -53,7 +53,7 @@ func registerProjectMemberRoutes(api *gin.RouterGroup, store projectaccess.Store
 	api.DELETE("/projects/:projectID/members/:subject", func(c *gin.Context) {
 		principal := CurrentPrincipal(c)
 		if err := store.RevokeProjectMember(
-			c.Request.Context(), c.Param("projectID"), principal.Subject, c.Param("subject"),
+			c.Request.Context(), c.Param("projectID"), principal.Subject, c.Param("subject"), c.GetString("project_role"),
 		); err != nil {
 			writeProjectMembershipError(c, err)
 			return
