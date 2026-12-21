@@ -30,6 +30,7 @@ func registerProjectRoutes(api *gin.RouterGroup, service *project.Service) {
 		}
 		created, err := service.Create(c.Request.Context(), project.CreateInput{
 			Key: strings.TrimSpace(req.Key), Name: req.Name, Description: req.Description,
+			CreatedBySubject: CurrentPrincipal(c).Subject,
 		})
 		if err != nil {
 			writeProjectError(c, err)
