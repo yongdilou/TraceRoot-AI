@@ -21,12 +21,12 @@ func NewProjectRepository(db *pgxpool.Pool) *ProjectRepository {
 
 func (r *ProjectRepository) Create(ctx context.Context, input project.CreateInput) (project.Project, error) {
 	const query = `
-		INSERT INTO projects (key, name, description)
-		VALUES ($1, $2, $3)
+		INSERT INTO projects (key, name, description, created_by_subject)
+		VALUES ($1, $2, $3, $4)
 		RETURNING id::text, key, name, description, status, created_at, updated_at
 	`
 	var result project.Project
-	err := r.db.QueryRow(ctx, query, input.Key, input.Name, input.Description).Scan(
+	err := r.db.QueryRow(ctx, query, input.Key, input.Name, input.Description, input.CreatedBySubject).Scan(
 		&result.ID, &result.Key, &result.Name, &result.Description,
 		&result.Status, &result.CreatedAt, &result.UpdatedAt,
 	)
