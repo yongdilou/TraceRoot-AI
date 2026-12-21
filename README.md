@@ -22,6 +22,10 @@ This is still a foundation release, not a claim that autonomous root-cause analy
 
 The project governance panel now exposes a bounded, read-only revalidation queue. It traces explicit evidence links into Claims, Hypotheses, Hypothesis Tests and Negative Knowledge, flags stale/expired evidence, and compares commit-pinned Git evidence against later indexed snapshots of the same repository and path. Unknown baselines remain explicitly unknown. This preview is not a deployment inventory: a newer indexed commit is not assumed to be running in production. No assessment, evidence lifecycle or knowledge record is automatically changed. See [API specification](docs/API_SPEC.md) for the endpoint and interpretation limits.
 
+## V2.1 Deployment baseline declarations
+
+The governance UI can append environment-scoped deployment declarations and compare a candidate commit with the latest declaration using read-only Git ancestry checks. Manual declarations remain anonymous; OTel-derived tuples remain unverified external telemetry. Records are append-only, and missing or shallow Git history remains UNKNOWN. This is not an authenticated deployment inventory and does not assert that a declared SHA is the binary currently running in production. See [API specification](docs/API_SPEC.md).
+
 ## Quick start
 
 Requirements: Docker Compose v2, Go 1.24+, Node.js 20+.

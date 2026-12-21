@@ -1,0 +1,102 @@
+<script setup lang="ts">
+import { onMounted, reactive, ref, watch } from "vue";
+type Repository={id:string;name:string;default_branch:string};
+type Baseline={id:string;repository_id:string;repository_name:string;environment:string;deployment_id:string;commit_sha:string;source_kind:string;trust_status:string;evidence_id?:string;attestation_note:string;created_at:string;record_hash:string};
+type Comparison={candidate_commit_sha:string;baseline:Baseline;baseline_to_candidate:string;candidate_to_baseline:string;version_relation:string;interpretation:string};
+const props=defineProps<{projectId:string}>();
+const repositories=ref<Repository[]>([]),records=ref<Baseline[]>([]);
+const comparison=ref<Comparison|null>(null);
+const loading=ref(false),saving=ref(false),comparing=ref(false),error=ref(""),message=ref("");
+const draft=reactive({repositoryId:"",environment:"production",deploymentId:"",commitSHA:"",sourceKind:"MANUAL_DECLARATION",evidenceId:"",note:""});
+const compareDraft=reactive({repositoryId:"",environment:"production",commitSHA:""});
+async function request<T>(path:string,init?:RequestInit):Promise<T>{
+ const headers=new Headers(init?.headers);headers.set("Content-Type","application/json");
+ const response=await fetch(path,{...init,headers,cache:"no-store"});
+ const body=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(body?.error?.message??"Request failed ("+response.status+").");
+ return body as T;
+}
+async function load(){
+ if(!props.projectId)return;loading.value=true;error.value="";
+ try{
+  const [repoPage,page]=await Promise.all([
+   request<{items:Repository[]}>(`/api/v1/projects/${props.projectId}/repositories?limit=100&offset=0`),
+   request<{items:Baseline[]}>(`/api/v1/projects/${props.projectId}/deployment-baselines?limit=100&offset=0`)
+  ]);
+  repositories.value=repoPage.items??[];records.value=page.items??[];
+  if(!draft.repositoryId&&repositories.value.length)draft.repositoryId=repositories.value[0].id;
+  if(!compareDraft.repositoryId&&repositories.value.length)compareDraft.repositoryId=repositories.value[0].id;
+ }catch(e){error.value=e instanceof Error?e.message:"Deployment baseline registry could not be loaded.";}
+ finally{loading.value=false;}
+}
+async function createBaseline(){
+ saving.value=true;error.value="";message.value="";
+ try{
+  await request(`/api/v1/projects/${props.projectId}/deployment-baselines`,{method:"POST",body:JSON.stringify({
+   repository_id:draft.repositoryId,environment:draft.environment,deployment_id:draft.deploymentId,
+   commit_sha:draft.commitSHA,source_kind:draft.sourceKind,
+   evidence_id:draft.sourceKind==="OTEL_REPORTED"?draft.evidenceId:"",attestation_note:draft.note
+  })});
+  message.value="Declaration appended. It remains unverified until authenticated attestation is implemented.";
+  Object.assign(draft,{deploymentId:"",commitSHA:"",evidenceId:"",note:""});await load();
+ }catch(e){error.value=e instanceof Error?e.message:"Deployment declaration could not be recorded.";}
+ finally{saving.value=false;}
+}
+async function compareCommit(){
+ comparing.value=true;error.value="";comparison.value=null;
+ try{
+  const q=new URLSearchParams({repository_id:compareDraft.repositoryId,environment:compareDraft.environment,commit_sha:compareDraft.commitSHA});
+  comparison.value=await request<Comparison>(`/api/v1/projects/${props.projectId}/deployment-baselines/compare?${q.toString()}`);
+ }catch(e){error.value=e instanceof Error?e.message:"Commit ancestry could not be compared.";}
+ finally{comparing.value=false;}
+}
+function formatTime(raw:string){return new Date(raw).toLocaleString();}
+watch(()=>props.projectId,load);onMounted(load);
+</script>
+<template>
+ <section class="section-block deployment-baselines">
+  <div class="section-heading"><div><span class="eyebrow">DEPLOYMENT VERSION CONTROL / V2.1</span><h2>Environment deployment baselines</h2><p class="muted">Append-only deployment declarations and read-only Git ancestry checks.</p></div><button type="button" class="secondary-button" :disabled="loading" @click="load">{{loading?"Refreshing…":"Refresh"}}</button></div>
+  <p v-if="error" class="message error" role="alert">{{error}}</p><p v-if="message" class="message success" role="status">{{message}}</p>
+  <article class="panel">
+   <h3>Record a deployment version</h3>
+   <form class="form-grid" @submit.prevent="createBaseline">
+    <div><label for="baseline-repository">Repository</label><select id="baseline-repository" v-model="draft.repositoryId" required><option value="" disabled>Select repository</option><option v-for="repo in repositories" :key="repo.id" :value="repo.id">{{repo.name}} · {{repo.default_branch}}</option></select></div>
+    <div><label for="baseline-environment">Environment</label><input id="baseline-environment" v-model="draft.environment" required maxlength="64" placeholder="production"/></div>
+    <div><label for="baseline-deployment">Deployment ID</label><input id="baseline-deployment" v-model="draft.deploymentId" required maxlength="200" placeholder="deploy-2026-12-21-01"/></div>
+    <div><label for="baseline-commit">Full commit SHA</label><input id="baseline-commit" v-model="draft.commitSHA" required minlength="40" maxlength="64" placeholder="40 or 64 hexadecimal characters"/></div>
+    <div><label for="baseline-source">Source</label><select id="baseline-source" v-model="draft.sourceKind"><option value="MANUAL_DECLARATION">Manual declaration</option><option value="OTEL_REPORTED">OpenTelemetry reported metadata</option></select></div>
+    <div v-if="draft.sourceKind==='OTEL_REPORTED'"><label for="baseline-evidence">OTEL_TRACE evidence UUID</label><input id="baseline-evidence" v-model="draft.evidenceId" required placeholder="Evidence ID containing this exact tuple"/></div>
+    <div class="full"><label for="baseline-note">Origin and verification note</label><textarea id="baseline-note" v-model="draft.note" required minlength="10" maxlength="2000" rows="2" placeholder="Where did this SHA come from and what did you verify?"/></div>
+    <div class="full actions"><button type="submit" :disabled="saving||!draft.repositoryId||!draft.commitSHA.trim()||!draft.note.trim()">{{saving?"Recording…":"Append declaration"}}</button><span class="muted">Manual = ANONYMOUS_DECLARATION. OTel = UNVERIFIED_TELEMETRY. Neither is authenticated proof.</span></div>
+   </form>
+  </article>
+  <article class="panel">
+   <h3>Compare a candidate commit with the latest declaration</h3>
+   <form class="form-grid" @submit.prevent="compareCommit">
+    <div><label for="compare-repository">Repository</label><select id="compare-repository" v-model="compareDraft.repositoryId" required><option v-for="repo in repositories" :key="repo.id" :value="repo.id">{{repo.name}}</option></select></div>
+    <div><label for="compare-environment">Environment</label><input id="compare-environment" v-model="compareDraft.environment" required maxlength="64"/></div>
+    <div class="full"><label for="compare-commit">Candidate full commit SHA</label><input id="compare-commit" v-model="compareDraft.commitSHA" required minlength="40" maxlength="64" placeholder="Commit SHA captured by evidence"/></div>
+    <div class="full actions"><button type="submit" :disabled="comparing||!compareDraft.repositoryId||!compareDraft.commitSHA.trim()">{{comparing?"Checking…":"Check Git ancestry"}}</button><span class="muted">Uses the configured local read-only mirror. No fetch, checkout or repository script runs.</span></div>
+   </form>
+   <div v-if="comparison" class="comparison-result">
+    <div class="knowledge-row"><strong>{{comparison.version_relation}}</strong><span class="tag warning">{{comparison.baseline.trust_status}}</span></div>
+    <p>{{comparison.interpretation}}</p>
+    <div class="knowledge-meta"><span>Baseline: <code>{{comparison.baseline.commit_sha}}</code></span><span>Candidate: <code>{{comparison.candidate_commit_sha}}</code></span></div>
+    <div class="knowledge-meta"><span>Baseline → candidate: {{comparison.baseline_to_candidate}}</span><span>Candidate → baseline: {{comparison.candidate_to_baseline}}</span></div>
+   </div>
+  </article>
+  <article class="panel">
+   <div class="section-heading"><div><h3>Immutable declarations · {{records.length}}</h3><span class="muted">Newest first; corrections are new records.</span></div></div>
+   <div v-for="record in records" :key="record.id" class="baseline-record">
+    <div class="knowledge-row"><strong>{{record.repository_name}} / {{record.environment}}</strong><span class="tag">{{record.source_kind}}</span><span class="tag warning">{{record.trust_status}}</span></div>
+    <div class="knowledge-meta"><span>Deployment: {{record.deployment_id}}</span><span>Created: {{formatTime(record.created_at)}}</span></div>
+    <code class="commit-value">{{record.commit_sha}}</code><p>{{record.attestation_note}}</p>
+    <small v-if="record.evidence_id">Telemetry evidence: <code>{{record.evidence_id}}</code></small><small>Record digest: <code>{{record.record_hash}}</code></small>
+   </div>
+   <p v-if="!records.length&&!loading" class="muted empty-state">No deployment declarations recorded yet.</p>
+  </article>
+ </section>
+</template>
+<style scoped>
+.deployment-baselines{display:grid;gap:13px}.deployment-baselines .panel{margin:0}.baseline-record{border-top:1px solid #263951;padding:13px 0;display:grid;gap:7px}.baseline-record p,.comparison-result p{font-size:11px;color:#aab9cc;line-height:1.6;margin:2px 0}.baseline-record small{font-size:9px;color:#8294ad;overflow-wrap:anywhere}.baseline-record small code,.commit-value{font:10px ui-monospace,monospace;color:#aab8ff;overflow-wrap:anywhere}.knowledge-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.knowledge-meta{display:flex;gap:12px;flex-wrap:wrap;font-size:9px;color:#8294ad}.knowledge-meta code{font:9px ui-monospace,monospace;color:#aab8ff;overflow-wrap:anywhere}.comparison-result{margin-top:14px;padding:12px;border:1px solid #354a65;border-radius:6px;background:#0b1726}.commit-value{display:block}
+</style>

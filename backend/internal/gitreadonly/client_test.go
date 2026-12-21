@@ -123,3 +123,33 @@ func TestReadFileSupportsBareMirrors(t *testing.T) {
 	if err!=nil{t.Fatal(err)}
 	if string(snapshot.Content)!="package sample\n"{t.Fatalf("unexpected bare mirror content %q",snapshot.Content)}
 }
+
+func TestCheckAncestryDistinguishesAncestorAndNonAncestor(t *testing.T) {
+	root, firstCommit, secondCommit, _ := newTestMirror(t)
+	client, err := NewClient(root, "git", 1024)
+	if err != nil { t.Fatal(err) }
+
+	status, err := client.CheckAncestry(context.Background(), testRepositoryID, firstCommit, secondCommit)
+	if err != nil || status != AncestryAncestor {
+		t.Fatalf("first -> second: status=%s err=%v, want ANCESTOR", status, err)
+	}
+	status, err = client.CheckAncestry(context.Background(), testRepositoryID, secondCommit, firstCommit)
+	if err != nil || status != AncestryNotAncestor {
+		t.Fatalf("second -> first: status=%s err=%v, want NOT_ANCESTOR", status, err)
+	}
+	status, err = client.CheckAncestry(context.Background(), testRepositoryID, firstCommit, firstCommit)
+	if err != nil || status != AncestrySame {
+		t.Fatalf("same commit: status=%s err=%v, want SAME_COMMIT", status, err)
+	}
+}
+
+func TestCheckAncestryMissingCommitIsUnknown(t *testing.T) {
+	root, firstCommit, _, _ := newTestMirror(t)
+	client, err := NewClient(root, "git", 1024)
+	if err != nil { t.Fatal(err) }
+	missing := strings.Repeat("f", 40)
+	status, err := client.CheckAncestry(context.Background(), testRepositoryID, missing, firstCommit)
+	if err != nil || status != AncestryUnknown {
+		t.Fatalf("missing commit: status=%s err=%v, want UNKNOWN", status, err)
+	}
+}

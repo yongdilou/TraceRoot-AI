@@ -99,6 +99,65 @@ func (c *Client) ReadFile(ctx context.Context, repositoryID, commitSHA, filePath
 	}, nil
 }
 
+
+type AncestryStatus = string
+
+const (
+	AncestrySame AncestryStatus = "SAME_COMMIT"
+	AncestryAncestor AncestryStatus = "ANCESTOR"
+	AncestryNotAncestor AncestryStatus = "NOT_ANCESTOR"
+	AncestryUnknown AncestryStatus = "UNKNOWN"
+)
+
+// CheckAncestry verifies commit ancestry using only objects in the configured local mirror.
+// Missing objects and shallow-history ambiguity are reported as UNKNOWN, never NOT_ANCESTOR.
+func (c *Client) CheckAncestry(ctx context.Context, repositoryID, ancestorSHA, descendantSHA string) (AncestryStatus, error) {
+	if c == nil || !uuidPattern.MatchString(repositoryID) ||
+		!commitPattern.MatchString(ancestorSHA) || !commitPattern.MatchString(descendantSHA) {
+		return AncestryUnknown, ErrInvalidReference
+	}
+	repoDir, err := c.resolveRepository(repositoryID)
+	if err != nil {
+		if ctx.Err() != nil { return AncestryUnknown, ctx.Err() }
+		return AncestryUnknown, nil
+	}
+
+	resolve := func(sha string) (string, bool) {
+		out, err := c.run(ctx, repoDir, "rev-parse", "--verify", "--end-of-options", strings.ToLower(sha)+"^{commit}")
+		if err != nil { return "", false }
+		actual := strings.TrimSpace(string(out))
+		if !strings.EqualFold(actual, sha) { return "", false }
+		return actual, true
+	}
+	ancestor, ok := resolve(ancestorSHA)
+	if !ok { if ctx.Err() != nil { return AncestryUnknown, ctx.Err() }; return AncestryUnknown, nil }
+	descendant, ok := resolve(descendantSHA)
+	if !ok { if ctx.Err() != nil { return AncestryUnknown, ctx.Err() }; return AncestryUnknown, nil }
+	if strings.EqualFold(ancestor, descendant) { return AncestrySame, nil }
+
+	shallowOutput, err := c.run(ctx, repoDir, "rev-parse", "--is-shallow-repository")
+	if err != nil {
+		if ctx.Err() != nil { return AncestryUnknown, ctx.Err() }
+		return AncestryUnknown, nil
+	}
+	shallow := strings.TrimSpace(string(shallowOutput)) == "true"
+
+	args := []string{"merge-base", "--is-ancestor", ancestor, descendant}
+	if err := policy.ValidateGitArgs(args); err != nil { return AncestryUnknown, err }
+	cmd := exec.CommandContext(ctx, c.gitBinary, append([]string{"-C", repoDir}, args...)...)
+	cmd.Env = c.safeEnvironment()
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	err = cmd.Run()
+	if err == nil { return AncestryAncestor, nil }
+	if ctx.Err() != nil { return AncestryUnknown, ctx.Err() }
+	if exitErr, ok := err.(*exec.ExitError); ok && exitErr.ExitCode() == 1 {
+		if shallow { return AncestryUnknown, nil }
+		return AncestryNotAncestor, nil
+	}
+	return AncestryUnknown, nil
+}
+
 func (c *Client) resolveRepository(repositoryID string) (string, error) {
 	candidate := filepath.Join(c.root, repositoryID)
 	realPath, err := filepath.EvalSymlinks(candidate)

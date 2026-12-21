@@ -23,6 +23,7 @@ import (
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/sourceindex"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/runtimetrace"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/reconciliation"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/deploymentbaseline"
 )
 
 type Dependencies struct {
@@ -41,6 +42,7 @@ type Dependencies struct {
 	NegativeKnowledgeService *negativeknowledge.Service
 	EvidenceGraphService *evidencegraph.Service
 	ReconciliationService *reconciliation.Service
+	DeploymentBaselineService *deploymentbaseline.Service
 	Logger               *slog.Logger
 }
 
@@ -91,6 +93,7 @@ func NewRouter(deps Dependencies) *gin.Engine {
 	registerNegativeKnowledgeRoutes(api, deps.NegativeKnowledgeService)
 	registerEvidenceGraphRoutes(api, deps.EvidenceGraphService)
 	registerReconciliationRoutes(api, deps.ReconciliationService)
+	registerDeploymentBaselineRoutes(api, deps.DeploymentBaselineService)
 	api.GET("/meta", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{
 			"name": "TraceRoot AI", "api_version": "v1", "release": "foundation",
@@ -131,6 +134,12 @@ func NewRouter(deps Dependencies) *gin.Engine {
 		if deps.EvidenceGraphService != nil && deps.EvidenceGraphService.Enabled() {
 			implemented = append(implemented, "evidence_conflict_graph_read", "evidence_dependency_freshness_read")
 		}
+		if deps.DeploymentBaselineService != nil && deps.DeploymentBaselineService.Enabled() {
+			implemented = append(implemented, "deployment_baseline_registry", "append_only_deployment_declarations", "unverified_otel_deployment_observations")
+			if deps.DeploymentBaselineService.AncestryEnabled() {
+				implemented = append(implemented, "read_only_git_commit_ancestry_verification")
+			}
+		}
 		if deps.ReconciliationService != nil && deps.ReconciliationService.Enabled() {
 			implemented = append(implemented, "knowledge_reconciliation_preview", "read_only_evidence_revalidation_queue", "indexed_git_source_drift_detection")
 		}
@@ -156,7 +165,7 @@ func NewRouter(deps Dependencies) *gin.Engine {
 			"implemented": implemented,
 			"planned": []string{
 				"git_mirror_ingestion", "cross_layer_semantic_code_graph", "requirement_reverse_engineering",
-				"autonomous_root_cause_reasoning", "scheduled_patrol", "deployment_baseline_registry", "scheduled_knowledge_revalidation",
+				"autonomous_root_cause_reasoning", "scheduled_patrol", "authenticated_deployment_attestation", "scheduled_knowledge_revalidation",
 			},
 			"note": "Planned capabilities are not represented as implemented functionality.",
 		})

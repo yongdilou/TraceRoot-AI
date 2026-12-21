@@ -96,3 +96,15 @@ Autonomous root-cause analysis, complete project understanding, calibrated model
 - [ ] Add diff-level impact analysis from changed files/symbols to linked claims and hypothesis tests.
 - [ ] Add authenticated reviewer actions for explicit revalidation decisions; no automatic state transitions are allowed.
 - [ ] Add scheduled read-only preview generation only after authentication, tenant authorization, retention and operator-notification controls exist.
+
+
+## V2.1 Deployment baseline declarations and Git version relations
+- [x] Add an append-only environment-scoped deployment declaration registry, keyed by project, registered repository and environment.
+- [x] Preserve anonymous manual declarations and unverified OTel observations as distinct provenance classes.
+- [x] Require OTel-reported records to match an ACTIVE, unexpired same-project trace evidence tuple exactly.
+- [x] Reject deployment baseline UPDATE/DELETE and expose a canonical record integrity digest without treating it as a signature.
+- [x] Add bounded list/create/compare APIs and a Vue deployment baseline workbench.
+- [x] Add safe local Git commit ancestry checks using full SHA inputs and a read-only mirror; classify shallow/missing history as UNKNOWN.
+- [ ] Authenticated deployment attestations, trusted collector identity and reviewer verification.
+- [ ] Signed build/release provenance and deployment controller integrations.
+- [ ] Connect verified environment baselines to reconciliation impact analysis only after their trust policy is implemented.

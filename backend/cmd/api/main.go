@@ -31,6 +31,7 @@ import (
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/sourceindex"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/runtimetrace"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/reconciliation"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/deploymentbaseline"
 )
 
 func main() {
@@ -61,6 +62,7 @@ func main() {
 	var codeReadService *sourcecode.Service
 	var codeIndexService *sourceindex.Service
 	var codeGraphService *codegraph.Service
+	var gitClient *gitreadonly.Client
 	if pool != nil {
 		projectService = project.NewService(postgres.NewProjectRepository(pool))
 		repositoryStore := postgres.NewRepositoryRepository(pool)
@@ -69,11 +71,12 @@ func main() {
 		codeGraphService = codegraph.NewService(repositoryService, codeIndexStore)
 
 		if cfg.GitMirrorRoot != "" {
-			gitClient, err := gitreadonly.NewClient(cfg.GitMirrorRoot, cfg.GitBinary, cfg.GitMaxBlobBytes)
+			createdGitClient, err := gitreadonly.NewClient(cfg.GitMirrorRoot, cfg.GitBinary, cfg.GitMaxBlobBytes)
 			if err != nil {
 				logger.Error("configure read-only Git mirror", "error", err)
 				os.Exit(1)
 			}
+			gitClient = createdGitClient
 			codeReadService = sourcecode.NewService(
 				repositoryService,
 				gitClient,
@@ -97,6 +100,7 @@ func main() {
 	var negativeKnowledgeService *negativeknowledge.Service
 	var evidenceGraphService *evidencegraph.Service
 	var reconciliationService *reconciliation.Service
+	var deploymentBaselineService *deploymentbaseline.Service
 	var investigationEventStore *postgres.InvestigationEventRepository
 	if pool != nil {
 		investigationStore := postgres.NewInvestigationRepository(pool)
@@ -107,6 +111,7 @@ func main() {
 		negativeKnowledgeService = negativeknowledge.NewService(postgres.NewNegativeKnowledgeRepository(pool))
 		evidenceGraphService = evidencegraph.NewService(postgres.NewEvidenceConflictGraphRepository(pool))
 		reconciliationService = reconciliation.NewService(postgres.NewReconciliationRepository(pool))
+		deploymentBaselineService = deploymentbaseline.NewService(postgres.NewDeploymentBaselineRepository(pool), gitClient)
 		runtimeTraceService = runtimetrace.NewService(postgres.NewEvidenceRepository(pool))
 	}
 
@@ -196,6 +201,7 @@ func main() {
 		NegativeKnowledgeService: negativeKnowledgeService,
 		EvidenceGraphService: evidenceGraphService,
 		ReconciliationService: reconciliationService,
+		DeploymentBaselineService: deploymentBaselineService,
 		Logger: logger,
 	})
 	server := &http.Server{

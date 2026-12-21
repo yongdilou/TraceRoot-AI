@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import InvestigationDossier from "./InvestigationDossier.vue";
 import KnowledgeGovernancePanel from "./KnowledgeGovernancePanel.vue";
+import DeploymentBaselinePanel from "./DeploymentBaselinePanel.vue";
 
 type Project = { id:string; key:string; name:string; description:string; status:string };
 type Repository = { id:string; project_id:string; name:string; remote_url:string; default_branch:string; access_mode:string };
@@ -646,6 +647,7 @@ onMounted(bootstrap);
   </section>
 
   <KnowledgeGovernancePanel v-if="selectedProjectId&&canNegativeKnowledge&&canEvidenceGraph" :key="selectedProjectId" :project-id="selectedProjectId" />
+  <DeploymentBaselinePanel v-if="selectedProjectId&&capabilities?.implemented.includes('deployment_baseline_registry')" :key="selectedProjectId+'-deployment'" :project-id="selectedProjectId" />
 
   <section id="logs" class="section-block">
    <div class="section-heading"><div><span class="eyebrow">READ-ONLY RUNTIME EVIDENCE</span><h2>Log Explorer</h2></div><span class="tag" :class="{enabled:canLog}">{{canLog?"ES enabled":"Not configured"}}</span></div>
