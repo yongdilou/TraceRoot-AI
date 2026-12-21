@@ -16,7 +16,7 @@ The suite verifies:
 - A user who belongs only to a second project cannot read Repository, Investigation, or Claim resources from the first project by their resource IDs; the API resolves each resource's owning project before checking membership.
 - ADMIN may grant ordinary roles but cannot grant OWNER or modify an existing OWNER; VIEWER cannot mutate project membership.
 - Membership revocation takes effect on the very next protected request, without waiting for access-token expiry.
-- OWNER/ADMIN can read a member's immutable audit timeline; VIEWER is denied. E2E checks grant/revoke events, prior/new role and status, and the authenticated actor subject.
+- OWNER/ADMIN can read a member's immutable audit timeline; VIEWER is denied. E2E checks grant/revoke events, prior/new role and status, the authenticated actor subject, and exact equality between each mutation response's `X-Request-ID` and the persisted audit event's `request_id`.
 - IdP outage returns 503 without clearing a valid browser session.
 - Revocation makes introspection inactive; the next API request returns 401 and the SPA clears the rejected session.
 - The five-role permission matrix is exercised against live protected endpoints: project read, repository creation, OTLP trace ingest, and member listing.
@@ -85,7 +85,9 @@ The auth-e2e GitHub Actions job provisions an isolated PostgreSQL 16 service, ap
 
 The regular backend unit-test, frontend dependency audit/build, and standalone PostgreSQL migration jobs remain separate checks.
 
-The migration assertion for project memberships verifies the complete `GRANTED → ROLE_CHANGED → REVOKED` audit sequence, including the authenticated actor subject and previous/new role and status fields. It also verifies that no-op updates do not append misleading events and that the event table remains append-only.
+The migration assertion for project memberships verifies the complete `GRANTED → ROLE_CHANGED → REVOKED` audit sequence, including the authenticated actor subject, previous/new role and status fields, and request ID propagation. It also verifies that no-op updates do not append misleading events and that the event table remains append-only.
+
+Request IDs are correlation metadata only. Clients may supply `X-Request-ID`; it is not treated as an authenticated identity, trusted source claim, or digital signature. Audit actor identity is derived from the server-validated OAuth2 subject.
 
 ## Security boundary
 
