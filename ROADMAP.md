@@ -145,3 +145,13 @@ implemented/partial/planned boundaries, phase gates and golden-case acceptance c
 
 The tests use synthetic metadata only to exercise evaluator behavior. They are not the
 historical incidents, not ground truth, and not evidence that either case is solved.
+
+
+### Phase 1.2 — Golden Case adapter
+
+- [x] Add authenticated, project-scoped read-only evaluation preview over an Investigation dossier.
+- [x] Link only Claims that share evidence IDs with the investigation dossier; preserve typed evidence relations and open conflicts.
+- [x] Keep case checks UNKNOWN until a persisted case-check assessment exists; never translate a hypothesis-test PASS into a case-check PASS.
+- [x] Preserve unresolved runtime identity and observability coverage; do not invent source locator/version metadata.
+- [ ] Persist append-only, actor-attributed case-check observations with evidence references and explicit correction/revocation history.
+- [ ] Extend evidence dossier records with canonical source locator and source version, then connect trusted runtime/build attestation and observability coverage providers.

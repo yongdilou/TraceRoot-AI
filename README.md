@@ -117,3 +117,18 @@ To evaluate a locally prepared, redacted report, use
 Exit codes: 0 = READY_FOR_HUMAN_REVIEW, 3 = INCONCLUSIVE, 1 = REJECTED, 2 = invalid
 input or evaluator setup failure. READY_FOR_HUMAN_REVIEW is not a root-cause verdict.
 See [Phase 1 golden-case evaluation](docs/PHASE1_GOLDEN_CASE_EVALUATION.md).
+
+
+## Read-only golden-case evaluation preview (Phase 1.2)
+
+When the investigation lifecycle and hypothesis-test stores are available, an authenticated,
+project-scoped caller can request a derived evaluation preview:
+
+`GET /api/v1/investigations/{investigation_id}/golden-case-evaluation?case_id=invoice-amount-recalculation`
+
+The endpoint maps existing investigation hypotheses, evidence references, related project Claims
+and unresolved conflicts into the deterministic evaluator. It never writes an evaluation or
+changes investigation/Claim state. Missing case-check observations remain UNKNOWN; a hypothesis
+test marked PASS is not promoted into a case-check PASS. Runtime anchors remain declarations,
+not verified deployment identity. Current dossier omissions (source locator/version and
+observability coverage) are surfaced as limitations rather than fabricated.

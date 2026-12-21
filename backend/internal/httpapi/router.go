@@ -100,6 +100,7 @@ func NewRouter(deps Dependencies) *gin.Engine {
 	registerInvestigationLifecycleRoutes(api, deps.InvestigationService)
 	registerHypothesisTestRoutes(api, deps.InvestigationService)
 	registerInvestigationDossierRoutes(api, deps.InvestigationService, deps.InvestigationRunner)
+	goldenCaseIDs := registerGoldenCaseEvaluationRoutes(api, deps.InvestigationService, deps.InvestigationRunner, deps.ClaimService)
 	registerEvidenceLifecycleRoutes(api, deps.EvidenceLifecycleService)
 	registerClaimRoutes(api, deps.ClaimService)
 	registerNegativeKnowledgeRoutes(api, deps.NegativeKnowledgeService)
@@ -177,11 +178,15 @@ func NewRouter(deps Dependencies) *gin.Engine {
 				implemented = append(implemented, "hypothesis_test_lifecycle", "hypothesis_test_evidence_assessments", "immutable_hypothesis_test_results", "investigation_evidence_dossier_read")
 			}
 		}
+		if len(goldenCaseIDs) > 0 {
+			implemented = append(implemented, "golden_case_evaluation_preview")
+		}
 		if deps.InvestigationRunner != nil && deps.InvestigationRunner.Enabled() {
 			implemented = append(implemented, "bounded_investigation_evidence_collection_run", "append_only_investigation_tool_step_timeline")
 		}
 		c.JSON(http.StatusOK, gin.H{
 			"implemented": implemented,
+			"golden_case_cases": goldenCaseIDs,
 			"planned": []string{
 				"git_mirror_ingestion", "cross_layer_semantic_code_graph", "requirement_reverse_engineering",
 				"autonomous_root_cause_reasoning", "scheduled_patrol", "authenticated_deployment_attestation", "scheduled_knowledge_revalidation",

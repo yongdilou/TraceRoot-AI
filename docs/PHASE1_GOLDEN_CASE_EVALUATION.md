@@ -92,3 +92,31 @@ credentials outside public fixtures.
 
 Phase 1 is therefore still **in progress**. This increment makes its acceptance criteria
 executable; it does not claim the two historical investigations are complete.
+
+
+## Phase 1.2 — read-only Investigation → Golden Case preview
+
+The authenticated endpoint
+`GET /api/v1/investigations/{id}/golden-case-evaluation?case_id={manifest_id}`
+now provides a deterministic preview derived from existing records:
+
+- Reads the investigation, hypotheses, hypothesis-test records, evidence manifest, related
+  project Claims (matched through shared evidence IDs), and unresolved conflicts linked to
+  those Claims.
+- Preserves Claim evidence relation types, including `DERIVED_FROM`; it does not rewrite
+  derivation into support.
+- Emits every manifest check as `UNKNOWN` because no persisted case-check observation model
+  exists yet. A hypothesis-test `PASS` is not a case-check `PASS`.
+- Keeps runtime identity `UNRESOLVED` even when input anchors declare a commit, deployment,
+  or environment. No authenticated build/deployment attestation is available through this
+  adapter.
+- Keeps observability `UNKNOWN`; absence of an observability coverage record cannot support
+  a negative assertion.
+- Does not invent evidence source locators or source versions, and does not mutate any record.
+
+The preview is intentionally not expected to reach `READY_FOR_HUMAN_REVIEW` from the current
+Dossier alone. This is a truthful integration boundary: a persisted case-check assessment
+model, evidence source locator/version exposure, verified runtime attestation, and explicit
+observability coverage are still required for complete golden-case acceptance.
+
+No historical incident replay is implied by this endpoint.
