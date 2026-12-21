@@ -152,6 +152,18 @@ test("real OIDC PKCE login, API introspection, project membership, and viewer is
   await page.locator("#member-role").selectOption("VIEWER");
   await page.getByRole("button", { name: "Grant / update access" }).click();
   await expect(page.locator("#members .member-list")).toContainText(viewerSubject);
+  const viewerGrantAudit = await apiRequest(
+    page, ownerToken, "GET",
+    "/api/v1/projects/" + projectID + "/members/" + viewerSubject + "/events",
+  );
+  expect(viewerGrantAudit.status).toBe(200);
+  expect(viewerGrantAudit.body.items[0]).toMatchObject({
+    event_type: "GRANTED",
+    subject: viewerSubject,
+    new_role: "VIEWER",
+    new_status: "ACTIVE",
+    actor_subject: "johndoe",
+  });
 
   await page.locator("#member-subject").fill("admin.e2e");
   await page.locator("#member-role").selectOption("ADMIN");
@@ -185,6 +197,17 @@ test("real OIDC PKCE login, API introspection, project membership, and viewer is
   );
   expect(adminCanGrantInvestigator.status, "ADMIN should still manage ordinary project roles").toBe(200);
   expect(adminCanGrantInvestigator.body.role).toBe("INVESTIGATOR");
+  const investigatorAudit = await apiRequest(
+    page, adminToken, "GET",
+    "/api/v1/projects/" + projectID + "/members/investigator.e2e/events",
+  );
+  expect(investigatorAudit.status).toBe(200);
+  expect(investigatorAudit.body.items[0]).toMatchObject({
+    event_type: "GRANTED",
+    subject: "investigator.e2e",
+    new_role: "INVESTIGATOR",
+    actor_subject: "admin.e2e",
+  });
 
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("button", { name: "Continue with identity provider" })).toBeVisible();
@@ -201,6 +224,11 @@ test("real OIDC PKCE login, API introspection, project membership, and viewer is
     page, projectID, viewerToken, "viewer-escalation.e2e", "INVESTIGATOR",
   );
   expect(viewerCannotManageMembers.status, "VIEWER must not mutate project membership").toBe(403);
+  const viewerCannotReadAudit = await apiRequest(
+    page, viewerToken, "GET",
+    "/api/v1/projects/" + projectID + "/members/" + viewerSubject + "/events",
+  );
+  expect(viewerCannotReadAudit.status, "VIEWER must not read membership audit history").toBe(403);
   await expect(page.locator(".signed-in")).toContainText(viewerSubject);
 });
 
@@ -402,6 +430,25 @@ test("all five project roles enforce read, write, ingest, member, and tenant bou
     "/api/v1/projects/" + projectID + "/members/viewer.e2e",
   );
   expect(revokeViewer.status, "ADMIN can revoke a non-privileged membership").toBe(204);
+  const viewerHistory = await apiRequest(
+    page, adminToken, "GET",
+    "/api/v1/projects/" + projectID + "/members/viewer.e2e/events",
+  );
+  expect(viewerHistory.status).toBe(200);
+  expect(viewerHistory.body.items).toHaveLength(2);
+  expect(viewerHistory.body.items[0]).toMatchObject({
+    event_type: "REVOKED",
+    previous_role: "VIEWER",
+    new_role: "VIEWER",
+    previous_status: "ACTIVE",
+    new_status: "REVOKED",
+    actor_subject: "admin.e2e",
+  });
+  expect(viewerHistory.body.items[1]).toMatchObject({
+    event_type: "GRANTED",
+    new_role: "VIEWER",
+    actor_subject: "johndoe",
+  });
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("button", { name: "Continue with identity provider" })).toBeVisible();
 
