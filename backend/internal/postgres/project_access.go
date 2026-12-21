@@ -135,7 +135,7 @@ func (r *ProjectAccessRepository) ListProjectMembers(ctx context.Context, projec
 
 func (r *ProjectAccessRepository) UpsertProjectMember(
 	ctx context.Context,
-	projectID, actorSubject, targetSubject, role string,
+	projectID, actorSubject, targetSubject, role, requesterRole string,
 ) (ProjectMembership, error) {
 	role = strings.ToUpper(strings.TrimSpace(role))
 	targetSubject = strings.TrimSpace(targetSubject)
@@ -154,9 +154,12 @@ func (r *ProjectAccessRepository) UpsertProjectMember(
 	}
 	defer tx.Rollback(ctx)
 
-	actorRole, err := lockActiveMemberRole(ctx, tx, projectID, actorSubject)
-	if err != nil {
-		return ProjectMembership{}, err
+	actorRole := requesterRole
+	if actorRole != "SYSTEM_ADMIN" {
+		actorRole, err = lockActiveMemberRole(ctx, tx, projectID, actorSubject)
+		if err != nil {
+			return ProjectMembership{}, err
+		}
 	}
 	if actorRole != "OWNER" && actorRole != "ADMIN" {
 		return ProjectMembership{}, ErrProjectMembershipForbidden
@@ -173,7 +176,7 @@ func (r *ProjectAccessRepository) UpsertProjectMember(
 	if targetErr != nil && !errors.Is(targetErr, pgx.ErrNoRows) {
 		return ProjectMembership{}, targetErr
 	}
-	if targetRole == "OWNER" && actorRole != "OWNER" {
+	if (targetRole == "OWNER" || targetRole == "ADMIN") && actorRole != "OWNER" && actorRole != "SYSTEM_ADMIN" {
 		return ProjectMembership{}, ErrProjectMembershipForbidden
 	}
 
@@ -203,7 +206,7 @@ func (r *ProjectAccessRepository) UpsertProjectMember(
 
 func (r *ProjectAccessRepository) RevokeProjectMember(
 	ctx context.Context,
-	projectID, actorSubject, targetSubject string,
+	projectID, actorSubject, targetSubject, requesterRole string,
 ) error {
 	targetSubject = strings.TrimSpace(targetSubject)
 	if r == nil || r.db == nil {
@@ -221,9 +224,12 @@ func (r *ProjectAccessRepository) RevokeProjectMember(
 	}
 	defer tx.Rollback(ctx)
 
-	actorRole, err := lockActiveMemberRole(ctx, tx, projectID, actorSubject)
-	if err != nil {
-		return err
+	actorRole := requesterRole
+	if actorRole != "SYSTEM_ADMIN" {
+		actorRole, err = lockActiveMemberRole(ctx, tx, projectID, actorSubject)
+		if err != nil {
+			return err
+		}
 	}
 	if actorRole != "OWNER" && actorRole != "ADMIN" {
 		return ErrProjectMembershipForbidden
@@ -240,7 +246,7 @@ func (r *ProjectAccessRepository) RevokeProjectMember(
 	if err != nil {
 		return err
 	}
-	if targetRole == "OWNER" && actorRole != "OWNER" {
+	if (targetRole == "OWNER" || targetRole == "ADMIN") && actorRole != "OWNER" && actorRole != "SYSTEM_ADMIN" {
 		return ErrProjectMembershipForbidden
 	}
 	if _, err := tx.Exec(ctx, "SELECT set_config('traceroot.actor_subject', $1, true)", actorSubject); err != nil {
