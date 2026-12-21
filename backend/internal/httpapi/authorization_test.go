@@ -170,18 +170,25 @@ func TestSystemAdminIsConfiguredBySubjectAndCanCreateProject(t *testing.T) {
 	if rec.Code!=http.StatusCreated {t.Fatalf("system admin create expected 201, got %d: %s",rec.Code,rec.Body.String())}
 }
 
-func TestNonAdminCannotListEveryProject(t *testing.T) {
+func TestNonAdminProjectListUsesMembershipScopedStore(t *testing.T) {
 	gin.SetMode(gin.TestMode)
+	store := &testProjectAccessStore{
+		projectSummaries: []projectaccess.ProjectSummary{{
+			ID: authzTestProjectID, Key: "visible-project", Name: "Visible Project", Status: "ACTIVE",
+		}},
+	}
 	router:=NewRouter(Dependencies{
 		Authenticator:subjectTestAuthenticator{subject:"viewer-1"},
-		ProjectAccess:&testProjectAccessStore{},
+		ProjectAccess:store,
 		ProjectService:project.NewService(&projectMemoryStore{}),
 	})
 	rec:=httptest.NewRecorder()
 	req:=httptest.NewRequest(http.MethodGet,"/api/v1/projects",nil)
 	req.Header.Set("Authorization","Bearer valid-test-token")
 	router.ServeHTTP(rec,req)
-	if rec.Code!=http.StatusForbidden {t.Fatalf("global project list expected 403, got %d",rec.Code)}
+	if rec.Code!=http.StatusOK {t.Fatalf("membership-scoped project list expected 200, got %d: %s",rec.Code,rec.Body.String())}
+	if store.listedSubject!="viewer-1" {t.Fatalf("project list must be scoped to verified subject, got %q",store.listedSubject)}
+	if !strings.Contains(rec.Body.String(),"visible-project") {t.Fatalf("membership project missing from response: %s",rec.Body.String())}
 }
 
 func TestProjectIDResolutionForRepositoryAndLogBody(t *testing.T) {
