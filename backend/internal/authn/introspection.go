@@ -18,6 +18,7 @@ import (
 var (
 	ErrInvalidConfig = errors.New("invalid token introspection configuration")
 	ErrUnauthenticated = errors.New("access token is not valid")
+	ErrUnavailable = errors.New("token introspection service is unavailable")
 )
 
 const maxIntrospectionResponseBytes = 32 << 10
@@ -118,7 +119,7 @@ type introspectionResponse struct {
 
 func (i *Introspector) Authenticate(ctx context.Context, token string) (Principal, error) {
 	if i == nil || i.httpClient == nil {
-		return Principal{}, ErrUnauthenticated
+		return Principal{}, ErrUnavailable
 	}
 	if token == "" || len(token) > maxBearerTokenBytes ||
 		strings.ContainsAny(token, " \t\r\n") {
@@ -130,7 +131,7 @@ func (i *Introspector) Authenticate(ctx context.Context, token string) (Principa
 	form.Set("token_type_hint", "access_token")
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, i.endpoint, strings.NewReader(form.Encode()))
 	if err != nil {
-		return Principal{}, ErrUnauthenticated
+		return Principal{}, fmt.Errorf("%w: request could not be created", ErrUnavailable)
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
@@ -139,25 +140,27 @@ func (i *Introspector) Authenticate(ctx context.Context, token string) (Principa
 
 	resp, err := i.httpClient.Do(req)
 	if err != nil {
-		return Principal{}, ErrUnauthenticated
+		return Principal{}, fmt.Errorf("%w: provider request failed", ErrUnavailable)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return Principal{}, ErrUnauthenticated
+		// A non-200 response describes the introspection service/client configuration,
+		// not whether the caller's bearer token is valid.
+		return Principal{}, fmt.Errorf("%w: provider returned HTTP %d", ErrUnavailable, resp.StatusCode)
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxIntrospectionResponseBytes+1))
 	if err != nil || len(body) > maxIntrospectionResponseBytes {
-		return Principal{}, ErrUnauthenticated
+		return Principal{}, fmt.Errorf("%w: provider response could not be read within the size limit", ErrUnavailable)
 	}
 
 	decoder := json.NewDecoder(bytes.NewReader(body))
 	decoder.UseNumber()
 	var data introspectionResponse
 	if err := decoder.Decode(&data); err != nil {
-		return Principal{}, ErrUnauthenticated
+		return Principal{}, fmt.Errorf("%w: provider returned invalid JSON", ErrUnavailable)
 	}
 	if err := decoder.Decode(new(any)); err != io.EOF {
-		return Principal{}, ErrUnauthenticated
+		return Principal{}, fmt.Errorf("%w: provider returned trailing response data", ErrUnavailable)
 	}
 	if !data.Active || data.Issuer != i.issuer {
 		return Principal{}, ErrUnauthenticated

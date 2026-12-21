@@ -13,7 +13,7 @@ A protected request is accepted only when all of these checks pass:
 
 The API does not trust user, email, role, project or identity headers supplied by callers. The only project header is \`X-TraceRoot-Project-ID\` on the OTLP ingest route; it is a project selector, and membership/role authorization is still performed after the bearer token is validated.
 
-Introspection is performed on every request; there is no local token cache. Revocation therefore takes effect according to the identity provider's introspection result rather than a TraceRoot cache TTL. The tradeoff is an identity-provider network dependency and additional request latency. If introspection or project authorization is unavailable, protected routes fail closed.
+Introspection is performed on every request; there is no local token cache. Revocation therefore takes effect according to the identity provider's introspection result rather than a TraceRoot cache TTL. The tradeoff is an identity-provider network dependency and additional request latency. Invalid, inactive, expired, wrong-issuer or wrong-audience tokens return HTTP 401. If the identity provider times out, returns a non-200 response, or returns an invalid/oversized protocol response, the API returns HTTP 503 instead; clients should retain the local session and retry rather than treating an IdP outage as a logout. Project-authorization store outages also fail closed with HTTP 503.
 
 ## Configuration
 

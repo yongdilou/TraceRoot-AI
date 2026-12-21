@@ -3,6 +3,7 @@ package authn
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -88,4 +89,94 @@ func TestIntrospectorRejectsNonLoopbackHTTPAndRedirects(t *testing.T) {
 	if err!=nil {t.Fatal(err)}
 	if _,err:=i.Authenticate(context.Background(),"token");err==nil {t.Fatal("redirect response must be rejected")}
 	if destinationHit {t.Fatal("introspection client followed redirect")}
+}
+
+
+func TestIntrospectorSeparatesInvalidTokenFromProviderFailures(t *testing.T) {
+	tests := []struct {
+		name       string
+		status     int
+		body       string
+		want       error
+	}{
+		{
+			name: "provider server error",
+			status: http.StatusBadGateway,
+			body: "upstream unavailable",
+			want: ErrUnavailable,
+		},
+		{
+			name: "introspection client rejected",
+			status: http.StatusUnauthorized,
+			body: "invalid introspection client credentials",
+			want: ErrUnavailable,
+		},
+		{
+			name: "malformed provider JSON",
+			status: http.StatusOK,
+			body: "{",
+			want: ErrUnavailable,
+		},
+		{
+			name: "oversized provider response",
+			status: http.StatusOK,
+			body: strings.Repeat("x", maxIntrospectionResponseBytes+1),
+			want: ErrUnavailable,
+		},
+		{
+			name: "inactive token",
+			status: http.StatusOK,
+			body: `{"active":false}`,
+			want: ErrUnauthenticated,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(tt.status)
+				_, _ = w.Write([]byte(tt.body))
+			}))
+			defer server.Close()
+
+			i, err := NewIntrospector(IntrospectionConfig{
+				Endpoint: server.URL,
+				Issuer: "https://issuer.example",
+				Audience: "api",
+				ClientID: "id",
+				ClientSecret: "secret",
+				Timeout: time.Second,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = i.Authenticate(context.Background(), "opaque-token")
+			if !errors.Is(err, tt.want) {
+				t.Fatalf("error=%v, want errors.Is(_, %v)", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestIntrospectorClassifiesProviderTimeoutAsUnavailable(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		time.Sleep(100 * time.Millisecond)
+		_, _ = w.Write([]byte(`{"active":false}`))
+	}))
+	defer server.Close()
+
+	i, err := NewIntrospector(IntrospectionConfig{
+		Endpoint: server.URL,
+		Issuer: "https://issuer.example",
+		Audience: "api",
+		ClientID: "id",
+		ClientSecret: "secret",
+		Timeout: 10 * time.Millisecond,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = i.Authenticate(context.Background(), "opaque-token")
+	if !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("provider timeout error=%v, want ErrUnavailable", err)
+	}
 }

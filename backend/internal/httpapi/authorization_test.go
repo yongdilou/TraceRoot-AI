@@ -29,6 +29,14 @@ func (a subjectTestAuthenticator) Authenticate(_ context.Context, token string) 
 	return authn.Principal{Subject: a.subject, Issuer: "https://issuer.test"}, nil
 }
 
+type failingTestAuthenticator struct {
+	err error
+}
+
+func (a failingTestAuthenticator) Authenticate(context.Context, string) (authn.Principal, error) {
+	return authn.Principal{}, a.err
+}
+
 type testProjectAccessStore struct {
 	roles map[string]string
 	resolved map[string]string
@@ -272,3 +280,42 @@ func TestProjectListIsScopedToAuthenticatedMemberships(t *testing.T) {
 }
 
 var _ = errors.Is
+
+
+func TestProtectedRoutesReturn503WhenIdentityProviderIsUnavailable(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := NewRouter(Dependencies{
+		Authenticator: failingTestAuthenticator{err: authn.ErrUnavailable},
+		ProjectAccess: &testProjectAccessStore{roles: map[string]string{}},
+	})
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/projects/"+authzTestProjectID, nil)
+	req.Header.Set("Authorization", "Bearer opaque-token")
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("provider outage should return 503, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "AUTHENTICATION_PROVIDER_UNAVAILABLE") {
+		t.Fatalf("provider outage code missing: %s", rec.Body.String())
+	}
+	if got := rec.Header().Get("WWW-Authenticate"); got != "" {
+		t.Fatalf("provider outage must not tell the client its token is invalid, got WWW-Authenticate=%q", got)
+	}
+}
+
+func TestUnexpectedAuthenticatorErrorsFailAsUnavailableNotUnauthenticated(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := NewRouter(Dependencies{
+		Authenticator: failingTestAuthenticator{err: errors.New("temporary transport error")},
+		ProjectAccess: &testProjectAccessStore{roles: map[string]string{}},
+	})
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/projects/"+authzTestProjectID, nil)
+	req.Header.Set("Authorization", "Bearer opaque-token")
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("unexpected authenticator error should return 503, got %d: %s", rec.Code, rec.Body.String())
+	}
+}

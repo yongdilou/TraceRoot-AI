@@ -70,10 +70,17 @@ func AuthenticationAndAuthorization(
 			return
 		}
 		principal, err := authenticator.Authenticate(c.Request.Context(), token)
-		if err != nil || principal.Subject == "" {
-			c.Header("WWW-Authenticate", "Bearer error=\"invalid_token\"")
+		if err != nil && !errors.Is(err, authn.ErrUnauthenticated) {
+			c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{"error": gin.H{
+				"code": "AUTHENTICATION_PROVIDER_UNAVAILABLE",
+				"message": "The identity provider could not validate the access token. Retry the request.",
+			}})
+			return
+		}
+		if errors.Is(err, authn.ErrUnauthenticated) || principal.Subject == "" {
+			c.Header("WWW-Authenticate", "Bearer error="invalid_token"")
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": gin.H{
-				"code": "UNAUTHENTICATED", "message": "The access token could not be validated.",
+				"code": "UNAUTHENTICATED", "message": "The access token is invalid, inactive, or expired.",
 			}})
 			return
 		}
