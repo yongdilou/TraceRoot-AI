@@ -89,6 +89,25 @@ async function createProject(page, suffix) {
   return key;
 }
 
+async function updateMemberRole(page, projectID, token, subject, role) {
+  return page.evaluate(async ({ projectID, token, subject, role }) => {
+    const response = await fetch(
+      "/api/v1/projects/" + projectID + "/members/" + encodeURIComponent(subject),
+      {
+        method: "PUT",
+        headers: {
+          Authorization: "Bearer " + token,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ role }),
+      },
+    );
+    let body = null;
+    try { body = await response.json(); } catch {}
+    return { status: response.status, body };
+  }, { projectID, token, subject, role });
+}
+
 test("real OIDC PKCE login, API introspection, project membership, and viewer isolation", async ({ page }) => {
   const tokens = captureAccessTokens(page);
   const ownerToken = await signIn(page, "johndoe", tokens);
@@ -119,6 +138,11 @@ test("real OIDC PKCE login, API introspection, project membership, and viewer is
   await page.getByRole("button", { name: "Grant / update access" }).click();
   await expect(page.locator("#members .member-list")).toContainText(viewerSubject);
 
+  await page.locator("#member-subject").fill("admin.e2e");
+  await page.locator("#member-role").selectOption("ADMIN");
+  await page.getByRole("button", { name: "Grant / update access" }).click();
+  await expect(page.locator("#members .member-list")).toContainText("admin.e2e");
+
   // RP-initiated logout attempts RFC 7009 revocation before returning to the
   // local sign-in page. The mock provider tracks revocation in introspection.
   await page.getByRole("button", { name: "Sign out" }).click();
@@ -127,6 +151,30 @@ test("real OIDC PKCE login, API introspection, project membership, and viewer is
   expect(revoked.status).toBe(200);
   expect(revoked.body.active).toBe(false);
 
+  const adminTokens = captureAccessTokens(page);
+  const adminToken = await signIn(page, "admin.e2e", adminTokens);
+  expect(decodeJwtPayload(adminToken).sub).toBe("admin.e2e");
+
+  const adminCannotGrantOwner = await updateMemberRole(
+    page, projectID, adminToken, "escalation.e2e", "OWNER",
+  );
+  expect(adminCannotGrantOwner.status, "ADMIN must not elevate another member to OWNER").toBe(403);
+
+  const adminCannotModifyOwner = await updateMemberRole(
+    page, projectID, adminToken, "johndoe", "VIEWER",
+  );
+  expect(adminCannotModifyOwner.status, "ADMIN must not change an existing OWNER membership").toBe(403);
+
+  const adminCanGrantInvestigator = await updateMemberRole(
+    page, projectID, adminToken, "investigator.e2e", "INVESTIGATOR",
+  );
+  expect(adminCanGrantInvestigator.status, "ADMIN should still manage ordinary project roles").toBe(200);
+  expect(adminCanGrantInvestigator.body.role).toBe("INVESTIGATOR");
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("button", { name: "Continue with identity provider" })).toBeVisible();
+  expect((await introspect(adminToken)).body.active).toBe(false);
+
   const viewerTokens = captureAccessTokens(page);
   const viewerToken = await signIn(page, viewerSubject, viewerTokens);
   expect(decodeJwtPayload(viewerToken).sub).toBe(viewerSubject);
@@ -134,6 +182,10 @@ test("real OIDC PKCE login, API introspection, project membership, and viewer is
   await expect(page.locator("#project-select")).toContainText(projectKey);
   await expect(page.locator("#members .message.error")).toContainText(/permission|permit|forbidden/i);
   await expect(page.getByRole("button", { name: "Grant / update access" })).toHaveCount(0);
+  const viewerCannotManageMembers = await updateMemberRole(
+    page, projectID, viewerToken, "viewer-escalation.e2e", "INVESTIGATOR",
+  );
+  expect(viewerCannotManageMembers.status, "VIEWER must not mutate project membership").toBe(403);
   await expect(page.locator(".signed-in")).toContainText(viewerSubject);
 });
 
