@@ -114,9 +114,15 @@ Autonomous root-cause analysis, complete project understanding, calibrated model
 - [x] Add a bounded path-only Git diff between a declared environment baseline and a candidate commit, only when candidate ancestry is verified.
 - [x] Keep shallow/missing/diverged history as UNKNOWN or not-eligible; do not fabricate a path impact list.
 - [x] Compare exact baseline and candidate structural indexes and expose available symbols, parse status and source hashes per changed file.
-- [x] Trace direct source evidence matches into explicitly linked Claims, Hypotheses, Hypothesis Tests and Negative Knowledge.
+- [x] Trace direct source evidence matches into linked Claims, Hypotheses, Hypothesis Tests and Negative Knowledge.
 - [x] Mark returned knowledge links as POTENTIALLY_AFFECTED; no knowledge state, assessment, evidence lifecycle or deployment record is mutated.
 - [x] Add API, service and Git path-diff tests; expose the result in the deployment baseline workbench.
-- [ ] Build transitive impact propagation from changed symbols through typed call/import/route edges with ambiguity and truncation disclosure.
-- [ ] Add an authenticated reviewer decision workflow and append-only revalidation records.
+
+## V2.3 Bounded transitive code impact
+- [x] Traverse reverse CALLS and EXECUTES_SQL edges from changed-file symbols in exact baseline and candidate snapshots independently.
+- [x] Bound traversal to depth 4, 300 nodes and 600 edges per snapshot; expose seed/node/edge counts and depth/node/edge truncation.
+- [x] Count unresolved call/SQL relationships and disclose changed-file index gaps and partial snapshots.
+- [x] Keep indirect code reachability separate from direct source-evidence links; do not synthesize indirect Claim/Hypothesis impacts or root-cause claims.
+- [x] Add a partial reverse-traversal index, migration assertion, backend service/HTTP tests, API documentation and baseline workbench visualization.
+- [ ] Add an authenticated reviewer decision workflow and append-only revalidation records. Actor identity and decision authority must remain explicit; unauthenticated actions cannot be labelled verified human review.
 - [ ] Implement trusted deployment/build attestations with issuer identity, verification policy, trust-root rotation, replay protection and revocation before upgrading baseline trust.

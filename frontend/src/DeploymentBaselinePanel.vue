@@ -5,7 +5,10 @@ type Baseline={id:string;repository_id:string;repository_name:string;environment
 type Comparison={candidate_commit_sha:string;baseline:Baseline;baseline_to_candidate:string;candidate_to_baseline:string;version_relation:string;interpretation:string};
 type ImpactFile={path:string;change_type:string;base_index_status:string;candidate_index_status:string;base_parse_status:string;candidate_parse_status:string;base_content_sha256?:string;candidate_content_sha256?:string;symbols_before:string[];symbols_after:string[]};
 type ImpactItem={subject_kind:string;subject_id:string;subject_label:string;subject_status:string;relation_type:string;evidence_id:string;evidence_commit_sha?:string;evidence_content_hash:string;evidence_lifecycle_status:string;evidence_expires_at?:string;evidence_taint_labels:string[];source_path:string;match_basis:string;impact_status:string};
-type ImpactReport={repository_name:string;environment:string;baseline_commit_sha:string;baseline_trust_status:string;candidate_commit_sha:string;ancestry_status:string;analysis_status:string;files:ImpactFile[];impacts:ImpactItem[];changed_file_count:number;impact_count:number;truncated:boolean;semantics:string[]};
+type ImpactGraphNode={symbol_key:string;kind:string;name:string;qualified_name:string;path:string;depth:number;role:string};
+type ImpactGraphEdge={source_symbol_key:string;target_symbol_key:string;source_qualified_name:string;target_qualified_name:string;source_path:string;target_path:string;relation_type:string;line_number:number;depth:number};
+type ImpactCallGraph={snapshot_side:string;commit_sha:string;snapshot_status:string;analysis_status:string;seed_count:number;node_count:number;edge_count:number;unresolved_call_edge_count:number;partial_changed_file_count:number;depth_limit:number;depth_limited:boolean;truncated:boolean;nodes:ImpactGraphNode[];edges:ImpactGraphEdge[]};
+type ImpactReport={repository_name:string;environment:string;baseline_commit_sha:string;baseline_trust_status:string;candidate_commit_sha:string;ancestry_status:string;analysis_status:string;files:ImpactFile[];impacts:ImpactItem[];call_graphs:ImpactCallGraph[];changed_file_count:number;impact_count:number;graph_node_count:number;graph_edge_count:number;graph_truncated:boolean;truncated:boolean;semantics:string[]};
 const props=defineProps<{projectId:string;canAnalyze?:boolean}>();
 const repositories=ref<Repository[]>([]),records=ref<Baseline[]>([]);
 const comparison=ref<Comparison|null>(null);
@@ -68,7 +71,7 @@ watch(()=>props.projectId,load);onMounted(load);
 </script>
 <template>
  <section class="section-block deployment-baselines">
-  <div class="section-heading"><div><span class="eyebrow">DEPLOYMENT VERSION CONTROL / V2.2</span><h2>Environment deployment baselines</h2><p class="muted">Append-only deployment declarations, Git ancestry and direct source-evidence impact analysis.</p></div><button type="button" class="secondary-button" :disabled="loading" @click="load">{{loading?"Refreshing…":"Refresh"}}</button></div>
+  <div class="section-heading"><div><span class="eyebrow">DEPLOYMENT VERSION CONTROL / V2.3</span><h2>Environment deployment baselines</h2><p class="muted">Append-only deployment declarations, Git ancestry, direct evidence links and bounded reverse call-graph impact preview.</p></div><button type="button" class="secondary-button" :disabled="loading" @click="load">{{loading?"Refreshing…":"Refresh"}}</button></div>
   <p v-if="error" class="message error" role="alert">{{error}}</p><p v-if="message" class="message success" role="status">{{message}}</p>
   <article class="panel">
    <h3>Record a deployment version</h3>
@@ -89,7 +92,7 @@ watch(()=>props.projectId,load);onMounted(load);
     <div><label for="compare-repository">Repository</label><select id="compare-repository" v-model="compareDraft.repositoryId" required><option v-for="repo in repositories" :key="repo.id" :value="repo.id">{{repo.name}}</option></select></div>
     <div><label for="compare-environment">Environment</label><input id="compare-environment" v-model="compareDraft.environment" required maxlength="64"/></div>
     <div class="full"><label for="compare-commit">Candidate full commit SHA</label><input id="compare-commit" v-model="compareDraft.commitSHA" required minlength="40" maxlength="64" placeholder="Commit SHA captured by evidence"/></div>
-    <div class="full actions"><button type="submit" :disabled="comparing||!compareDraft.repositoryId||!compareDraft.commitSHA.trim()">{{comparing?"Checking…":"Check Git ancestry"}}</button><button type="button" class="secondary-button" :disabled="!props.canAnalyze||analyzing||!compareDraft.repositoryId||!compareDraft.commitSHA.trim()" @click="analyzeImpact">{{analyzing?"Analyzing…":"Analyze changed files and linked knowledge"}}</button><span class="muted">Uses the local read-only mirror and exact indexed snapshots. No fetch, checkout or repository script runs.</span></div>
+    <div class="full actions"><button type="submit" :disabled="comparing||!compareDraft.repositoryId||!compareDraft.commitSHA.trim()">{{comparing?"Checking…":"Check Git ancestry"}}</button><button type="button" class="secondary-button" :disabled="!props.canAnalyze||analyzing||!compareDraft.repositoryId||!compareDraft.commitSHA.trim()" @click="analyzeImpact">{{analyzing?"Analyzing…":"Analyze changed files, direct evidence and call graph"}}</button><span class="muted">Uses the local read-only mirror and exact indexed snapshots. No fetch, checkout or repository script runs.</span></div>
    </form>
    <div v-if="comparison" class="comparison-result">
     <div class="knowledge-row"><strong>{{comparison.version_relation}}</strong><span class="tag warning">{{comparison.baseline.trust_status}}</span></div>
@@ -98,7 +101,7 @@ watch(()=>props.projectId,load);onMounted(load);
     <div class="knowledge-meta"><span>Baseline → candidate: {{comparison.baseline_to_candidate}}</span><span>Candidate → baseline: {{comparison.candidate_to_baseline}}</span></div>
    </div>
    <div v-if="impactReport" class="comparison-result impact-results">
-    <div class="knowledge-row"><strong>Change impact · {{impactReport.analysis_status}}</strong><span class="tag warning">{{impactReport.baseline_trust_status}}</span><span class="tag">{{impactReport.changed_file_count}} changed file(s)</span><span class="tag">{{impactReport.impact_count}} direct link(s)</span><span v-if="impactReport.truncated" class="tag warning">Truncated</span></div>
+    <div class="knowledge-row"><strong>Change impact · {{impactReport.analysis_status}}</strong><span class="tag warning">{{impactReport.baseline_trust_status}}</span><span class="tag">{{impactReport.changed_file_count}} changed file(s)</span><span class="tag">{{impactReport.impact_count}} direct link(s)</span><span class="tag">{{impactReport.graph_node_count}} graph node(s)</span><span class="tag">{{impactReport.graph_edge_count}} graph edge(s)</span><span v-if="impactReport.truncated" class="tag warning">Truncated</span></div>
     <p>Baseline <code>{{impactReport.baseline_commit_sha}}</code> → candidate <code>{{impactReport.candidate_commit_sha}}</code> · ancestry: {{impactReport.ancestry_status}}</p>
     <div v-for="file in impactReport.files" :key="file.path" class="baseline-record">
      <div class="knowledge-row"><strong>{{file.path}}</strong><span class="tag">{{file.change_type}}</span><span class="tag">Base index: {{file.base_index_status}}</span><span class="tag">Candidate index: {{file.candidate_index_status}}</span></div>
@@ -112,7 +115,18 @@ watch(()=>props.projectId,load);onMounted(load);
      <div class="knowledge-meta"><span>Evidence: <code>{{impact.evidence_id}}</code></span><span>Evidence lifecycle: {{impact.evidence_lifecycle_status}}</span><span>Commit: <code>{{impact.evidence_commit_sha||"not recorded"}}</code></span></div>
      <small>Taint: {{impact.evidence_taint_labels?.join(", ")||"none recorded"}}</small>
     </div>
-    <p v-if="!impactReport.impacts.length" class="muted">No directly linked knowledge evidence matched the changed paths and baseline content. This does not prove that no indirect dependency exists.</p>
+    <div v-for="graph in impactReport.call_graphs" :key="graph.snapshot_side" class="baseline-record call-graph">
+     <div class="knowledge-row"><strong>{{graph.snapshot_side}} call graph · {{graph.analysis_status}}</strong><span class="tag">Seeds: {{graph.seed_count}}</span><span class="tag">{{graph.node_count}} node(s)</span><span class="tag">{{graph.edge_count}} edge(s)</span><span v-if="graph.truncated||graph.depth_limited" class="tag warning">Bound reached</span></div>
+     <p>Commit <code>{{graph.commit_sha}}</code> · snapshot {{graph.snapshot_status}} · depth cap {{graph.depth_limit}} · snapshot-wide unresolved CALLS/SQL edges {{graph.unresolved_call_edge_count}} · changed-file index gaps {{graph.partial_changed_file_count}}</p>
+     <div v-for="node in graph.nodes.filter(item=>item.role==='CHANGED_SYMBOL').slice(0,50)" :key="node.symbol_key" class="knowledge-meta"><span>Changed symbol: <code>{{node.qualified_name}}</code></span><span>{{node.path}}</span></div>
+     <div v-for="edge in graph.edges.slice(0,100)" :key="edge.source_symbol_key+edge.target_symbol_key+edge.relation_type+edge.line_number" class="graph-edge">
+      <strong>{{edge.source_qualified_name}}</strong> <span>→</span> <strong>{{edge.target_qualified_name}}</strong>
+      <small>{{edge.relation_type}} · {{edge.source_path}}:{{edge.line_number}} · depth {{edge.depth}}</small>
+     </div>
+     <p v-if="!graph.edges.length" class="muted">No resolved caller edge was found in this snapshot. This is not proof that no runtime or unresolved dependency exists.</p>
+     <small v-if="graph.edge_count>100" class="muted">Showing the first 100 returned graph edges in this panel.</small>
+    </div>
+    <p v-if="!impactReport.impacts.length" class="muted">No directly linked knowledge evidence matched the changed paths and baseline content. Call-graph reachability is shown separately and does not create indirect Claim/Hypothesis evidence links.</p>
     <details class="graph-semantics"><summary>Impact interpretation limits</summary><ul><li v-for="(note,i) in impactReport.semantics" :key="i">{{note}}</li></ul></details>
    </div>
   </article>
@@ -129,5 +143,5 @@ watch(()=>props.projectId,load);onMounted(load);
  </section>
 </template>
 <style scoped>
-.deployment-baselines{display:grid;gap:13px}.deployment-baselines .panel{margin:0}.baseline-record{border-top:1px solid #263951;padding:13px 0;display:grid;gap:7px}.baseline-record p,.comparison-result p{font-size:11px;color:#aab9cc;line-height:1.6;margin:2px 0}.baseline-record small{font-size:9px;color:#8294ad;overflow-wrap:anywhere}.baseline-record small code,.commit-value{font:10px ui-monospace,monospace;color:#aab8ff;overflow-wrap:anywhere}.knowledge-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.knowledge-meta{display:flex;gap:12px;flex-wrap:wrap;font-size:9px;color:#8294ad}.knowledge-meta code{font:9px ui-monospace,monospace;color:#aab8ff;overflow-wrap:anywhere}.comparison-result{margin-top:14px;padding:12px;border:1px solid #354a65;border-radius:6px;background:#0b1726}.commit-value{display:block}
+.deployment-baselines{display:grid;gap:13px}.deployment-baselines .panel{margin:0}.baseline-record{border-top:1px solid #263951;padding:13px 0;display:grid;gap:7px}.baseline-record p,.comparison-result p{font-size:11px;color:#aab9cc;line-height:1.6;margin:2px 0}.baseline-record small{font-size:9px;color:#8294ad;overflow-wrap:anywhere}.baseline-record small code,.commit-value{font:10px ui-monospace,monospace;color:#aab8ff;overflow-wrap:anywhere}.knowledge-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.knowledge-meta{display:flex;gap:12px;flex-wrap:wrap;font-size:9px;color:#8294ad}.knowledge-meta code{font:9px ui-monospace,monospace;color:#aab8ff;overflow-wrap:anywhere}.comparison-result{margin-top:14px;padding:12px;border:1px solid #354a65;border-radius:6px;background:#0b1726}.commit-value{display:block}.graph-edge{display:grid;gap:3px;border-left:2px solid #415574;padding:6px 9px;margin:5px 0;font-size:10px;color:#c4d0df}.graph-edge small{font-size:9px;color:#8294ad}
 </style>

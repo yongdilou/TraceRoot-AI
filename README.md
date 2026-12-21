@@ -28,7 +28,7 @@ The governance UI can append environment-scoped deployment declarations and comp
 
 ## V2.2 Commit-diff impact preview
 
-The deployment baseline workbench can compare a candidate descendant commit with the latest environment declaration. It uses a bounded path-only diff, inspects exact indexed snapshots and traces direct source-evidence links into Claims, Hypotheses, Hypothesis Tests and Negative Knowledge. Results are explicitly potential impacts and do not mutate stored knowledge. Missing or ambiguous history remains unknown. Authenticated deployment attestations and transitive call-graph impact propagation remain planned. See [API specification](docs/API_SPEC.md).
+The deployment baseline workbench can compare a candidate descendant commit with the latest environment declaration. It uses a bounded path-only diff, inspects exact indexed snapshots and traces direct source-evidence links into Claims, Hypotheses, Hypothesis Tests and Negative Knowledge. V2.3 separately traverses resolved CALLS and EXECUTES_SQL edges in the exact baseline and candidate snapshots to expose bounded reverse caller reachability. Indirect graph reachability is never converted into a Claim/Hypothesis evidence link or a root-cause conclusion. Missing or partial indexes, unresolved edges, depth limits and traversal caps are disclosed. Results do not mutate stored knowledge. Authenticated deployment attestations and append-only human revalidation decisions remain planned. See [API specification](docs/API_SPEC.md).
 
 ## Quick start
 

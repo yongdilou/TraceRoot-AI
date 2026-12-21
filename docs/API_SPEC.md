@@ -311,10 +311,20 @@ The endpoint selects the latest append-only declaration for the requested reposi
 
 The path-only Git diff is bounded to 200 paths and 2 MiB of name-status output. Rename detection is disabled so a rename is represented as a deletion and an addition. For each changed path, the API returns baseline/candidate index status, parse status, content hashes and up to 100 symbol keys from each exact commit-scoped index when available.
 
-Knowledge dependencies are direct only. An evidence record is associated with a changed path only when it is a `GIT_BLOB` for the same registered repository/path and either names the baseline commit or its captured content hash matches that path's baseline indexed content hash. Explicit links from Claims, Hypotheses, Hypothesis Tests and Negative Knowledge are then listed. Each is marked `POTENTIALLY_AFFECTED`; it is not proof that the statement became false. Missing indexes and indirect call-graph dependencies are not invented. Results contain lifecycle and taint context and are marked `Cache-Control: no-store`.
+Knowledge dependencies are direct only. An evidence record is associated with a changed path only when it is a GIT_BLOB for the same registered repository/path and either names the baseline commit or its captured content hash matches that path's baseline indexed content hash. Explicit links from Claims, Hypotheses, Hypothesis Tests and Negative Knowledge are then listed. Each is marked POTENTIALLY_AFFECTED; it is not proof that the statement became false. Results contain lifecycle and taint context and are marked Cache-Control: no-store.
 
 No stored Claim, Hypothesis, test result, Negative Knowledge, evidence lifecycle or deployment declaration is changed. No automated revalidation or promotion occurs.
 
+## Reverse call-graph impact propagation (V2.3)
+
+The same impact response now includes call_graphs, one entry for the exact baseline snapshot and one for the exact candidate snapshot. For each side, changed-file symbols are graph seeds. The traversal walks in reverse caller direction over only resolved CALLS and EXECUTES_SQL edges: an indexed caller whose edge targets a changed or already-reached symbol is returned as a potentially affected code dependency.
+
+Per snapshot the hard bounds are depth 4, 300 nodes and 600 edges. The response includes seed/node/edge counts, graph snapshot status, a snapshot-wide unresolved CALLS/SQL edge count, changed-file index gaps, depth_limited and truncated. Both baseline and candidate traversals execute in one PostgreSQL REPEATABLE READ, READ ONLY transaction so a concurrent re-index cannot mix graph rows during the traversal. A result may be ANALYZED_WITH_GAPS or ANALYZED_TRUNCATED; absence of a returned edge must not be interpreted as proof that no dependency exists.
+
+The traversal does not follow IMPORTS, route registration, gRPC declaration, dynamic dispatch, reflection or runtime trace relationships. It does not assert runtime execution, branch feasibility, causal influence or business meaning. Baseline and candidate graphs are not merged into one synthetic graph; changes in graph shape must be inspected side by side.
+
+Crucially, transitive reachability remains a code-structure observation. It does not manufacture indirect evidence links or mark a Claim, Hypothesis, test or Negative Knowledge record as affected. Only the separately computed direct evidence-link section lists knowledge objects. No knowledge state, assessment, evidence lifecycle or deployment declaration is mutated. The route remains read-only and Cache-Control: no-store.
+
 ### Trust and authentication boundary
 
-V2.2 does not accept user-supplied signature strings or unsigned attestations as trusted deployment proof. Existing manual declarations remain `ANONYMOUS_DECLARATION`; OTel observations remain `UNVERIFIED_TELEMETRY`. Authenticated deployment proof is still unimplemented until an issuer identity, signature verification, trust-root/identity policy, certificate or key rotation, replay protection, and auditable revocation/expiry model are established.
+V2.3 does not accept user-supplied signature strings or unsigned attestations as trusted deployment proof. Existing manual declarations remain `ANONYMOUS_DECLARATION`; OTel observations remain `UNVERIFIED_TELEMETRY`. Authenticated deployment proof is still unimplemented until an issuer identity, signature verification, trust-root/identity policy, certificate or key rotation, replay protection, and auditable revocation/expiry model are established.
