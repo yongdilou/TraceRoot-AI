@@ -330,7 +330,7 @@ func validMembershipSubject(subject string) bool {
 }
 
 func validAuditRequestID(requestID string) bool {
-	return len(requestID) <= 128 && !strings.ContainsAny(requestID, "\\r\\n\\x00")
+	return len(requestID) <= 128 && !strings.ContainsAny(requestID, "\r\n\x00")
 }
 
 func validMembershipRole(role string) bool {
