@@ -12,7 +12,7 @@ import (
 func RequestID() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		requestID := c.GetHeader("X-Request-ID")
-		if requestID == "" || len(requestID) > 128 {
+		if !isValidRequestID(requestID) {
 			var raw [16]byte
 			if _, err := rand.Read(raw[:]); err == nil {
 				requestID = hex.EncodeToString(raw[:])
@@ -38,4 +38,24 @@ func AccessLog(logger *slog.Logger) gin.HandlerFunc {
 			"duration_ms", time.Since(start).Milliseconds(),
 		)
 	}
+}
+
+
+// isValidRequestID accepts a deliberately small printable-ASCII alphabet for
+// correlation labels. A request ID is never an authenticated identity.
+func isValidRequestID(value string) bool {
+	if len(value) < 1 || len(value) > 128 {
+		return false
+	}
+	for i := 0; i < len(value); i++ {
+		ch := value[i]
+		if (ch >= 'a' && ch <= 'z') ||
+			(ch >= 'A' && ch <= 'Z') ||
+			(ch >= '0' && ch <= '9') ||
+			ch == '.' || ch == '_' || ch == ':' || ch == '-' {
+			continue
+		}
+		return false
+	}
+	return true
 }

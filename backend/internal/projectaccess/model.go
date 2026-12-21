@@ -33,11 +33,27 @@ type Membership struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
+// MembershipEvent is an immutable audit fact for one project membership transition.
+type MembershipEvent struct {
+	ID            string    `json:"id"`
+	ProjectID     string    `json:"project_id"`
+	Subject       string    `json:"subject"`
+	EventType     string    `json:"event_type"`
+	PreviousRole  string    `json:"previous_role,omitempty"`
+	NewRole       string    `json:"new_role,omitempty"`
+	PreviousStatus string   `json:"previous_status,omitempty"`
+	NewStatus     string    `json:"new_status,omitempty"`
+	ActorSubject  string    `json:"actor_subject"`
+	RequestID     string    `json:"request_id,omitempty"`
+	OccurredAt    time.Time `json:"occurred_at"`
+}
+
 type Store interface {
 	GetProjectRole(context.Context, string, string) (string, error)
 	ResolveResourceProjectID(context.Context, string, string) (string, error)
 	ListProjectsForSubject(context.Context, string, int, int) ([]ProjectSummary, error)
 	ListProjectMembers(context.Context, string) ([]Membership, error)
-	UpsertProjectMember(context.Context, string, string, string, string, string) (Membership, error)
-	RevokeProjectMember(context.Context, string, string, string, string) error
+	ListProjectMembershipEvents(context.Context, string, string, int) ([]MembershipEvent, error)
+	UpsertProjectMember(context.Context, string, string, string, string, string, string) (Membership, error)
+	RevokeProjectMember(context.Context, string, string, string, string, string) error
 }

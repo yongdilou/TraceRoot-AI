@@ -29,10 +29,20 @@ func (a subjectTestAuthenticator) Authenticate(_ context.Context, token string) 
 	return authn.Principal{Subject: a.subject, Issuer: "https://issuer.test"}, nil
 }
 
+type failingTestAuthenticator struct {
+	err error
+}
+
+func (a failingTestAuthenticator) Authenticate(context.Context, string) (authn.Principal, error) {
+	return authn.Principal{}, a.err
+}
+
 type testProjectAccessStore struct {
 	roles map[string]string
 	resolved map[string]string
 	members []projectaccess.Membership
+	membershipEvents []projectaccess.MembershipEvent
+	membershipEventCalls int
 	projectSummaries []projectaccess.ProjectSummary
 	listedSubject string
 	upsertCalls int
@@ -58,11 +68,15 @@ func (s *testProjectAccessStore) ListProjectsForSubject(_ context.Context, subje
 func (s *testProjectAccessStore) ListProjectMembers(_ context.Context, projectID string) ([]projectaccess.Membership, error) {
 	return s.members, nil
 }
-func (s *testProjectAccessStore) UpsertProjectMember(_ context.Context, _, _, _, _, _ string) (projectaccess.Membership, error) {
+func (s *testProjectAccessStore) ListProjectMembershipEvents(_ context.Context, _, _ string, _ int) ([]projectaccess.MembershipEvent, error) {
+	s.membershipEventCalls++
+	return s.membershipEvents, nil
+}
+func (s *testProjectAccessStore) UpsertProjectMember(_ context.Context, _, _, _, _, _, _ string) (projectaccess.Membership, error) {
 	s.upsertCalls++
 	return projectaccess.Membership{}, nil
 }
-func (s *testProjectAccessStore) RevokeProjectMember(_ context.Context, _, _, _, _ string) error {
+func (s *testProjectAccessStore) RevokeProjectMember(_ context.Context, _, _, _, _, _ string) error {
 	s.revokeCalls++
 	return nil
 }
@@ -98,6 +112,61 @@ func TestProjectAuthorizationAllowsViewerReadButDeniesMemberManagement(t *testin
 	}
 	if store.upsertCalls != 0 {
 		t.Fatal("membership store must not be called after authorization denial")
+	}
+}
+
+func TestProjectMembershipAuditIsOwnerAdminOnly(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	store := &testProjectAccessStore{
+		roles: map[string]string{
+			authzTestProjectID + "|owner-1": "OWNER",
+			authzTestProjectID + "|viewer-1": "VIEWER",
+		},
+		membershipEvents: []projectaccess.MembershipEvent{{
+			ID: "event-1", ProjectID: authzTestProjectID, Subject: "member-1",
+			EventType: "GRANTED", NewRole: "VIEWER", NewStatus: "ACTIVE",
+			ActorSubject: "owner-1",
+		}},
+	}
+	newRouter := func(subject string) *gin.Engine {
+		return NewRouter(Dependencies{
+			Authenticator: subjectTestAuthenticator{subject: subject},
+			ProjectAccess: store,
+		})
+	}
+
+	ownerRec := httptest.NewRecorder()
+	ownerReq := httptest.NewRequest(
+		http.MethodGet,
+		"/api/v1/projects/"+authzTestProjectID+"/members/member-1/events?limit=10",
+		nil,
+	)
+	ownerReq.Header.Set("Authorization", "Bearer valid-test-token")
+	newRouter("owner-1").ServeHTTP(ownerRec, ownerReq)
+	if ownerRec.Code != http.StatusOK {
+		t.Fatalf("owner should read membership audit, got %d: %s", ownerRec.Code, ownerRec.Body.String())
+	}
+	if ownerRec.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("membership audit must not be cached, got %q", ownerRec.Header().Get("Cache-Control"))
+	}
+	if !strings.Contains(ownerRec.Body.String(), "\"actor_subject\":\"owner-1\"") {
+		t.Fatalf("audit actor missing from response: %s", ownerRec.Body.String())
+	}
+
+	beforeViewer := store.membershipEventCalls
+	viewerRec := httptest.NewRecorder()
+	viewerReq := httptest.NewRequest(
+		http.MethodGet,
+		"/api/v1/projects/"+authzTestProjectID+"/members/member-1/events",
+		nil,
+	)
+	viewerReq.Header.Set("Authorization", "Bearer valid-test-token")
+	newRouter("viewer-1").ServeHTTP(viewerRec, viewerReq)
+	if viewerRec.Code != http.StatusForbidden {
+		t.Fatalf("viewer must not read membership audit, got %d: %s", viewerRec.Code, viewerRec.Body.String())
+	}
+	if store.membershipEventCalls != beforeViewer {
+		t.Fatal("membership audit store must not be queried after viewer authorization denial")
 	}
 }
 
@@ -272,3 +341,44 @@ func TestProjectListIsScopedToAuthenticatedMemberships(t *testing.T) {
 }
 
 var _ = errors.Is
+
+
+func TestProtectedRoutesReturn503WhenIdentityProviderIsUnavailable(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := NewRouter(Dependencies{
+		Authenticator: failingTestAuthenticator{err: authn.ErrUnavailable},
+		ProjectAccess: &testProjectAccessStore{roles: map[string]string{}},
+		ProjectService: project.NewService(&projectMemoryStore{}),
+	})
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/projects/"+authzTestProjectID, nil)
+	req.Header.Set("Authorization", "Bearer opaque-token")
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("provider outage should return 503, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "AUTHENTICATION_PROVIDER_UNAVAILABLE") {
+		t.Fatalf("provider outage code missing: %s", rec.Body.String())
+	}
+	if got := rec.Header().Get("WWW-Authenticate"); got != "" {
+		t.Fatalf("provider outage must not tell the client its token is invalid, got WWW-Authenticate=%q", got)
+	}
+}
+
+func TestUnexpectedAuthenticatorErrorsFailAsUnavailableNotUnauthenticated(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := NewRouter(Dependencies{
+		Authenticator: failingTestAuthenticator{err: errors.New("temporary transport error")},
+		ProjectAccess: &testProjectAccessStore{roles: map[string]string{}},
+		ProjectService: project.NewService(&projectMemoryStore{}),
+	})
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/projects/"+authzTestProjectID, nil)
+	req.Header.Set("Authorization", "Bearer opaque-token")
+	router.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("unexpected authenticator error should return 503, got %d: %s", rec.Code, rec.Body.String())
+	}
+}

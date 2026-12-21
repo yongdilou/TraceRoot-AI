@@ -28,6 +28,25 @@ func registerProjectMemberRoutes(api *gin.RouterGroup, store projectaccess.Store
 		c.JSON(http.StatusOK, gin.H{"items": items})
 	})
 
+	api.GET("/projects/:projectID/members/:subject/events", func(c *gin.Context) {
+		limit, err := queryInt(c, "limit", 50)
+		if err != nil || limit < 1 || limit > 100 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{
+				"code": "INVALID_AUDIT_LIMIT", "message": "limit must be an integer between 1 and 100.",
+			}})
+			return
+		}
+		items, err := store.ListProjectMembershipEvents(
+			c.Request.Context(), c.Param("projectID"), c.Param("subject"), limit,
+		)
+		if err != nil {
+			writeProjectMembershipError(c, err)
+			return
+		}
+		c.Header("Cache-Control", "no-store")
+		c.JSON(http.StatusOK, gin.H{"items": items, "limit": limit})
+	})
+
 	api.PUT("/projects/:projectID/members/:subject", func(c *gin.Context) {
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 8<<10)
 		var req projectMemberRoleRequest
@@ -40,7 +59,8 @@ func registerProjectMemberRoutes(api *gin.RouterGroup, store projectaccess.Store
 		principal := CurrentPrincipal(c)
 		item, err := store.UpsertProjectMember(
 			c.Request.Context(), c.Param("projectID"), principal.Subject,
-			c.Param("subject"), strings.ToUpper(strings.TrimSpace(req.Role)), c.GetString("project_role"),
+			c.Param("subject"), strings.ToUpper(strings.TrimSpace(req.Role)),
+			c.GetString("project_role"), c.GetString("request_id"),
 		)
 		if err != nil {
 			writeProjectMembershipError(c, err)
@@ -53,7 +73,8 @@ func registerProjectMemberRoutes(api *gin.RouterGroup, store projectaccess.Store
 	api.DELETE("/projects/:projectID/members/:subject", func(c *gin.Context) {
 		principal := CurrentPrincipal(c)
 		if err := store.RevokeProjectMember(
-			c.Request.Context(), c.Param("projectID"), principal.Subject, c.Param("subject"), c.GetString("project_role"),
+			c.Request.Context(), c.Param("projectID"), principal.Subject, c.Param("subject"),
+			c.GetString("project_role"), c.GetString("request_id"),
 		); err != nil {
 			writeProjectMembershipError(c, err)
 			return

@@ -133,9 +133,49 @@ func (r *ProjectAccessRepository) ListProjectMembers(ctx context.Context, projec
 	return items, rows.Err()
 }
 
+// ListProjectMembershipEvents returns the immutable audit history for one member.
+func (r *ProjectAccessRepository) ListProjectMembershipEvents(
+	ctx context.Context, projectID, subject string, limit int,
+) ([]projectaccess.MembershipEvent, error) {
+	if r == nil || r.db == nil {
+		return nil, errors.New("project access repository is not configured")
+	}
+	if !projectAccessUUIDPattern.MatchString(projectID) ||
+		!validMembershipSubject(subject) || limit < 1 || limit > 100 {
+		return nil, ErrProjectMembershipInvalid
+	}
+	rows, err := r.db.Query(ctx, `
+		SELECT id::text, project_id::text, subject, event_type,
+		       COALESCE(previous_role, ''), COALESCE(new_role, ''),
+		       COALESCE(previous_status, ''), COALESCE(new_status, ''),
+		       actor_subject, COALESCE(request_id, ''), occurred_at
+		FROM project_membership_events
+		WHERE project_id = $1 AND subject = $2
+		ORDER BY occurred_at DESC, id DESC
+		LIMIT $3
+	`, projectID, subject, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := make([]projectaccess.MembershipEvent, 0)
+	for rows.Next() {
+		var item projectaccess.MembershipEvent
+		if err := rows.Scan(
+			&item.ID, &item.ProjectID, &item.Subject, &item.EventType,
+			&item.PreviousRole, &item.NewRole, &item.PreviousStatus, &item.NewStatus,
+			&item.ActorSubject, &item.RequestID, &item.OccurredAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}
+
 func (r *ProjectAccessRepository) UpsertProjectMember(
 	ctx context.Context,
-	projectID, actorSubject, targetSubject, role, requesterRole string,
+	projectID, actorSubject, targetSubject, role, requesterRole, requestID string,
 ) (ProjectMembership, error) {
 	role = strings.ToUpper(strings.TrimSpace(role))
 	targetSubject = strings.TrimSpace(targetSubject)
@@ -144,7 +184,7 @@ func (r *ProjectAccessRepository) UpsertProjectMember(
 	}
 	if !projectAccessUUIDPattern.MatchString(projectID) ||
 		!validMembershipSubject(actorSubject) || !validMembershipSubject(targetSubject) ||
-		actorSubject == targetSubject || !validMembershipRole(role) {
+		actorSubject == targetSubject || !validMembershipRole(role) || !validAuditRequestID(requestID) {
 		return ProjectMembership{}, ErrProjectMembershipInvalid
 	}
 
@@ -180,7 +220,10 @@ func (r *ProjectAccessRepository) UpsertProjectMember(
 		return ProjectMembership{}, ErrProjectMembershipForbidden
 	}
 
-	if _, err := tx.Exec(ctx, "SELECT set_config('traceroot.actor_subject', $1, true)", actorSubject); err != nil {
+	if _, err := tx.Exec(ctx, `
+		SELECT set_config('traceroot.actor_subject', $1, true),
+		       set_config('traceroot.request_id', NULLIF($2, ''), true)
+	`, actorSubject, requestID); err != nil {
 		return ProjectMembership{}, err
 	}
 	var item ProjectMembership
@@ -206,7 +249,7 @@ func (r *ProjectAccessRepository) UpsertProjectMember(
 
 func (r *ProjectAccessRepository) RevokeProjectMember(
 	ctx context.Context,
-	projectID, actorSubject, targetSubject, requesterRole string,
+	projectID, actorSubject, targetSubject, requesterRole, requestID string,
 ) error {
 	targetSubject = strings.TrimSpace(targetSubject)
 	if r == nil || r.db == nil {
@@ -214,7 +257,7 @@ func (r *ProjectAccessRepository) RevokeProjectMember(
 	}
 	if !projectAccessUUIDPattern.MatchString(projectID) ||
 		!validMembershipSubject(actorSubject) || !validMembershipSubject(targetSubject) ||
-		actorSubject == targetSubject {
+		actorSubject == targetSubject || !validAuditRequestID(requestID) {
 		return ErrProjectMembershipInvalid
 	}
 
@@ -249,7 +292,10 @@ func (r *ProjectAccessRepository) RevokeProjectMember(
 	if (targetRole == "OWNER" || targetRole == "ADMIN") && actorRole != "OWNER" && actorRole != "SYSTEM_ADMIN" {
 		return ErrProjectMembershipForbidden
 	}
-	if _, err := tx.Exec(ctx, "SELECT set_config('traceroot.actor_subject', $1, true)", actorSubject); err != nil {
+	if _, err := tx.Exec(ctx, `
+		SELECT set_config('traceroot.actor_subject', $1, true),
+		       set_config('traceroot.request_id', NULLIF($2, ''), true)
+	`, actorSubject, requestID); err != nil {
 		return err
 	}
 	tag, err := tx.Exec(ctx, `
@@ -281,6 +327,23 @@ func lockActiveMemberRole(ctx context.Context, tx pgx.Tx, projectID, subject str
 
 func validMembershipSubject(subject string) bool {
 	return subject != "" && len(subject) <= 256 && !strings.ContainsAny(subject, "\r\n\x00")
+}
+
+func validAuditRequestID(requestID string) bool {
+	if len(requestID) > 128 {
+		return false
+	}
+	for i := 0; i < len(requestID); i++ {
+		ch := requestID[i]
+		if (ch >= 'a' && ch <= 'z') ||
+			(ch >= 'A' && ch <= 'Z') ||
+			(ch >= '0' && ch <= '9') ||
+			ch == '.' || ch == '_' || ch == ':' || ch == '-' {
+			continue
+		}
+		return false
+	}
+	return true
 }
 
 func validMembershipRole(role string) bool {

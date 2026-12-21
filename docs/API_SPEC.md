@@ -10,6 +10,11 @@ Base path: `/api/v1`. JSON over HTTP. Accept/generate a request ID and return `X
 - `POST /api/v1/projects`: create a project (requires PostgreSQL).
 - `GET /api/v1/projects?limit=50&offset=0`: list projects with bounded pagination.
 - `GET /api/v1/projects/{id}`: get a project by UUID.
+- `GET /api/v1/projects/{projectID}/members`: list project memberships (OWNER/ADMIN only).
+- `PUT /api/v1/projects/{projectID}/members/{subject}`: grant/reactivate a membership or change its role (OWNER/ADMIN only; ADMIN cannot grant OWNER/ADMIN or change privileged memberships).
+- `DELETE /api/v1/projects/{projectID}/members/{subject}`: revoke an active membership without deleting its history (OWNER/ADMIN only; ADMIN cannot revoke OWNER/ADMIN).
+- `GET /api/v1/projects/{projectID}/audit-events?request_id={requestID}&limit=50&offset=0`: read a metadata-only project correlation view for one exact request ID across Claim, Investigation and project-membership event streams (OWNER/ADMIN only; `request_id` must be 1–128 ASCII characters from `[A-Za-z0-9._:-]`; limit defaults to 50 and is capped at 100; offset is capped at 100000; response is `Cache-Control: no-store`). The response contains event/resource IDs, source/event type, recorded actor metadata, occurrence time, and source-ledger hash fields where present; it never returns event payloads. Actor fields are copied as recorded: Claim events currently use `ANONYMOUS`, and Investigation actor metadata is not automatically a verified human identity; only the membership `actor_subject` is derived from the server-validated token subject. `correlation_semantics` is `REQUEST_ID_MATCH_ONLY`: matching labels do not prove a shared transaction, causal relationship, authenticity or actor identity. Each domain ledger remains independently authoritative and its hash chain must be verified in that ledger; this projection does not verify or rewrite chains.
+- `GET /api/v1/projects/{projectID}/members/{subject}/events?limit=50`: read the append-only membership audit timeline (OWNER/ADMIN only; limit defaults to 50 and is capped at 100; response is `Cache-Control: no-store`). Each event includes actor subject, request ID, event type, previous/new role and previous/new status. The request ID is a correlation label for matching the HTTP `X-Request-ID` response header to logs; it is not an identity credential, signature or proof of source authenticity. Actor identity comes from the server-validated token subject.
 - `POST /api/v1/projects/{projectId}/repositories`: register an HTTPS GitHub or GitLab repository; registration does not clone or fetch.
 - `GET /api/v1/projects/{projectId}/repositories?limit=50&offset=0`: list registered repositories.
 - `GET /api/v1/repositories/{id}`: get one registered repository.
@@ -84,6 +89,10 @@ Example response:
   "warnings": []
 }
 ```
+## HTTP request correlation
+
+The API returns an `X-Request-ID` response header. A caller may provide the same header to correlate a request across its own systems, but the API accepts it only when it is 1–128 ASCII characters from `[A-Za-z0-9._:-]`. Missing or invalid values are replaced by a server-generated 128-bit hexadecimal identifier. Request IDs are correlation labels only: they are not authenticated identities, trusted-source assertions, idempotency keys, or digital signatures. Audit actor identity comes from the server-validated OAuth2 subject.
+
 ## Error envelope
 ```json
 {

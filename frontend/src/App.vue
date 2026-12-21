@@ -1,10 +1,16 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from "vue";
+import { computed, onMounted, reactive, ref, shallowRef, watch } from "vue";
+import type { User } from "oidc-client-ts";
+import {
+  clearOidcUser, completeOidcSignIn, getOidcUser, getPostSigninReturnTo,
+  isOidcCallback, oidcConfigured, startOidcSignIn, startOidcSignOut,
+} from "./auth";
 import InvestigationDossier from "./InvestigationDossier.vue";
 import KnowledgeGovernancePanel from "./KnowledgeGovernancePanel.vue";
 import DeploymentBaselinePanel from "./DeploymentBaselinePanel.vue";
 
 type Project = { id:string; key:string; name:string; description:string; status:string };
+type ProjectMember = { project_id:string; subject:string; role:string; status:string; created_by_subject:string; created_at:string; updated_at:string };
 type Repository = { id:string; project_id:string; name:string; remote_url:string; default_branch:string; access_mode:string };
 type CodeFile = { evidence_id:string; repository_id:string; commit_sha:string; path:string; blob_sha:string; content_sha256:string; size_bytes:number; redacted:boolean; content:string };
 type CodeIndexResult = { snapshot_id:string; repository_id:string; commit_sha:string; tree_sha:string; parser_version:string; type_checked_packages:number; status:string; files_found:number; files_indexed:number; symbols:number; edges:number; truncated:boolean; warnings:string[] };
@@ -21,6 +27,24 @@ type InvestigationEventPage = { items:InvestigationEvent[]; after:number; next_a
 type Hypothesis = { id:string; investigation_id:string; project_id:string; statement:string; status:string; expected_if_true:string; expected_if_false:string; falsification_conditions:string[]; alternative_explanations:string[] };
 type HypothesisTestEvidence = { test_id:string; evidence_id:string; relation_type:string; rationale:string; evidence_type:string; content_hash:string; lifecycle_status:string; taint_labels:string[]; created_at:string };
 type HypothesisTest = { id:string; hypothesis_id:string; project_id:string; test_key:string; test_kind:string; proposition:string; expected_if_true:string; expected_if_false:string; result_status:string; method:Record<string,unknown>; result_note?:string; performed_by_type:string; performed_at?:string; created_at:string; evidence:HypothesisTestEvidence[]; evidence_truncated:boolean };
+const authLoaded=ref(false);
+const authBusy=ref(false);
+const authError=ref("");
+const authUser=shallowRef<User|null>(null);
+const projectMembers=ref<ProjectMember[]>([]);
+const memberListLoaded=ref(false);
+const memberListLoading=ref(false);
+const memberAccessError=ref("");
+const memberRoleDrafts=reactive<Record<string,string>>({});
+const memberDraft=reactive({subject:"",role:"VIEWER"});
+const currentProjectRole=computed(()=>{
+ if(!memberListLoaded.value)return "";
+ return projectMembers.value.find(item=>item.subject===authUser.value?.profile.sub&&item.status==="ACTIVE")?.role??"SYSTEM_ADMIN";
+});
+const canManageProjectMembers=computed(()=>memberListLoaded.value&&["OWNER","ADMIN","SYSTEM_ADMIN"].includes(currentProjectRole.value));
+const memberRoleOptions=computed(()=>currentProjectRole.value==="ADMIN"
+ ? ["INVESTIGATOR","VIEWER","INGESTOR"]
+ : ["OWNER","ADMIN","INVESTIGATOR","VIEWER","INGESTOR"]);
 const apiStatus=ref("Checking");
 const capabilities=ref<Capabilities|null>(null);
 const projects=ref<Project[]>([]);
@@ -146,6 +170,7 @@ watch(selectedProjectId, async (value, previous) => {
  investigationEvents.value=[];eventNextAfter.value=0;eventHasMore.value=false;
  investigationHypotheses.value=[];selectedHypothesisId.value="";hypothesisTests.value=[];selectedHypothesisTestId.value="";
  if(value && canRepository.value) await loadRepositories();
+ if(value) await loadProjectMembers();
 });
 
 watch(selectedRepositoryId, (value, previous) => {
@@ -158,16 +183,118 @@ watch(selectedRepositoryId, (value, previous) => {
  }
 });
 
+const rawApiBaseURL=(import.meta.env.VITE_API_BASE_URL??"").trim();
+const parsedApiBaseURL=rawApiBaseURL?new URL(rawApiBaseURL,window.location.origin):null;
+if(parsedApiBaseURL&&(parsedApiBaseURL.username||parsedApiBaseURL.password||parsedApiBaseURL.search||parsedApiBaseURL.hash)){
+ throw new Error("VITE_API_BASE_URL must not contain credentials, query parameters, or a fragment.");
+}
+const apiBaseURL=rawApiBaseURL.replace(/\/+$/,"");
+function isLoopbackHost(hostname:string){return ["localhost","127.0.0.1","::1","[::1]"].includes(hostname);}
+function apiURL(path:string){
+ const target=new URL(apiBaseURL+path,window.location.origin);
+ const localDevelopment=target.protocol==="http:"&&window.location.protocol==="http:"
+  &&isLoopbackHost(target.hostname)&&isLoopbackHost(window.location.hostname);
+ if(target.protocol!=="https:"&&!localDevelopment){
+  throw new Error("Bearer-token API requests require HTTPS. HTTP is allowed only between loopback hosts in local development.");
+ }
+ if(target.username||target.password)throw new Error("API URL credentials are not permitted.");
+ return target.toString();
+}
+
 async function request<T>(url:string,init?:RequestInit):Promise<T>{
- const res=await fetch(url,{...init,headers:{"Content-Type":"application/json",...(init?.headers??{})}});
- const body=await res.json().catch(()=>({}));
- if(!res.ok) throw new Error(body?.error?.message??`HTTP ${res.status}`);
+ const user=authUser.value??await getOidcUser();
+ if(!user||user.expired||!user.access_token){
+  authUser.value=null;
+  await clearOidcUser();
+  throw new Error("Your sign-in session is missing or expired. Sign in again.");
+ }
+ const headers=new Headers(init?.headers??{});
+ headers.set("Content-Type","application/json");
+ headers.set("Authorization","Bearer "+user.access_token);
+ const res=await fetch(apiURL(url),{
+  ...init,headers,credentials:"omit",redirect:"error",cache:"no-store"
+ });
+ const body=res.status===204?{}:await res.json().catch(()=>({}));
+ if(res.status===401){
+  authUser.value=null;
+  await clearOidcUser();
+  authError.value="The API rejected this access token. Sign in again or verify the identity-provider audience.";
+ }
+ if(!res.ok) throw new Error(body?.error?.message??"HTTP "+res.status);
  return body as T;
 }
 async function loadProjects(){
  const data=await request<{items:Project[]}>("/api/v1/projects?limit=100&offset=0");
  projects.value=data.items??[];
  if(!selectedProjectId.value&&projects.value.length)selectedProjectId.value=projects.value[0].id;
+}
+
+async function loadProjectMembers(){
+ projectMembers.value=[];
+ memberListLoaded.value=false;
+ memberAccessError.value="";
+ if(!selectedProjectId.value)return;
+ memberListLoading.value=true;
+ try{
+  const data=await request<{items:ProjectMember[]}>("/api/v1/projects/"+selectedProjectId.value+"/members");
+  projectMembers.value=data.items??[];
+  for(const key of Object.keys(memberRoleDrafts))delete memberRoleDrafts[key];
+  for(const item of projectMembers.value)memberRoleDrafts[item.subject]=item.role;
+  memberListLoaded.value=true;
+  // This endpoint itself requires OWNER/ADMIN or SYSTEM_ADMIN. A successful response
+  // with no self-membership therefore represents the configured global administrator.
+  const self=projectMembers.value.find(item=>item.subject===authUser.value?.profile.sub&&item.status==="ACTIVE");
+  if(self&&self.role==="ADMIN"&&!memberRoleOptions.value.includes(memberDraft.role))memberDraft.role=memberRoleOptions.value[0];
+ }catch(e){
+  memberAccessError.value=e instanceof Error?e.message:"The project member list is not available to this identity.";
+ }finally{memberListLoading.value=false;}
+}
+
+function canEditMember(item:ProjectMember):boolean{
+ if(!canManageProjectMembers.value||item.subject===authUser.value?.profile.sub)return false;
+ if(currentProjectRole.value==="ADMIN"&&(item.role==="OWNER"||item.role==="ADMIN"))return false;
+ return true;
+}
+
+async function addProjectMember(){
+ const subject=memberDraft.subject.trim();
+ if(!selectedProjectId.value||!subject)return;
+ if(subject===authUser.value?.profile.sub){memberAccessError.value="You cannot add or change your own membership through this form.";return;}
+ memberListLoading.value=true;memberAccessError.value="";
+ try{
+  await request("/api/v1/projects/"+selectedProjectId.value+"/members/"+encodeURIComponent(subject),{
+   method:"PUT",body:JSON.stringify({role:memberDraft.role})
+  });
+  memberDraft.subject="";
+  await loadProjectMembers();
+  message.value="Project membership saved and audited.";
+ }catch(e){memberAccessError.value=e instanceof Error?e.message:"The membership update was rejected.";}
+ finally{memberListLoading.value=false;}
+}
+
+async function saveProjectMember(item:ProjectMember){
+ if(!canEditMember(item))return;
+ const role=memberRoleDrafts[item.subject]??item.role;
+ memberListLoading.value=true;memberAccessError.value="";
+ try{
+  await request("/api/v1/projects/"+selectedProjectId.value+"/members/"+encodeURIComponent(item.subject),{
+   method:"PUT",body:JSON.stringify({role})
+  });
+  await loadProjectMembers();
+  message.value="Membership role updated and audited.";
+ }catch(e){memberAccessError.value=e instanceof Error?e.message:"The membership role change was rejected.";}
+ finally{memberListLoading.value=false;}
+}
+
+async function revokeProjectMember(item:ProjectMember){
+ if(!canEditMember(item)||!window.confirm("Revoke project access for "+item.subject+"?"))return;
+ memberListLoading.value=true;memberAccessError.value="";
+ try{
+  await request<void>("/api/v1/projects/"+selectedProjectId.value+"/members/"+encodeURIComponent(item.subject),{method:"DELETE"});
+  await loadProjectMembers();
+  message.value="Project membership revoked and audited.";
+ }catch(e){memberAccessError.value=e instanceof Error?e.message:"The membership revocation was rejected.";}
+ finally{memberListLoading.value=false;}
 }
 async function loadRepositories(){
  if(!selectedProjectId.value){repositories.value=[];selectedRepositoryId.value="";return;}
@@ -179,10 +306,51 @@ async function loadRepositories(){
 }
 async function bootstrap(){
  try{
-  const health=await fetch("/healthz");apiStatus.value=health.ok?"Online":"Unavailable";
+  const health=await fetch(apiURL("/healthz"));apiStatus.value=health.ok?"Online":"Unavailable";
+ }catch{apiStatus.value="Unavailable";}
+ if(!oidcConfigured){authLoaded.value=true;return;}
+ try{
+  let user:User|null=null;
+  if(isOidcCallback()){
+   user=await completeOidcSignIn();
+   const destination=getPostSigninReturnTo(user);
+   window.history.replaceState({},document.title,destination);
+  }else{
+   user=await getOidcUser();
+  }
+  if(user?.expired){await clearOidcUser();user=null;}
+  authUser.value=user;
+ }catch(e){
+  authError.value=e instanceof Error?e.message:"OIDC sign-in could not be completed.";
+  authUser.value=null;
+  await clearOidcUser();
+ }
+ authLoaded.value=true;
+ if(!authUser.value)return;
+ try{
   capabilities.value=await request<Capabilities>("/api/v1/capabilities");
   if(canProject.value)await loadProjects();
- }catch(e){apiStatus.value="Unavailable";error.value=e instanceof Error?e.message:"API unavailable";}
+ }catch(e){
+  apiStatus.value="Unavailable";
+  error.value=e instanceof Error?e.message:"The authenticated API could not be loaded.";
+ }
+}
+
+async function signIn(){
+ authBusy.value=true;authError.value="";
+ try{await startOidcSignIn();}
+ catch(e){authError.value=e instanceof Error?e.message:"Unable to start the OIDC login flow.";}
+ finally{authBusy.value=false;}
+}
+
+async function signOut(){
+ authBusy.value=true;authError.value="";
+ try{await startOidcSignOut();}
+ catch(e){
+  authError.value=e instanceof Error?e.message:"The identity-provider logout could not be completed.";
+  await clearOidcUser();authUser.value=null;
+ }
+ finally{authBusy.value=false;}
 }
 async function createProject(){
  busy.project=true;error.value="";message.value="";
@@ -411,17 +579,46 @@ onMounted(bootstrap);
 </script>
 
 <template>
-<div class="shell">
+<div v-if="!oidcConfigured" class="auth-gate">
+ <div class="auth-card">
+  <div class="brand-mark">T</div><span class="eyebrow">TRUST-FIRST ENGINEERING INTELLIGENCE</span>
+  <h1>Identity provider required</h1>
+  <p>Protected TraceRoot APIs require an OIDC access token. Configure the public browser-client settings, then restart the web service.</p>
+  <pre>VITE_OIDC_AUTHORITY=https://identity.example.com
+VITE_OIDC_CLIENT_ID=traceroot-web
+VITE_OIDC_REDIRECT_URI=http://localhost:5173/auth/callback
+VITE_OIDC_SCOPE=openid profile</pre>
+  <p class="muted">Use a public client with Authorization Code + PKCE. Never place an OIDC client secret in frontend variables.</p>
+ </div>
+</div>
+<div v-else-if="!authLoaded" class="auth-gate">
+ <div class="auth-card"><div class="brand-mark">T</div><h1>Checking your session</h1><p class="muted">Validating the OIDC callback or existing browser session.</p></div>
+</div>
+<div v-else-if="!authUser || authUser.expired" class="auth-gate">
+ <div class="auth-card">
+  <div class="brand-mark">T</div><span class="eyebrow">TRACEROOT AI / SECURE WORKSPACE</span>
+  <h1>Sign in to TraceRoot</h1>
+  <p>Continue through your organization’s identity provider. The API validates each access token and enforces project membership on every protected request.</p>
+  <div v-if="authError" class="message error" role="alert">{{authError}}</div>
+  <button type="button" @click="signIn" :disabled="authBusy">{{authBusy?"Redirecting…":"Continue with identity provider"}}</button>
+  <p class="muted">No password is collected by TraceRoot. The OIDC client stores the browser session in this tab’s session storage.</p>
+ </div>
+</div>
+<div v-else class="shell">
  <aside class="sidebar">
   <div class="brand"><span class="brand-mark">T</span><div><strong>TraceRoot</strong><small>ENGINEERING INTELLIGENCE</small></div></div>
   <div class="workspace-label">WORKSPACE</div>
-  <nav><a class="active" href="#overview">Overview</a><a href="#projects">Projects</a><a href="#repositories">Repositories</a><a href="#investigations">Investigations</a><a href="#hypothesis-workbench">Hypothesis tests</a><a href="#investigation-dossier">Evidence dossier</a><a href="#knowledge-governance">Knowledge governance</a><a href="#logs">Log Explorer</a><a href="#runtime-traces">Trace Explorer</a></nav>
+  <nav><a class="active" href="#overview">Overview</a><a href="#projects">Projects</a><a href="#members">Members</a><a href="#repositories">Repositories</a><a href="#investigations">Investigations</a><a href="#hypothesis-workbench">Hypothesis tests</a><a href="#investigation-dossier">Evidence dossier</a><a href="#knowledge-governance">Knowledge governance</a><a href="#logs">Log Explorer</a><a href="#runtime-traces">Trace Explorer</a></nav>
   <div class="sidebar-foot">Trust is a system property.<br/><span>Not a model confidence score.</span></div>
  </aside>
  <main class="content">
   <header id="overview" class="topbar">
    <div><span class="eyebrow">SYSTEM OVERVIEW</span><h1>Engineering knowledge, with evidence.</h1></div>
-   <div class="status-pill"><span class="dot" :class="{online:apiStatus==='Online'}"></span>API {{apiStatus}}</div>
+   <div class="topbar-actions">
+    <div class="status-pill"><span class="dot" :class="{online:apiStatus==='Online'}"></span>API {{apiStatus}}</div>
+    <span class="signed-in" :title="authUser.profile.sub">Signed in · {{authUser.profile.sub}}</span>
+    <button type="button" class="secondary-button" @click="signOut" :disabled="authBusy">{{authBusy?"Signing out…":"Sign out"}}</button>
+   </div>
   </header>
   <section class="principle">
    <div class="principle-label">TRUST CHARTER / 001</div>
@@ -455,6 +652,44 @@ onMounted(bootstrap);
     </article>
     <article v-else class="panel muted-panel"><h3>Project registry unavailable</h3><p>Check PostgreSQL readiness.</p></article>
    </div>
+  </section>
+
+  <section id="members" class="section-block">
+   <div class="section-heading"><div><span class="eyebrow">PROJECT AUTHORIZATION</span><h2>Project members</h2></div><span class="tag" :class="{enabled:canManageProjectMembers}">{{canManageProjectMembers?"Management access verified":"Restricted"}}</span></div>
+   <article v-if="selectedProjectId" class="panel">
+    <div class="event-head">
+     <div><strong>Access control for the selected project</strong><small>Subjects are exact identity-provider subject IDs, not email addresses.</small></div>
+     <button type="button" class="secondary-button" :disabled="memberListLoading" @click="loadProjectMembers">{{memberListLoading?"Loading…":"Refresh members"}}</button>
+    </div>
+    <p v-if="memberAccessError" class="message error" role="alert">{{memberAccessError}}</p>
+    <template v-if="canManageProjectMembers">
+     <p class="muted">Your API-verified project role: <strong>{{currentProjectRole}}</strong>. Every change is re-authorized by the backend and appended to the membership audit log.</p>
+     <form class="form-grid member-add-form" @submit.prevent="addProjectMember">
+      <div><label for="member-subject">Identity subject (sub)</label><input id="member-subject" v-model="memberDraft.subject" required maxlength="512" autocomplete="off" placeholder="Exact OIDC subject identifier"/></div>
+      <div><label for="member-role">Project role</label><select id="member-role" v-model="memberDraft.role"><option v-for="role in memberRoleOptions" :key="role" :value="role">{{role}}</option></select></div>
+      <div class="full actions"><button type="submit" :disabled="memberListLoading||!memberDraft.subject.trim()">Grant / update access</button><span class="muted">The API prevents self-assignment, privilege escalation, and removal of the last active OWNER.</span></div>
+     </form>
+     <div class="member-list">
+      <div v-for="member in projectMembers" :key="member.subject" class="member-row">
+       <div class="member-identity">
+        <strong>{{member.subject}}</strong>
+        <small>{{member.status}} · Granted by {{member.created_by_subject||"legacy / system"}}</small>
+        <span class="tag" :class="{enabled:member.role==='OWNER'||member.role==='ADMIN'}">{{member.role}}</span>
+       </div>
+       <div class="member-actions">
+        <select v-model="memberRoleDrafts[member.subject]" :disabled="!canEditMember(member)||memberListLoading" :aria-label="'Role for '+member.subject">
+         <option v-for="role in memberRoleOptions" :key="role" :value="role">{{role}}</option>
+        </select>
+        <button type="button" class="secondary-button" :disabled="!canEditMember(member)||memberListLoading||memberRoleDrafts[member.subject]===member.role" @click="saveProjectMember(member)">Save role</button>
+        <button type="button" class="danger-button" :disabled="!canEditMember(member)||memberListLoading" @click="revokeProjectMember(member)">Revoke</button>
+       </div>
+      </div>
+      <p v-if="!projectMembers.length" class="muted empty-state">No membership rows are registered for this project.</p>
+     </div>
+    </template>
+    <p v-else-if="!memberAccessError" class="muted">Member administration is available to project OWNER / ADMIN or a configured SYSTEM_ADMIN. The API verifies this permission before returning member data.</p>
+   </article>
+   <article v-else class="panel muted-panel"><p>Select a project to inspect its access-control boundary.</p></article>
   </section>
 
   <section id="repositories" class="section-block">
