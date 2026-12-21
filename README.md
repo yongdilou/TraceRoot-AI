@@ -58,6 +58,7 @@ Set `GIT_MIRROR_HOST_PATH` to a host directory containing one mirror folder per 
 - [API specification](docs/API_SPEC.md)
 - [Security](docs/SECURITY.md)
 - [Authentication and project authorization](docs/AUTHENTICATION_AND_PROJECT_ACCESS_V1.md)
+- [OIDC end-to-end test environment](docs/OIDC_E2E_TESTING.md)
 - [Implementation plan](docs/IMPLEMENTATION_PLAN.md)
 - [Evaluation](docs/EVALUATION.md)
 - [Roadmap](ROADMAP.md)
