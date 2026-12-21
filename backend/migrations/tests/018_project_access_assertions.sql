@@ -35,7 +35,7 @@ BEGIN
 
     SELECT count(*) INTO audit_count
     FROM project_membership_events
-    WHERE project_memberships.project_id = v_project_id AND subject = member_subject;
+    WHERE project_membership_events.project_id = v_project_id AND subject = member_subject;
     IF audit_count <> 2 THEN
         RAISE EXCEPTION 'membership grant/revoke audit count mismatch: %', audit_count;
     END IF;
@@ -64,7 +64,7 @@ BEGIN
     BEGIN
         UPDATE project_membership_events
         SET event_type = 'ROLE_CHANGED'
-        WHERE project_memberships.project_id = v_project_id AND subject = member_subject;
+        WHERE project_membership_events.project_id = v_project_id AND subject = member_subject;
         RAISE EXCEPTION 'expected membership event immutability';
     EXCEPTION WHEN raise_exception THEN
         IF SQLERRM <> 'project_membership_events is append-only' THEN
