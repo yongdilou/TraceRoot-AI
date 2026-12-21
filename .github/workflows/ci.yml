@@ -122,7 +122,11 @@ jobs:
             fi
             sleep 1
           done
-          curl -fsS http://127.0.0.1:8080/readyz
+          if ! curl -fsS http://127.0.0.1:8080/readyz; then
+            echo "TraceRoot API failed readiness; application startup log follows:" >&2
+            cat "$RUNNER_TEMP/traceroot-api.log" >&2 || true
+            exit 1
+          fi
       - run: cd frontend && npm ci
       - name: Install Chromium for Playwright
         run: cd frontend && npx playwright install --with-deps chromium
