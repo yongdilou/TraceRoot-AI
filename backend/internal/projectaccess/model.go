@@ -38,6 +38,6 @@ type Store interface {
 	ResolveResourceProjectID(context.Context, string, string) (string, error)
 	ListProjectsForSubject(context.Context, string, int, int) ([]ProjectSummary, error)
 	ListProjectMembers(context.Context, string) ([]Membership, error)
-	UpsertProjectMember(context.Context, string, string, string, string) (Membership, error)
-	RevokeProjectMember(context.Context, string, string, string) error
+	UpsertProjectMember(context.Context, string, string, string, string, string) (Membership, error)
+	RevokeProjectMember(context.Context, string, string, string, string) error
 }
