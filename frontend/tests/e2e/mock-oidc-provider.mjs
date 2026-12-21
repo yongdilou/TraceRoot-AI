@@ -139,6 +139,7 @@ server.service.addRoute("POST", "/__test/subject", (request, response) => {
     "investigator.e2e",
     "viewer.e2e",
     "ingestor.e2e",
+    "other-tenant.e2e",
   ].includes(requested)) {
     sendJson(response, 400, { error: "unsupported_test_subject" });
     return;
