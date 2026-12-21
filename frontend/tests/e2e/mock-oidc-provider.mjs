@@ -132,7 +132,7 @@ server.service.addRoute("GET", "/__test/pkce-status", (_request, response) => {
 
 server.service.addRoute("POST", "/__test/subject", (request, response) => {
   const requested = requestBody(request).sub;
-  if (!["johndoe", "viewer.e2e"].includes(requested)) {
+  if (!["johndoe", "viewer.e2e", "admin.e2e"].includes(requested)) {
     sendJson(response, 400, { error: "unsupported_test_subject" });
     return;
   }
