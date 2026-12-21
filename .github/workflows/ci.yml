@@ -60,5 +60,10 @@ jobs:
             echo "Applying $migration"
             psql -v ON_ERROR_STOP=1 -f "$migration"
           done
-      - name: Verify event immutability and project-scoped evidence links
-        run: psql -v ON_ERROR_STOP=1 -f backend/migrations/tests/007_guardrail_assertions.sql
+      - name: Verify migration invariants
+        run: |
+          set -euo pipefail
+          for assertion in backend/migrations/tests/*.sql; do
+            echo "Running $assertion"
+            psql -v ON_ERROR_STOP=1 -f "$assertion"
+          done

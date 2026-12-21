@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from "vue";
+import InvestigationDossier from "./InvestigationDossier.vue";
+import KnowledgeGovernancePanel from "./KnowledgeGovernancePanel.vue";
+import DeploymentBaselinePanel from "./DeploymentBaselinePanel.vue";
 
 type Project = { id:string; key:string; name:string; description:string; status:string };
 type Repository = { id:string; project_id:string; name:string; remote_url:string; default_branch:string; access_mode:string };
@@ -15,17 +18,29 @@ type RuntimeSpan = { evidence_id:string; trace_id:string; span_id:string; parent
 type RuntimeSpanPage = { items:RuntimeSpan[]; count:number };
 type InvestigationEvent = { id:string; investigation_id:string; sequence_no:number; event_type:string; actor_type:string; actor_id:string; occurred_at:string; request_id?:string; correlation_id?:string; payload:Record<string,unknown>; previous_event_hash?:string; event_hash:string };
 type InvestigationEventPage = { items:InvestigationEvent[]; after:number; next_after?:number; has_more:boolean };
+type Hypothesis = { id:string; investigation_id:string; project_id:string; statement:string; status:string; expected_if_true:string; expected_if_false:string; falsification_conditions:string[]; alternative_explanations:string[] };
+type HypothesisTestEvidence = { test_id:string; evidence_id:string; relation_type:string; rationale:string; evidence_type:string; content_hash:string; lifecycle_status:string; taint_labels:string[]; created_at:string };
+type HypothesisTest = { id:string; hypothesis_id:string; project_id:string; test_key:string; test_kind:string; proposition:string; expected_if_true:string; expected_if_false:string; result_status:string; method:Record<string,unknown>; result_note?:string; performed_by_type:string; performed_at?:string; created_at:string; evidence:HypothesisTestEvidence[]; evidence_truncated:boolean };
 const apiStatus=ref("Checking");
 const capabilities=ref<Capabilities|null>(null);
 const projects=ref<Project[]>([]);
 const selectedProjectId=ref("");
-const busy=reactive({project:false,repository:false,code:false,index:false,graph:false,chain:false,investigation:false,events:false,logs:false,runtime:false});
+const busy=reactive({project:false,repository:false,code:false,index:false,graph:false,chain:false,investigation:false,events:false,hypotheses:false,tests:false,testCreate:false,testResult:false,testEvidence:false,logs:false,runtime:false});
 const message=ref("");
 const error=ref("");
 const createdInvestigation=ref<{id:string;status:string}|null>(null);
 const investigationEvents=ref<InvestigationEvent[]>([]);
 const eventNextAfter=ref(0);
 const eventHasMore=ref(false);
+const investigationHypotheses=ref<Hypothesis[]>([]);
+const selectedHypothesisId=ref("");
+const hypothesisTests=ref<HypothesisTest[]>([]);
+const selectedHypothesisTestId=ref("");
+const hypothesisDraft=reactive({statement:"",expectedIfTrue:"",expectedIfFalse:""});
+const hypothesisTestDraft=reactive({testKey:"",testKind:"STATIC_ANALYSIS",proposition:"",expectedIfTrue:"",expectedIfFalse:""});
+const testResultDraft=reactive({status:"PASS",note:""});
+const testEvidenceDraft=reactive({evidenceId:"",relationType:"OBSERVED_DURING",rationale:""});
+const selectedHypothesisTest=computed(()=>hypothesisTests.value.find(item=>item.id===selectedHypothesisTestId.value)??null);
 const logEvents=ref<LogEvent[]>([]);
 const runtimeSpans=ref<RuntimeSpan[]>([]);
 const runtimeFilter=reactive({traceID:"",serviceName:"",limit:100});
@@ -91,6 +106,10 @@ const canRuntimeTrace=computed(()=>capabilities.value?.implemented.includes("otl
 const canLog=computed(()=>capabilities.value?.implemented.includes("bounded_log_search_with_evidence_capture")??false);
 const canInvestigate=computed(()=>capabilities.value?.implemented.includes("investigation_intake")??false);
 const canInvestigationEvents=computed(()=>capabilities.value?.implemented.includes("investigation_event_timeline")??false);
+const canHypothesisTests=computed(()=>capabilities.value?.implemented.includes("hypothesis_test_lifecycle")??false);
+const canDossier=computed(()=>capabilities.value?.implemented.includes("investigation_evidence_dossier_read")??false);
+const canNegativeKnowledge=computed(()=>capabilities.value?.implemented.includes("negative_knowledge_registry")??false);
+const canEvidenceGraph=computed(()=>capabilities.value?.implemented.includes("evidence_conflict_graph_read")??false);
 const canProject=computed(()=>capabilities.value?.implemented.includes("project_registry_crud")??false);
 const canRepository=computed(()=>capabilities.value?.implemented.includes("repository_registry_crud")??false);
 const canCodeRead=computed(()=>capabilities.value?.implemented.includes("commit_pinned_code_read_with_evidence_capture")??false);
@@ -125,6 +144,7 @@ watch(selectedProjectId, async (value, previous) => {
  runtimeSpans.value=[];
  createdInvestigation.value=null;
  investigationEvents.value=[];eventNextAfter.value=0;eventHasMore.value=false;
+ investigationHypotheses.value=[];selectedHypothesisId.value="";hypothesisTests.value=[];selectedHypothesisTestId.value="";
  if(value && canRepository.value) await loadRepositories();
 });
 
@@ -233,6 +253,113 @@ async function loadInvestigationEvents(reset=true){
   eventHasMore.value=page.has_more;
  }catch(e){error.value=e instanceof Error?e.message:"Investigation event timeline could not be loaded.";}finally{busy.events=false;}
 }
+async function loadHypotheses(){
+ if(!createdInvestigation.value||!canHypothesisTests.value)return;
+ busy.hypotheses=true;error.value="";
+ try{
+  const url="/api/v1/investigations/"+createdInvestigation.value.id+"/hypotheses";
+  const data=await request<{items:Hypothesis[]}>(url);
+  investigationHypotheses.value=data.items??[];
+  if(!investigationHypotheses.value.some(item=>item.id===selectedHypothesisId.value)){
+   selectedHypothesisId.value=investigationHypotheses.value[0]?.id??"";
+  }
+  if(selectedHypothesisId.value)await loadHypothesisTests();
+  else{hypothesisTests.value=[];selectedHypothesisTestId.value="";}
+ }catch(e){error.value=e instanceof Error?e.message:"Hypotheses could not be loaded.";}
+ finally{busy.hypotheses=false;}
+}
+async function createHypothesis(){
+ if(!createdInvestigation.value)return;
+ busy.hypotheses=true;error.value="";message.value="";
+ try{
+  const url="/api/v1/investigations/"+createdInvestigation.value.id+"/hypotheses";
+  const created=await request<Hypothesis>(url,{
+   method:"POST",body:JSON.stringify({
+    statement:hypothesisDraft.statement,
+    expected_if_true:hypothesisDraft.expectedIfTrue,
+    expected_if_false:hypothesisDraft.expectedIfFalse
+   })
+  });
+  Object.assign(hypothesisDraft,{statement:"",expectedIfTrue:"",expectedIfFalse:""});
+  await loadHypotheses();
+  selectedHypothesisId.value=created.id;
+  await loadHypothesisTests();
+  await loadInvestigationEvents(true);
+  message.value="Hypothesis recorded as PROPOSED. It has not been judged true or false.";
+ }catch(e){error.value=e instanceof Error?e.message:"Hypothesis creation failed.";}
+ finally{busy.hypotheses=false;}
+}
+async function loadHypothesisTests(){
+ if(!createdInvestigation.value||!selectedHypothesisId.value||!canHypothesisTests.value)return;
+ busy.tests=true;error.value="";
+ try{
+  const url="/api/v1/investigations/"+createdInvestigation.value.id+"/hypotheses/"+selectedHypothesisId.value+"/tests";
+  const data=await request<{items:HypothesisTest[]}>(url);
+  hypothesisTests.value=data.items??[];
+  if(!hypothesisTests.value.some(item=>item.id===selectedHypothesisTestId.value)){
+   selectedHypothesisTestId.value=hypothesisTests.value[0]?.id??"";
+  }
+ }catch(e){error.value=e instanceof Error?e.message:"Hypothesis tests could not be loaded.";}
+ finally{busy.tests=false;}
+}
+async function createHypothesisTest(){
+ if(!createdInvestigation.value||!selectedHypothesisId.value)return;
+ busy.testCreate=true;error.value="";message.value="";
+ try{
+  const url="/api/v1/investigations/"+createdInvestigation.value.id+"/hypotheses/"+selectedHypothesisId.value+"/tests";
+  const created=await request<HypothesisTest>(url,{
+   method:"POST",body:JSON.stringify({
+    test_key:hypothesisTestDraft.testKey,
+    test_kind:hypothesisTestDraft.testKind,
+    proposition:hypothesisTestDraft.proposition,
+    expected_if_true:hypothesisTestDraft.expectedIfTrue,
+    expected_if_false:hypothesisTestDraft.expectedIfFalse
+   })
+  });
+  Object.assign(hypothesisTestDraft,{testKey:"",testKind:"STATIC_ANALYSIS",proposition:"",expectedIfTrue:"",expectedIfFalse:""});
+  await loadHypothesisTests();
+  selectedHypothesisTestId.value=created.id;
+  await loadInvestigationEvents(true);
+  message.value="Test definition created as NOT_RUN. TraceRoot does not execute the declared method automatically.";
+ }catch(e){error.value=e instanceof Error?e.message:"Hypothesis test creation failed.";}
+ finally{busy.testCreate=false;}
+}
+async function recordHypothesisTestResult(){
+ if(!createdInvestigation.value||!selectedHypothesisId.value||!selectedHypothesisTest.value)return;
+ if(selectedHypothesisTest.value.result_status!=="NOT_RUN"){
+  error.value="This test already has a recorded result. Create a new test key for a rerun or correction.";
+  return;
+ }
+ busy.testResult=true;error.value="";message.value="";
+ try{
+  const url="/api/v1/investigations/"+createdInvestigation.value.id+"/hypotheses/"+selectedHypothesisId.value+"/tests/"+selectedHypothesisTest.value.id+"/result";
+  await request<HypothesisTest>(url,{method:"PATCH",body:JSON.stringify({
+   result_status:testResultDraft.status,result_note:testResultDraft.note
+  })});
+  testResultDraft.note="";
+  await loadHypothesisTests();
+  await loadInvestigationEvents(true);
+  message.value="Test outcome recorded. The hypothesis and Claim states were not changed.";
+ }catch(e){error.value=e instanceof Error?e.message:"Test result could not be recorded.";}
+ finally{busy.testResult=false;}
+}
+async function attachHypothesisTestEvidence(){
+ if(!createdInvestigation.value||!selectedHypothesisId.value||!selectedHypothesisTest.value)return;
+ busy.testEvidence=true;error.value="";message.value="";
+ try{
+  const url="/api/v1/investigations/"+createdInvestigation.value.id+"/hypotheses/"+selectedHypothesisId.value+"/tests/"+selectedHypothesisTest.value.id+"/evidence";
+  await request<HypothesisTestEvidence>(url,{method:"POST",body:JSON.stringify({
+   evidence_id:testEvidenceDraft.evidenceId,
+   relation_type:testEvidenceDraft.relationType,
+   rationale:testEvidenceDraft.rationale
+  })});
+  Object.assign(testEvidenceDraft,{evidenceId:"",relationType:"OBSERVED_DURING",rationale:""});
+  await loadHypothesisTests();
+  await loadInvestigationEvents(true);
+  message.value="ACTIVE evidence linked to the test. The relation remains a recorded assessment, not a business-truth decision.";
+ }catch(e){error.value=e instanceof Error?e.message:"Test evidence could not be attached.";}
+ finally{busy.testEvidence=false;}
+}
 async function createInvestigation(){
  if(!selectedProjectId.value){error.value="Create or select a project first.";return;}
  busy.investigation=true;error.value="";message.value="";
@@ -250,6 +377,8 @@ async function createInvestigation(){
   investigationEvents.value=[];eventNextAfter.value=0;eventHasMore.value=false;
   message.value="Investigation intake created. Its initial event was recorded; autonomous analysis has not started.";
   await loadInvestigationEvents(true);
+  investigationHypotheses.value=[];selectedHypothesisId.value="";hypothesisTests.value=[];selectedHypothesisTestId.value="";
+  if(canHypothesisTests.value)await loadHypotheses();
  }catch(e){error.value=e instanceof Error?e.message:"Investigation creation failed.";}finally{busy.investigation=false;}
 }
 async function searchRuntimeSpans(){
@@ -286,7 +415,7 @@ onMounted(bootstrap);
  <aside class="sidebar">
   <div class="brand"><span class="brand-mark">T</span><div><strong>TraceRoot</strong><small>ENGINEERING INTELLIGENCE</small></div></div>
   <div class="workspace-label">WORKSPACE</div>
-  <nav><a class="active" href="#overview">Overview</a><a href="#projects">Projects</a><a href="#repositories">Repositories</a><a href="#investigations">Investigations</a><a href="#logs">Log Explorer</a><a href="#runtime-traces">Trace Explorer</a></nav>
+  <nav><a class="active" href="#overview">Overview</a><a href="#projects">Projects</a><a href="#repositories">Repositories</a><a href="#investigations">Investigations</a><a href="#hypothesis-workbench">Hypothesis tests</a><a href="#investigation-dossier">Evidence dossier</a><a href="#knowledge-governance">Knowledge governance</a><a href="#logs">Log Explorer</a><a href="#runtime-traces">Trace Explorer</a></nav>
   <div class="sidebar-foot">Trust is a system property.<br/><span>Not a model confidence score.</span></div>
  </aside>
  <main class="content">
@@ -439,9 +568,86 @@ onMounted(bootstrap);
      <div v-if="!investigationEvents.length&&!busy.events" class="muted empty-state">No event rows were returned for this investigation.</div>
      <div v-if="eventHasMore" class="actions"><button type="button" class="secondary-button" :disabled="busy.events" @click="loadInvestigationEvents(false)">{{busy.events?"Loading…":"Load more events"}}</button></div>
     </div>
+    <div v-if="createdInvestigation&&canHypothesisTests" id="hypothesis-workbench" class="hypothesis-workbench">
+     <div class="section-heading"><div><span class="eyebrow">EVIDENCE-LINKED REASONING</span><h3>Hypotheses & test records</h3></div><span class="tag enabled">Test lifecycle enabled</span></div>
+     <article class="panel">
+      <h3>Propose a hypothesis</h3>
+      <form class="form-grid" @submit.prevent="createHypothesis">
+       <div class="full"><label for="hypothesis-statement">Hypothesis statement</label><textarea id="hypothesis-statement" v-model="hypothesisDraft.statement" required minlength="10" maxlength="4000" rows="2" placeholder="State one falsifiable explanation, not a confirmed root cause."></textarea></div>
+       <div><label for="hypothesis-true">Expected observation if true</label><textarea id="hypothesis-true" v-model="hypothesisDraft.expectedIfTrue" maxlength="4000" rows="2" placeholder="What should be observable?"></textarea></div>
+       <div><label for="hypothesis-false">Expected observation if false</label><textarea id="hypothesis-false" v-model="hypothesisDraft.expectedIfFalse" maxlength="4000" rows="2" placeholder="What would weaken this explanation?"></textarea></div>
+       <div class="full actions"><button type="submit" :disabled="busy.hypotheses||!hypothesisDraft.statement.trim()">{{busy.hypotheses?"Saving…":"Create hypothesis"}}</button><span class="muted">New hypotheses start as PROPOSED and are not treated as facts.</span></div>
+      </form>
+     </article>
+     <article class="panel" v-if="investigationHypotheses.length">
+      <div class="hypothesis-toolbar">
+       <div class="hypothesis-picker"><label for="hypothesis-picker">Selected hypothesis</label><select id="hypothesis-picker" v-model="selectedHypothesisId" @change="loadHypothesisTests"><option v-for="item in investigationHypotheses" :key="item.id" :value="item.id">{{item.statement}}</option></select></div>
+       <span v-if="investigationHypotheses.find(item=>item.id===selectedHypothesisId)" class="tag">{{investigationHypotheses.find(item=>item.id===selectedHypothesisId)?.status}}</span>
+       <button type="button" class="secondary-button" :disabled="busy.tests" @click="loadHypothesisTests">{{busy.tests?"Loading…":"Refresh tests"}}</button>
+      </div>
+      <p class="muted" v-if="investigationHypotheses.find(item=>item.id===selectedHypothesisId)?.expected_if_true">If true: {{investigationHypotheses.find(item=>item.id===selectedHypothesisId)?.expected_if_true}}</p>
+      <p class="muted" v-if="investigationHypotheses.find(item=>item.id===selectedHypothesisId)?.expected_if_false">If false: {{investigationHypotheses.find(item=>item.id===selectedHypothesisId)?.expected_if_false}}</p>
+      <div class="hypothesis-test-layout">
+       <div class="hypothesis-test-create">
+        <h3>Define a discriminating test</h3>
+        <form class="form-grid" @submit.prevent="createHypothesisTest">
+         <div><label for="test-key">Stable test key</label><input id="test-key" v-model="hypothesisTestDraft.testKey" required maxlength="128" pattern="[A-Za-z0-9][A-Za-z0-9._:-]{0,127}" placeholder="invoice.amount.source-check"/></div>
+         <div><label for="test-kind">Test kind</label><select id="test-kind" v-model="hypothesisTestDraft.testKind"><option>STATIC_ANALYSIS</option><option>LOG_QUERY</option><option>TRACE_CORRELATION</option><option>SOURCE_INSPECTION</option><option>DEPLOYMENT_CHECK</option><option>REPRODUCTION</option><option>HUMAN_REVIEW</option><option>OTHER</option></select></div>
+         <div class="full"><label for="test-proposition">What exactly will this test establish?</label><textarea id="test-proposition" v-model="hypothesisTestDraft.proposition" required minlength="10" maxlength="4000" rows="2" placeholder="Inspect the exact pinned code branch that computes the invoice total."></textarea></div>
+         <div><label for="test-expected-true">Expected if hypothesis is true</label><textarea id="test-expected-true" v-model="hypothesisTestDraft.expectedIfTrue" maxlength="4000" rows="2"></textarea></div>
+         <div><label for="test-expected-false">Expected if hypothesis is false</label><textarea id="test-expected-false" v-model="hypothesisTestDraft.expectedIfFalse" maxlength="4000" rows="2"></textarea></div>
+         <div class="full actions"><button type="submit" :disabled="busy.testCreate||!selectedHypothesisId">{{busy.testCreate?"Saving…":"Create test definition"}}</button><span class="muted">Creates NOT_RUN metadata; does not execute scripts or connector commands.</span></div>
+        </form>
+       </div>
+       <div class="hypothesis-test-list">
+        <h3>Recorded tests</h3>
+        <div class="test-picker" v-if="hypothesisTests.length">
+         <label for="test-picker">Test record</label><select id="test-picker" v-model="selectedHypothesisTestId">
+          <option v-for="item in hypothesisTests" :key="item.id" :value="item.id">{{item.test_key}} · {{item.result_status}}</option>
+         </select>
+        </div>
+        <article v-for="item in hypothesisTests" :key="item.id" class="test-record" :class="{selected:item.id===selectedHypothesisTestId}" @click="selectedHypothesisTestId=item.id">
+         <div class="event-head"><div><strong>{{item.test_key}}</strong><small>{{item.test_kind}} · {{item.performed_by_type}}</small></div><span class="tag" :class="{enabled:item.result_status==='PASS',warning:item.result_status==='FAIL'||item.result_status==='BLOCKED'}">{{item.result_status}}</span></div>
+         <p>{{item.proposition}}</p>
+         <p v-if="item.result_note" class="test-result-note">{{item.result_note}}</p>
+         <div class="test-evidence-list" v-if="item.evidence?.length">
+          <div v-for="evidence in item.evidence" :key="evidence.evidence_id+evidence.relation_type" class="test-evidence-row">
+           <span class="tag">{{evidence.relation_type}}</span><code>{{evidence.evidence_id}}</code><small>{{evidence.evidence_type}} · {{evidence.lifecycle_status}}</small>
+          </div>
+         </div>
+         <small v-if="item.evidence_truncated" class="muted">Evidence list truncated to the first 200 items.</small>
+        </article>
+        <p v-if="!hypothesisTests.length&&!busy.tests" class="muted empty-state">No tests recorded for this hypothesis yet.</p>
+       </div>
+      </div>
+      <div v-if="selectedHypothesisTest" class="test-actions">
+       <div class="event-head"><div><strong>Selected test · {{selectedHypothesisTest.test_key}}</strong><small>Test result and evidence are retained independently of hypothesis/Claim state.</small></div><span class="tag">{{selectedHypothesisTest.result_status}}</span></div>
+       <form v-if="selectedHypothesisTest.result_status==='NOT_RUN'" class="form-grid" @submit.prevent="recordHypothesisTestResult">
+        <div><label for="test-result-status">Observed outcome</label><select id="test-result-status" v-model="testResultDraft.status"><option>PASS</option><option>FAIL</option><option>INCONCLUSIVE</option><option>BLOCKED</option><option>STALE</option></select></div>
+        <div class="full"><label for="test-result-note">Explain what was observed</label><textarea id="test-result-note" v-model="testResultDraft.note" required minlength="10" maxlength="2000" rows="2" placeholder="Describe the specific observation and its scope."></textarea></div>
+        <div class="full actions"><button type="submit" :disabled="busy.testResult||!testResultDraft.note.trim()">{{busy.testResult?"Recording…":"Record outcome once"}}</button><span class="muted">A rerun or correction requires a new test key.</span></div>
+       </form>
+       <p v-else class="muted">This result is immutable. A new execution or corrected observation must use a new test key.</p>
+       <form class="form-grid evidence-attach-form" @submit.prevent="attachHypothesisTestEvidence">
+        <div><label for="test-evidence-id">ACTIVE evidence ID</label><input id="test-evidence-id" v-model="testEvidenceDraft.evidenceId" required placeholder="UUID from Log / Trace / Code evidence"/></div>
+        <div><label for="test-evidence-relation">Relation to this test</label><select id="test-evidence-relation" v-model="testEvidenceDraft.relationType"><option>OBSERVED_DURING</option><option>SUPPORTS</option><option>CONTRADICTS</option><option>CONTEXTUALIZES</option></select></div>
+        <div class="full"><label for="test-evidence-rationale">Why is this evidence attached?</label><textarea id="test-evidence-rationale" v-model="testEvidenceDraft.rationale" required minlength="10" maxlength="2000" rows="2" placeholder="Explain how this evidence was used during or relates to the test."></textarea></div>
+        <div class="full actions"><button type="submit" class="secondary-button" :disabled="busy.testEvidence||!testEvidenceDraft.evidenceId.trim()">{{busy.testEvidence?"Attaching…":"Attach ACTIVE evidence"}}</button><span class="muted">Only ACTIVE evidence in this project is accepted.</span></div>
+       </form>
+      </div>
+     </article>
+     <p class="muted hypothesis-disclaimer">PASS/FAIL is a test observation, not a root-cause verdict. These interactions do not automatically change hypothesis status, create Claims, or approve business rules. Actor identity remains ANONYMOUS until authentication is implemented.</p>
+    </div>
+    <div v-else-if="createdInvestigation&&!canHypothesisTests" class="panel muted-panel">
+     <p>Hypothesis test lifecycle is not enabled by the current API configuration.</p>
+    </div>
+    <InvestigationDossier v-if="createdInvestigation&&canDossier" :key="createdInvestigation.id" :investigation-id="createdInvestigation.id" />
    </article>
    <article v-else class="panel muted-panel"><p>Investigation intake is unavailable until the database is configured.</p></article>
   </section>
+
+  <KnowledgeGovernancePanel v-if="selectedProjectId&&canNegativeKnowledge&&canEvidenceGraph" :key="selectedProjectId" :project-id="selectedProjectId" />
+  <DeploymentBaselinePanel v-if="selectedProjectId&&capabilities?.implemented.includes('deployment_baseline_registry')" :key="selectedProjectId+'-deployment'" :project-id="selectedProjectId" :can-analyze="capabilities?.implemented.includes('commit_diff_path_impact_preview')??false" />
 
   <section id="logs" class="section-block">
    <div class="section-heading"><div><span class="eyebrow">READ-ONLY RUNTIME EVIDENCE</span><h2>Log Explorer</h2></div><span class="tag" :class="{enabled:canLog}">{{canLog?"ES enabled":"Not configured"}}</span></div>

@@ -10,6 +10,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/investigation"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/negativeknowledge"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/evidencegraph"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/investigationrunner"
+	claimapp "github.com/yongdilou/TraceRoot-AI/backend/internal/claim"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/evidencelifecycle"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/codegraph"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/logsearch"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/project"
@@ -17,6 +22,9 @@ import (
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/sourcecode"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/sourceindex"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/runtimetrace"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/reconciliation"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/deploymentbaseline"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/codeimpact"
 )
 
 type Dependencies struct {
@@ -29,6 +37,14 @@ type Dependencies struct {
 	LogSearch            *logsearch.Service
 	RuntimeTraces        *runtimetrace.Service
 	InvestigationService *investigation.Service
+	InvestigationRunner *investigationrunner.Service
+	EvidenceLifecycleService *evidencelifecycle.Service
+	ClaimService *claimapp.Service
+	NegativeKnowledgeService *negativeknowledge.Service
+	EvidenceGraphService *evidencegraph.Service
+	ReconciliationService *reconciliation.Service
+	DeploymentBaselineService *deploymentbaseline.Service
+	CodeImpactService *codeimpact.Service
 	Logger               *slog.Logger
 }
 
@@ -70,6 +86,17 @@ func NewRouter(deps Dependencies) *gin.Engine {
 	registerLogRoutes(api, deps.LogSearch)
 	registerRuntimeTraceRoutes(api, deps.RuntimeTraces)
 	registerInvestigationRoutes(api, deps.InvestigationService)
+	registerInvestigationRunRoutes(api, deps.InvestigationRunner)
+	registerInvestigationLifecycleRoutes(api, deps.InvestigationService)
+	registerHypothesisTestRoutes(api, deps.InvestigationService)
+	registerInvestigationDossierRoutes(api, deps.InvestigationService, deps.InvestigationRunner)
+	registerEvidenceLifecycleRoutes(api, deps.EvidenceLifecycleService)
+	registerClaimRoutes(api, deps.ClaimService)
+	registerNegativeKnowledgeRoutes(api, deps.NegativeKnowledgeService)
+	registerEvidenceGraphRoutes(api, deps.EvidenceGraphService)
+	registerReconciliationRoutes(api, deps.ReconciliationService)
+	registerDeploymentBaselineRoutes(api, deps.DeploymentBaselineService)
+	registerCodeImpactRoutes(api, deps.CodeImpactService)
 	api.GET("/meta", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{
 			"name": "TraceRoot AI", "api_version": "v1", "release": "foundation",
@@ -101,17 +128,50 @@ func NewRouter(deps Dependencies) *gin.Engine {
 		if deps.RuntimeTraces != nil {
 			implemented = append(implemented, "otlp_http_json_trace_ingest", "runtime_span_evidence_and_static_rpc_http_route_linking")
 		}
+		if deps.ClaimService != nil && deps.ClaimService.Enabled() {
+			implemented = append(implemented, "claim_registry", "claim_evidence_relations", "claim_epistemic_state_transitions", "claim_event_history", "conflict_registry", "claim_revision_lineage")
+		}
+		if deps.NegativeKnowledgeService != nil && deps.NegativeKnowledgeService.Enabled() {
+			implemented = append(implemented, "negative_knowledge_registry", "negative_knowledge_append_only_lifecycle", "negative_knowledge_evidence_provenance")
+		}
+		if deps.EvidenceGraphService != nil && deps.EvidenceGraphService.Enabled() {
+			implemented = append(implemented, "evidence_conflict_graph_read", "evidence_dependency_freshness_read")
+		}
+		if deps.DeploymentBaselineService != nil && deps.DeploymentBaselineService.Enabled() {
+			if deps.CodeImpactService != nil && deps.CodeImpactService.Enabled() {
+				implemented = append(implemented, "commit_diff_path_impact_preview", "indexed_symbol_change_inventory", "direct_evidence_dependency_impact")
+			}
+			implemented = append(implemented, "deployment_baseline_registry", "append_only_deployment_declarations", "unverified_otel_deployment_observations")
+			if deps.DeploymentBaselineService.AncestryEnabled() {
+				implemented = append(implemented, "read_only_git_commit_ancestry_verification")
+			}
+		}
+		if deps.ReconciliationService != nil && deps.ReconciliationService.Enabled() {
+			implemented = append(implemented, "knowledge_reconciliation_preview", "read_only_evidence_revalidation_queue", "indexed_git_source_drift_detection")
+		}
+		if deps.EvidenceLifecycleService != nil && deps.EvidenceLifecycleService.Enabled() {
+			implemented = append(implemented, "evidence_lifecycle_transitions", "evidence_lifecycle_audit_timeline")
+		}
 		if deps.InvestigationService != nil {
 			implemented = append(implemented, "investigation_intake")
 			if deps.InvestigationService.EventsEnabled() {
 				implemented = append(implemented, "investigation_event_timeline")
 			}
+			if deps.InvestigationService.LifecycleEnabled() {
+				implemented = append(implemented, "hypothesis_evidence_lifecycle", "hypothesis_status_transitions", "investigation_hypothesis_report_read")
+			}
+			if deps.InvestigationService.HypothesisTestsEnabled() {
+				implemented = append(implemented, "hypothesis_test_lifecycle", "hypothesis_test_evidence_assessments", "immutable_hypothesis_test_results", "investigation_evidence_dossier_read")
+			}
+		}
+		if deps.InvestigationRunner != nil && deps.InvestigationRunner.Enabled() {
+			implemented = append(implemented, "bounded_investigation_evidence_collection_run", "append_only_investigation_tool_step_timeline")
 		}
 		c.JSON(http.StatusOK, gin.H{
 			"implemented": implemented,
 			"planned": []string{
 				"git_mirror_ingestion", "cross_layer_semantic_code_graph", "requirement_reverse_engineering",
-				"investigation_orchestrator", "scheduled_patrol", "knowledge_reconciliation",
+				"autonomous_root_cause_reasoning", "scheduled_patrol", "authenticated_deployment_attestation", "scheduled_knowledge_revalidation",
 			},
 			"note": "Planned capabilities are not represented as implemented functionality.",
 		})

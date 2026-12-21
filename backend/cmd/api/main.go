@@ -18,6 +18,11 @@ import (
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/gitreadonly"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/httpapi"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/investigation"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/negativeknowledge"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/evidencegraph"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/investigationrunner"
+	claimapp "github.com/yongdilou/TraceRoot-AI/backend/internal/claim"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/evidencelifecycle"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/logsearch"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/postgres"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/project"
@@ -25,6 +30,9 @@ import (
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/sourcecode"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/sourceindex"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/runtimetrace"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/reconciliation"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/deploymentbaseline"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/codeimpact"
 )
 
 func main() {
@@ -55,6 +63,7 @@ func main() {
 	var codeReadService *sourcecode.Service
 	var codeIndexService *sourceindex.Service
 	var codeGraphService *codegraph.Service
+	var gitClient *gitreadonly.Client
 	if pool != nil {
 		projectService = project.NewService(postgres.NewProjectRepository(pool))
 		repositoryStore := postgres.NewRepositoryRepository(pool)
@@ -63,11 +72,12 @@ func main() {
 		codeGraphService = codegraph.NewService(repositoryService, codeIndexStore)
 
 		if cfg.GitMirrorRoot != "" {
-			gitClient, err := gitreadonly.NewClient(cfg.GitMirrorRoot, cfg.GitBinary, cfg.GitMaxBlobBytes)
+			createdGitClient, err := gitreadonly.NewClient(cfg.GitMirrorRoot, cfg.GitBinary, cfg.GitMaxBlobBytes)
 			if err != nil {
 				logger.Error("configure read-only Git mirror", "error", err)
 				os.Exit(1)
 			}
+			gitClient = createdGitClient
 			codeReadService = sourcecode.NewService(
 				repositoryService,
 				gitClient,
@@ -85,11 +95,30 @@ func main() {
 	}
 
 	var investigationService *investigation.Service
+	var evidenceLifecycleService *evidencelifecycle.Service
+	var claimService *claimapp.Service
 	var runtimeTraceService *runtimetrace.Service
+	var negativeKnowledgeService *negativeknowledge.Service
+	var evidenceGraphService *evidencegraph.Service
+	var reconciliationService *reconciliation.Service
+	var deploymentBaselineService *deploymentbaseline.Service
+	var deploymentBaselineStore *postgres.DeploymentBaselineRepository
+	var codeImpactService *codeimpact.Service
+	var investigationEventStore *postgres.InvestigationEventRepository
 	if pool != nil {
 		investigationStore := postgres.NewInvestigationRepository(pool)
-		eventStore := postgres.NewInvestigationEventRepository(pool)
-		investigationService = investigation.NewServiceWithEvents(investigationStore, eventStore)
+		investigationEventStore = postgres.NewInvestigationEventRepository(pool)
+		investigationService = investigation.NewServiceWithEvents(investigationStore, investigationEventStore)
+		evidenceLifecycleService = evidencelifecycle.NewService(postgres.NewEvidenceLifecycleRepository(pool))
+		claimService = claimapp.NewService(postgres.NewClaimRepository(pool))
+		negativeKnowledgeService = negativeknowledge.NewService(postgres.NewNegativeKnowledgeRepository(pool))
+		evidenceGraphService = evidencegraph.NewService(postgres.NewEvidenceConflictGraphRepository(pool))
+		reconciliationService = reconciliation.NewService(postgres.NewReconciliationRepository(pool))
+		deploymentBaselineStore = postgres.NewDeploymentBaselineRepository(pool)
+		deploymentBaselineService = deploymentbaseline.NewService(deploymentBaselineStore, gitClient)
+		if gitClient != nil {
+			codeImpactService = codeimpact.NewService(deploymentBaselineStore, gitClient, postgres.NewCodeImpactRepository(pool))
+		}
 		runtimeTraceService = runtimetrace.NewService(postgres.NewEvidenceRepository(pool))
 	}
 
@@ -129,6 +158,40 @@ func main() {
 		}
 	}
 
+	var investigationRunService *investigationrunner.Service
+	if pool != nil && investigationService != nil && investigationEventStore != nil {
+		var runLogs investigationrunner.LogSearcher
+		if logsService != nil {
+			runLogs = logsService
+		}
+		var runTraces investigationrunner.RuntimeTraceReader
+		if runtimeTraceService != nil {
+			runTraces = runtimeTraceService
+		}
+		var runCodeGraph investigationrunner.CodeGraphReader
+		if codeGraphService != nil {
+			runCodeGraph = codeGraphService
+		}
+		var runSource investigationrunner.SourceReader
+		if codeReadService != nil {
+			runSource = codeReadService
+		}
+		var runRepositories investigationrunner.RepositoryReader
+		if repositoryService != nil {
+			runRepositories = repositoryService
+		}
+		investigationRunService = investigationrunner.NewService(
+			investigationService,
+			investigationEventStore,
+			postgres.NewInvestigationRunRepository(pool),
+			runLogs,
+			runTraces,
+			runCodeGraph,
+			runSource,
+			runRepositories,
+		)
+	}
+
 	router := httpapi.NewRouter(httpapi.Dependencies{
 		DB: pool,
 		ProjectService: projectService,
@@ -139,6 +202,14 @@ func main() {
 		LogSearch: logsService,
 		RuntimeTraces: runtimeTraceService,
 		InvestigationService: investigationService,
+		InvestigationRunner: investigationRunService,
+		EvidenceLifecycleService: evidenceLifecycleService,
+		ClaimService: claimService,
+		NegativeKnowledgeService: negativeKnowledgeService,
+		EvidenceGraphService: evidenceGraphService,
+		ReconciliationService: reconciliationService,
+		DeploymentBaselineService: deploymentBaselineService,
+		CodeImpactService: codeImpactService,
 		Logger: logger,
 	})
 	server := &http.Server{

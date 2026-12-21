@@ -10,6 +10,7 @@ func TestValidateGitArgs(t *testing.T) {
 		{"push", "origin", "main"},
 		{"fetch", "origin"},
 		{"show", "--exec=/tmp/payload"},
+		{"merge-base", "--exec=/tmp/payload"},
 		{"log", "--format=%H\nmalicious"},
 	} {
 		if err := ValidateGitArgs(args); err == nil {

@@ -7,7 +7,7 @@ import (
 
 var allowedGitCommands = map[string]bool{
 	"rev-parse": true, "show": true, "log": true, "diff": true,
-	"blame": true, "status": true, "ls-tree": true, "cat-file": true,
+	"blame": true, "status": true, "ls-tree": true, "cat-file": true, "merge-base": true,
 }
 
 // ValidateGitArgs validates argv before a future adapter invokes Git without a shell.
