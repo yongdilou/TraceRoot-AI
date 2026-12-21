@@ -49,6 +49,9 @@ func (s *testProjectAccessStore) ResolveResourceProjectID(_ context.Context, kin
 	}
 	return "", projectaccess.ErrResourceNotFound
 }
+func (s *testProjectAccessStore) ListProjectsForSubject(_ context.Context, subject string, limit, offset int) ([]projectaccess.ProjectSummary, error) {
+	return []projectaccess.ProjectSummary{}, nil
+}
 func (s *testProjectAccessStore) ListProjectMembers(_ context.Context, projectID string) ([]projectaccess.Membership, error) {
 	return s.members, nil
 }
