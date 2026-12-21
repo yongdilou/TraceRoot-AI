@@ -27,3 +27,7 @@ Thumbs.db
 # Playwright browser-test artifacts
 frontend/playwright-report/
 frontend/test-results/
+
+# Playwright browser-test artifacts
+frontend/playwright-report/
+frontend/test-results/
