@@ -78,7 +78,7 @@ func AuthenticationAndAuthorization(
 			return
 		}
 		if errors.Is(err, authn.ErrUnauthenticated) || principal.Subject == "" {
-			c.Header("WWW-Authenticate", "Bearer error="invalid_token"")
+			c.Header("WWW-Authenticate", "Bearer error=\"invalid_token\"")
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": gin.H{
 				"code": "UNAUTHENTICATED", "message": "The access token is invalid, inactive, or expired.",
 			}})
