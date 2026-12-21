@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/config"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/auditcorrelation"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/authn"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/codegraph"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/elasticsearch"
@@ -117,6 +118,7 @@ func main() {
 		logger.Warn("Git mirror is configured but code reading is disabled because PostgreSQL is required for repository lookup and evidence persistence")
 	}
 
+	var auditCorrelationService *auditcorrelation.Service
 	var investigationService *investigation.Service
 	var evidenceLifecycleService *evidencelifecycle.Service
 	var claimService *claimapp.Service
@@ -129,6 +131,7 @@ func main() {
 	var codeImpactService *codeimpact.Service
 	var investigationEventStore *postgres.InvestigationEventRepository
 	if pool != nil {
+		auditCorrelationService = auditcorrelation.NewService(postgres.NewAuditCorrelationRepository(pool))
 		investigationStore := postgres.NewInvestigationRepository(pool)
 		investigationEventStore = postgres.NewInvestigationEventRepository(pool)
 		investigationService = investigation.NewServiceWithEvents(investigationStore, investigationEventStore)
@@ -239,6 +242,7 @@ func main() {
 		ReconciliationService: reconciliationService,
 		DeploymentBaselineService: deploymentBaselineService,
 		CodeImpactService: codeImpactService,
+		AuditCorrelationService: auditCorrelationService,
 		Logger: logger,
 	})
 	server := &http.Server{

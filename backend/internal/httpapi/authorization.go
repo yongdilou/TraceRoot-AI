@@ -178,7 +178,7 @@ const (
 )
 
 func requiredProjectPermission(c *gin.Context, route string) projectPermission {
-	if strings.Contains(route, "/members") {
+	if strings.Contains(route, "/members") || strings.HasSuffix(route, "/audit-events") {
 		return permissionManageMembers
 	}
 	if route == "/api/v1/otel/v1/traces" {

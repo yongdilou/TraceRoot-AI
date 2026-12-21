@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/investigation"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/auditcorrelation"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/authn"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/projectaccess"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/negativeknowledge"
@@ -50,6 +51,7 @@ type Dependencies struct {
 	ReconciliationService *reconciliation.Service
 	DeploymentBaselineService *deploymentbaseline.Service
 	CodeImpactService *codeimpact.Service
+	AuditCorrelationService *auditcorrelation.Service
 	Logger               *slog.Logger
 }
 
@@ -86,6 +88,7 @@ func NewRouter(deps Dependencies) *gin.Engine {
 	api.Use(AuthenticationAndAuthorization(deps.Authenticator, deps.ProjectAccess, deps.SystemAdminSubjects))
 	registerProjectRoutes(api, deps.ProjectService, deps.ProjectAccess)
 	registerProjectMemberRoutes(api, deps.ProjectAccess)
+	registerAuditCorrelationRoutes(api, deps.AuditCorrelationService)
 	registerRepositoryRoutes(api, deps.RepositoryService)
 	registerCodeRoutes(api, deps.CodeReadService)
 	registerCodeIndexRoutes(api, deps.CodeIndexService)
@@ -113,6 +116,9 @@ func NewRouter(deps Dependencies) *gin.Engine {
 		implemented := []string{"health", "metadata", "read_only_policy_validation"}
 		if deps.DB != nil {
 			implemented = append(implemented, "readiness")
+		}
+		if deps.AuditCorrelationService != nil && deps.AuditCorrelationService.Enabled() {
+			implemented = append(implemented, "project_request_id_correlation_timeline")
 		}
 		if deps.ProjectService != nil {
 			implemented = append(implemented, "project_registry_crud")
