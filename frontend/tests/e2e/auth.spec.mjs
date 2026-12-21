@@ -104,7 +104,11 @@ async function updateMemberRole(page, projectID, token, subject, role) {
     );
     let body = null;
     try { body = await response.json(); } catch {}
-    return { status: response.status, body };
+    return {
+      status: response.status,
+      body,
+      requestID: response.headers.get("X-Request-ID") || "",
+    };
   }, { projectID, token, subject, role });
 }
 
@@ -119,7 +123,11 @@ async function apiRequest(page, token, method, path, body, extraHeaders = {}) {
     });
     let responseBody = null;
     try { responseBody = await response.json(); } catch {}
-    return { status: response.status, body: responseBody };
+    return {
+      status: response.status,
+      body: responseBody,
+      requestID: response.headers.get("X-Request-ID") || "",
+    };
   }, { token, method, path, body, extraHeaders });
 }
 
@@ -197,6 +205,7 @@ test("real OIDC PKCE login, API introspection, project membership, and viewer is
   );
   expect(adminCanGrantInvestigator.status, "ADMIN should still manage ordinary project roles").toBe(200);
   expect(adminCanGrantInvestigator.body.role).toBe("INVESTIGATOR");
+  expect(adminCanGrantInvestigator.requestID).toBeTruthy();
   const investigatorAudit = await apiRequest(
     page, adminToken, "GET",
     "/api/v1/projects/" + projectID + "/members/investigator.e2e/events",
@@ -207,6 +216,7 @@ test("real OIDC PKCE login, API introspection, project membership, and viewer is
     subject: "investigator.e2e",
     new_role: "INVESTIGATOR",
     actor_subject: "admin.e2e",
+    request_id: adminCanGrantInvestigator.requestID,
   });
 
   await page.getByRole("button", { name: "Sign out" }).click();
@@ -430,6 +440,7 @@ test("all five project roles enforce read, write, ingest, member, and tenant bou
     "/api/v1/projects/" + projectID + "/members/viewer.e2e",
   );
   expect(revokeViewer.status, "ADMIN can revoke a non-privileged membership").toBe(204);
+  expect(revokeViewer.requestID).toBeTruthy();
   const viewerHistory = await apiRequest(
     page, adminToken, "GET",
     "/api/v1/projects/" + projectID + "/members/viewer.e2e/events",
@@ -443,6 +454,7 @@ test("all five project roles enforce read, write, ingest, member, and tenant bou
     previous_status: "ACTIVE",
     new_status: "REVOKED",
     actor_subject: "admin.e2e",
+    request_id: revokeViewer.requestID,
   });
   expect(viewerHistory.body.items[1]).toMatchObject({
     event_type: "GRANTED",
