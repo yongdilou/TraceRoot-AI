@@ -3,10 +3,14 @@ import { onMounted, reactive, ref, watch } from "vue";
 type Repository={id:string;name:string;default_branch:string};
 type Baseline={id:string;repository_id:string;repository_name:string;environment:string;deployment_id:string;commit_sha:string;source_kind:string;trust_status:string;evidence_id?:string;attestation_note:string;created_at:string;record_hash:string};
 type Comparison={candidate_commit_sha:string;baseline:Baseline;baseline_to_candidate:string;candidate_to_baseline:string;version_relation:string;interpretation:string};
-const props=defineProps<{projectId:string}>();
+type ImpactFile={path:string;change_type:string;base_index_status:string;candidate_index_status:string;base_parse_status:string;candidate_parse_status:string;base_content_sha256?:string;candidate_content_sha256?:string;symbols_before:string[];symbols_after:string[]};
+type ImpactItem={subject_kind:string;subject_id:string;subject_label:string;subject_status:string;relation_type:string;evidence_id:string;evidence_commit_sha?:string;evidence_content_hash:string;evidence_lifecycle_status:string;evidence_expires_at?:string;evidence_taint_labels:string[];source_path:string;match_basis:string;impact_status:string};
+type ImpactReport={repository_name:string;environment:string;baseline_commit_sha:string;baseline_trust_status:string;candidate_commit_sha:string;ancestry_status:string;analysis_status:string;files:ImpactFile[];impacts:ImpactItem[];changed_file_count:number;impact_count:number;truncated:boolean;semantics:string[]};
+const props=defineProps<{projectId:string;canAnalyze?:boolean}>();
 const repositories=ref<Repository[]>([]),records=ref<Baseline[]>([]);
 const comparison=ref<Comparison|null>(null);
-const loading=ref(false),saving=ref(false),comparing=ref(false),error=ref(""),message=ref("");
+const impactReport=ref<ImpactReport|null>(null);
+const loading=ref(false),saving=ref(false),comparing=ref(false),analyzing=ref(false),error=ref(""),message=ref("");
 const draft=reactive({repositoryId:"",environment:"production",deploymentId:"",commitSHA:"",sourceKind:"MANUAL_DECLARATION",evidenceId:"",note:""});
 const compareDraft=reactive({repositoryId:"",environment:"production",commitSHA:""});
 async function request<T>(path:string,init?:RequestInit):Promise<T>{
@@ -50,12 +54,21 @@ async function compareCommit(){
  }catch(e){error.value=e instanceof Error?e.message:"Commit ancestry could not be compared.";}
  finally{comparing.value=false;}
 }
+
+async function analyzeImpact(){
+ analyzing.value=true;error.value="";impactReport.value=null;
+ try{
+  const q=new URLSearchParams({repository_id:compareDraft.repositoryId,environment:compareDraft.environment,candidate_commit_sha:compareDraft.commitSHA});
+  impactReport.value=await request<ImpactReport>(`/api/v1/projects/${props.projectId}/deployment-baselines/impact?${q.toString()}`);
+ }catch(e){error.value=e instanceof Error?e.message:"Code change impact could not be analyzed.";}
+ finally{analyzing.value=false;}
+}
 function formatTime(raw:string){return new Date(raw).toLocaleString();}
 watch(()=>props.projectId,load);onMounted(load);
 </script>
 <template>
  <section class="section-block deployment-baselines">
-  <div class="section-heading"><div><span class="eyebrow">DEPLOYMENT VERSION CONTROL / V2.1</span><h2>Environment deployment baselines</h2><p class="muted">Append-only deployment declarations and read-only Git ancestry checks.</p></div><button type="button" class="secondary-button" :disabled="loading" @click="load">{{loading?"Refreshing…":"Refresh"}}</button></div>
+  <div class="section-heading"><div><span class="eyebrow">DEPLOYMENT VERSION CONTROL / V2.2</span><h2>Environment deployment baselines</h2><p class="muted">Append-only deployment declarations, Git ancestry and direct source-evidence impact analysis.</p></div><button type="button" class="secondary-button" :disabled="loading" @click="load">{{loading?"Refreshing…":"Refresh"}}</button></div>
   <p v-if="error" class="message error" role="alert">{{error}}</p><p v-if="message" class="message success" role="status">{{message}}</p>
   <article class="panel">
    <h3>Record a deployment version</h3>
@@ -76,13 +89,31 @@ watch(()=>props.projectId,load);onMounted(load);
     <div><label for="compare-repository">Repository</label><select id="compare-repository" v-model="compareDraft.repositoryId" required><option v-for="repo in repositories" :key="repo.id" :value="repo.id">{{repo.name}}</option></select></div>
     <div><label for="compare-environment">Environment</label><input id="compare-environment" v-model="compareDraft.environment" required maxlength="64"/></div>
     <div class="full"><label for="compare-commit">Candidate full commit SHA</label><input id="compare-commit" v-model="compareDraft.commitSHA" required minlength="40" maxlength="64" placeholder="Commit SHA captured by evidence"/></div>
-    <div class="full actions"><button type="submit" :disabled="comparing||!compareDraft.repositoryId||!compareDraft.commitSHA.trim()">{{comparing?"Checking…":"Check Git ancestry"}}</button><span class="muted">Uses the configured local read-only mirror. No fetch, checkout or repository script runs.</span></div>
+    <div class="full actions"><button type="submit" :disabled="comparing||!compareDraft.repositoryId||!compareDraft.commitSHA.trim()">{{comparing?"Checking…":"Check Git ancestry"}}</button><button type="button" class="secondary-button" :disabled="!props.canAnalyze||analyzing||!compareDraft.repositoryId||!compareDraft.commitSHA.trim()" @click="analyzeImpact">{{analyzing?"Analyzing…":"Analyze changed files and linked knowledge"}}</button><span class="muted">Uses the local read-only mirror and exact indexed snapshots. No fetch, checkout or repository script runs.</span></div>
    </form>
    <div v-if="comparison" class="comparison-result">
     <div class="knowledge-row"><strong>{{comparison.version_relation}}</strong><span class="tag warning">{{comparison.baseline.trust_status}}</span></div>
     <p>{{comparison.interpretation}}</p>
     <div class="knowledge-meta"><span>Baseline: <code>{{comparison.baseline.commit_sha}}</code></span><span>Candidate: <code>{{comparison.candidate_commit_sha}}</code></span></div>
     <div class="knowledge-meta"><span>Baseline → candidate: {{comparison.baseline_to_candidate}}</span><span>Candidate → baseline: {{comparison.candidate_to_baseline}}</span></div>
+   </div>
+   <div v-if="impactReport" class="comparison-result impact-results">
+    <div class="knowledge-row"><strong>Change impact · {{impactReport.analysis_status}}</strong><span class="tag warning">{{impactReport.baseline_trust_status}}</span><span class="tag">{{impactReport.changed_file_count}} changed file(s)</span><span class="tag">{{impactReport.impact_count}} direct link(s)</span><span v-if="impactReport.truncated" class="tag warning">Truncated</span></div>
+    <p>Baseline <code>{{impactReport.baseline_commit_sha}}</code> → candidate <code>{{impactReport.candidate_commit_sha}}</code> · ancestry: {{impactReport.ancestry_status}}</p>
+    <div v-for="file in impactReport.files" :key="file.path" class="baseline-record">
+     <div class="knowledge-row"><strong>{{file.path}}</strong><span class="tag">{{file.change_type}}</span><span class="tag">Base index: {{file.base_index_status}}</span><span class="tag">Candidate index: {{file.candidate_index_status}}</span></div>
+     <p v-if="file.symbols_before?.length">Before: <code>{{file.symbols_before.join(" · ")}}</code></p>
+     <p v-if="file.symbols_after?.length">After: <code>{{file.symbols_after.join(" · ")}}</code></p>
+     <small v-if="!file.symbols_before?.length&&!file.symbols_after?.length">No indexed symbols were available for this path.</small>
+    </div>
+    <div v-for="impact in impactReport.impacts" :key="impact.subject_kind+impact.subject_id+impact.evidence_id" class="baseline-record">
+     <div class="knowledge-row"><strong>{{impact.subject_kind}} · {{impact.subject_label}}</strong><span class="tag warning">{{impact.impact_status}}</span><span class="tag">{{impact.subject_status}}</span></div>
+     <p>{{impact.source_path}} · {{impact.relation_type}} · {{impact.match_basis}}</p>
+     <div class="knowledge-meta"><span>Evidence: <code>{{impact.evidence_id}}</code></span><span>Evidence lifecycle: {{impact.evidence_lifecycle_status}}</span><span>Commit: <code>{{impact.evidence_commit_sha||"not recorded"}}</code></span></div>
+     <small>Taint: {{impact.evidence_taint_labels?.join(", ")||"none recorded"}}</small>
+    </div>
+    <p v-if="!impactReport.impacts.length" class="muted">No directly linked knowledge evidence matched the changed paths and baseline content. This does not prove that no indirect dependency exists.</p>
+    <details class="graph-semantics"><summary>Impact interpretation limits</summary><ul><li v-for="(note,i) in impactReport.semantics" :key="i">{{note}}</li></ul></details>
    </div>
   </article>
   <article class="panel">

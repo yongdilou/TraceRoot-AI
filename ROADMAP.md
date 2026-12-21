@@ -108,3 +108,15 @@ Autonomous root-cause analysis, complete project understanding, calibrated model
 - [ ] Authenticated deployment attestations, trusted collector identity and reviewer verification.
 - [ ] Signed build/release provenance and deployment controller integrations.
 - [ ] Connect verified environment baselines to reconciliation impact analysis only after their trust policy is implemented.
+
+
+## V2.2 Commit-diff impact preview
+- [x] Add a bounded path-only Git diff between a declared environment baseline and a candidate commit, only when candidate ancestry is verified.
+- [x] Keep shallow/missing/diverged history as UNKNOWN or not-eligible; do not fabricate a path impact list.
+- [x] Compare exact baseline and candidate structural indexes and expose available symbols, parse status and source hashes per changed file.
+- [x] Trace direct source evidence matches into explicitly linked Claims, Hypotheses, Hypothesis Tests and Negative Knowledge.
+- [x] Mark returned knowledge links as POTENTIALLY_AFFECTED; no knowledge state, assessment, evidence lifecycle or deployment record is mutated.
+- [x] Add API, service and Git path-diff tests; expose the result in the deployment baseline workbench.
+- [ ] Build transitive impact propagation from changed symbols through typed call/import/route edges with ambiguity and truncation disclosure.
+- [ ] Add an authenticated reviewer decision workflow and append-only revalidation records.
+- [ ] Implement trusted deployment/build attestations with issuer identity, verification policy, trust-root rotation, replay protection and revocation before upgrading baseline trust.

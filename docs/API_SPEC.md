@@ -301,3 +301,20 @@ Source kinds:
 Every declaration actor is `ANONYMOUS`. The `record_hash` is a SHA-256 integrity digest over canonical declaration fields, not a digital signature or proof of who submitted it. Database triggers reject mismatching OTel tuples and all UPDATE/DELETE operations.
 
 The compare endpoint checks both directions of commit ancestry using `git merge-base --is-ancestor` against the configured local read-only Git mirror. It never fetches, checks out, executes repository code, or writes Git refs. Results include `EXACT_MATCH`, `CANDIDATE_DESCENDS_FROM_BASELINE`, `CANDIDATE_ANCESTOR_OF_BASELINE`, `DIVERGED_OR_UNRELATED`, `UNKNOWN`, or `ANCESTRY_UNAVAILABLE`. Missing commit objects and shallow-history ambiguity are `UNKNOWN`, not proof of unrelated history. Ancestry proves graph relationship only; it does not prove branch membership, release approval, deployment identity or that the declared baseline is actually running.
+
+
+## Commit-diff evidence impact preview (V2.2)
+
+- `GET /api/v1/projects/{projectID}/deployment-baselines/impact?repository_id={repositoryID}&environment=production&candidate_commit_sha={fullSHA}`
+
+The endpoint selects the latest append-only declaration for the requested repository/environment and checks whether the candidate is the same commit or a verified descendant in the configured local read-only Git mirror. Only a same-commit or descendant candidate is diffed. Diverged, unrelated, missing-object, shallow-history or unavailable ancestry returns a non-analysis status instead of a speculative path list.
+
+The path-only Git diff is bounded to 200 paths and 2 MiB of name-status output. Rename detection is disabled so a rename is represented as a deletion and an addition. For each changed path, the API returns baseline/candidate index status, parse status, content hashes and up to 100 symbol keys from each exact commit-scoped index when available.
+
+Knowledge dependencies are direct only. An evidence record is associated with a changed path only when it is a `GIT_BLOB` for the same registered repository/path and either names the baseline commit or its captured content hash matches that path's baseline indexed content hash. Explicit links from Claims, Hypotheses, Hypothesis Tests and Negative Knowledge are then listed. Each is marked `POTENTIALLY_AFFECTED`; it is not proof that the statement became false. Missing indexes and indirect call-graph dependencies are not invented. Results contain lifecycle and taint context and are marked `Cache-Control: no-store`.
+
+No stored Claim, Hypothesis, test result, Negative Knowledge, evidence lifecycle or deployment declaration is changed. No automated revalidation or promotion occurs.
+
+### Trust and authentication boundary
+
+V2.2 does not accept user-supplied signature strings or unsigned attestations as trusted deployment proof. Existing manual declarations remain `ANONYMOUS_DECLARATION`; OTel observations remain `UNVERIFIED_TELEMETRY`. Authenticated deployment proof is still unimplemented until an issuer identity, signature verification, trust-root/identity policy, certificate or key rotation, replay protection, and auditable revocation/expiry model are established.

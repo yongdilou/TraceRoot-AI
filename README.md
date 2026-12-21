@@ -26,6 +26,10 @@ The project governance panel now exposes a bounded, read-only revalidation queue
 
 The governance UI can append environment-scoped deployment declarations and compare a candidate commit with the latest declaration using read-only Git ancestry checks. Manual declarations remain anonymous; OTel-derived tuples remain unverified external telemetry. Records are append-only, and missing or shallow Git history remains UNKNOWN. This is not an authenticated deployment inventory and does not assert that a declared SHA is the binary currently running in production. See [API specification](docs/API_SPEC.md).
 
+## V2.2 Commit-diff impact preview
+
+The deployment baseline workbench can compare a candidate descendant commit with the latest environment declaration. It uses a bounded path-only diff, inspects exact indexed snapshots and traces direct source-evidence links into Claims, Hypotheses, Hypothesis Tests and Negative Knowledge. Results are explicitly potential impacts and do not mutate stored knowledge. Missing or ambiguous history remains unknown. Authenticated deployment attestations and transitive call-graph impact propagation remain planned. See [API specification](docs/API_SPEC.md).
+
 ## Quick start
 
 Requirements: Docker Compose v2, Go 1.24+, Node.js 20+.

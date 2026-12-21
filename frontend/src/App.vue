@@ -647,7 +647,7 @@ onMounted(bootstrap);
   </section>
 
   <KnowledgeGovernancePanel v-if="selectedProjectId&&canNegativeKnowledge&&canEvidenceGraph" :key="selectedProjectId" :project-id="selectedProjectId" />
-  <DeploymentBaselinePanel v-if="selectedProjectId&&capabilities?.implemented.includes('deployment_baseline_registry')" :key="selectedProjectId+'-deployment'" :project-id="selectedProjectId" />
+  <DeploymentBaselinePanel v-if="selectedProjectId&&capabilities?.implemented.includes('deployment_baseline_registry')" :key="selectedProjectId+'-deployment'" :project-id="selectedProjectId" :can-analyze="capabilities?.implemented.includes('commit_diff_path_impact_preview')??false" />
 
   <section id="logs" class="section-block">
    <div class="section-heading"><div><span class="eyebrow">READ-ONLY RUNTIME EVIDENCE</span><h2>Log Explorer</h2></div><span class="tag" :class="{enabled:canLog}">{{canLog?"ES enabled":"Not configured"}}</span></div>

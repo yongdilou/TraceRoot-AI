@@ -24,6 +24,7 @@ import (
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/runtimetrace"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/reconciliation"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/deploymentbaseline"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/codeimpact"
 )
 
 type Dependencies struct {
@@ -43,6 +44,7 @@ type Dependencies struct {
 	EvidenceGraphService *evidencegraph.Service
 	ReconciliationService *reconciliation.Service
 	DeploymentBaselineService *deploymentbaseline.Service
+	CodeImpactService *codeimpact.Service
 	Logger               *slog.Logger
 }
 
@@ -94,6 +96,7 @@ func NewRouter(deps Dependencies) *gin.Engine {
 	registerEvidenceGraphRoutes(api, deps.EvidenceGraphService)
 	registerReconciliationRoutes(api, deps.ReconciliationService)
 	registerDeploymentBaselineRoutes(api, deps.DeploymentBaselineService)
+	registerCodeImpactRoutes(api, deps.CodeImpactService)
 	api.GET("/meta", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{
 			"name": "TraceRoot AI", "api_version": "v1", "release": "foundation",
@@ -135,6 +138,9 @@ func NewRouter(deps Dependencies) *gin.Engine {
 			implemented = append(implemented, "evidence_conflict_graph_read", "evidence_dependency_freshness_read")
 		}
 		if deps.DeploymentBaselineService != nil && deps.DeploymentBaselineService.Enabled() {
+			if deps.CodeImpactService != nil && deps.CodeImpactService.Enabled() {
+				implemented = append(implemented, "commit_diff_path_impact_preview", "indexed_symbol_change_inventory", "direct_evidence_dependency_impact")
+			}
 			implemented = append(implemented, "deployment_baseline_registry", "append_only_deployment_declarations", "unverified_otel_deployment_observations")
 			if deps.DeploymentBaselineService.AncestryEnabled() {
 				implemented = append(implemented, "read_only_git_commit_ancestry_verification")
