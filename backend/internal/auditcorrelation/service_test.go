@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 	"time"
+	"strings"
 )
 
 type repositoryStub struct {
@@ -40,7 +41,7 @@ func TestListValidatesProjectRequestAndPagination(t *testing.T) {
 		{name: "whitespace request id", projectID: validProject, requestID: "request id", limit: 50},
 		{name: "newline request id", projectID: validProject, requestID: "request\nforged", limit: 50},
 		{name: "non ASCII request id", projectID: validProject, requestID: "request-é", limit: 50},
-		{name: "overlong request id", projectID: validProject, requestID: string(make([]byte, 129)), limit: 50},
+		{name: "overlong request id", projectID: validProject, requestID: strings.Repeat("a", 129), limit: 50},
 		{name: "zero limit", projectID: validProject, requestID: "request-1", limit: 0},
 		{name: "large limit", projectID: validProject, requestID: "request-1", limit: 101},
 		{name: "negative offset", projectID: validProject, requestID: "request-1", limit: 50, offset: -1},
