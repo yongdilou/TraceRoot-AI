@@ -287,6 +287,7 @@ func TestProtectedRoutesReturn503WhenIdentityProviderIsUnavailable(t *testing.T)
 	router := NewRouter(Dependencies{
 		Authenticator: failingTestAuthenticator{err: authn.ErrUnavailable},
 		ProjectAccess: &testProjectAccessStore{roles: map[string]string{}},
+		ProjectService: project.NewService(&projectMemoryStore{}),
 	})
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/projects/"+authzTestProjectID, nil)
@@ -309,6 +310,7 @@ func TestUnexpectedAuthenticatorErrorsFailAsUnavailableNotUnauthenticated(t *tes
 	router := NewRouter(Dependencies{
 		Authenticator: failingTestAuthenticator{err: errors.New("temporary transport error")},
 		ProjectAccess: &testProjectAccessStore{roles: map[string]string{}},
+		ProjectService: project.NewService(&projectMemoryStore{}),
 	})
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/projects/"+authzTestProjectID, nil)
