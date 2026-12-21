@@ -53,15 +53,16 @@ server.service.on(Events.BeforeResponse, (response) => {
   }
 });
 
-server.service.on(Events.BeforeRevoke, (_response, request) => {
-  const token = requestBody(request).token;
-  if (typeof token === "string" && token.length > 0) revokedTokens.add(token);
+// The mock provider's built-in introspection/revocation handlers expose raw
+// request streams to event hooks. Publish form-parsing custom handlers instead.
+server.service.on(Events.BeforeWellKnownOpenIdConfiguration, (response) => {
+  response.body.introspection_endpoint = server.issuer.url + "/__test/introspect";
+  response.body.revocation_endpoint = server.issuer.url + "/__test/revoke";
 });
 
-server.service.on(Events.BeforeIntrospect, (response, request) => {
+server.service.addRoute("POST", "/__test/introspect", (request, response) => {
   if (introspectionUnavailable) {
-    response.statusCode = 503;
-    response.body = { error: "temporarily_unavailable" };
+    sendJson(response, 503, { error: "temporarily_unavailable" });
     return;
   }
 
@@ -71,8 +72,7 @@ server.service.on(Events.BeforeIntrospect, (response, request) => {
   ).toString("base64");
 
   if (authorization !== expectedAuthorization) {
-    response.statusCode = 401;
-    response.body = { error: "invalid_client" };
+    sendJson(response, 401, { error: "invalid_client" });
     return;
   }
 
@@ -84,7 +84,7 @@ server.service.on(Events.BeforeIntrospect, (response, request) => {
     && !revokedTokens.has(token)
     && expiresAt > Math.floor(Date.now() / 1000);
 
-  response.body = {
+  sendJson(response, 200, {
     active,
     iss: server.issuer.url,
     aud: claims.aud || apiAudience,
@@ -92,7 +92,14 @@ server.service.on(Events.BeforeIntrospect, (response, request) => {
     exp: expiresAt,
     scope: claims.scope || "openid profile",
     client_id: "traceroot-web-e2e",
-  };
+  });
+});
+
+server.service.addRoute("POST", "/__test/revoke", (request, response) => {
+  const token = requestBody(request).token;
+  if (typeof token === "string" && token.length > 0) revokedTokens.add(token);
+  response.statusCode = 200;
+  response.end();
 });
 
 // Test control endpoints exist only in this loopback-bound process. They let
