@@ -121,7 +121,7 @@ func (i *Introspector) Authenticate(ctx context.Context, token string) (Principa
 		return Principal{}, ErrUnauthenticated
 	}
 	if token == "" || len(token) > maxBearerTokenBytes ||
-		strings.ContainsAny(token, " \\t\\r\\n") {
+		strings.ContainsAny(token, " \t\r\n") {
 		return Principal{}, ErrUnauthenticated
 	}
 
@@ -191,7 +191,7 @@ func (i *Introspector) Authenticate(ctx context.Context, token string) (Principa
 		}
 		subject = "client:" + clientID
 	}
-	if len(subject) > 256 || strings.ContainsAny(subject, "\\r\\n\\x00") {
+	if len(subject) > 256 || strings.ContainsAny(subject, "\r\n\x00") {
 		return Principal{}, ErrUnauthenticated
 	}
 
