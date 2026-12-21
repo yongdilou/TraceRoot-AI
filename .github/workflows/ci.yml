@@ -26,6 +26,12 @@ jobs:
         with:
           node-version: "22"
       - run: cd frontend && npm install
+      - name: Export generated npm lockfile for repository pinning
+        run: |
+          cd frontend
+          printf 'LOCKFILE_B64_BEGIN\\n'
+          base64 -w0 package-lock.json
+          printf '\\nLOCKFILE_B64_END\\n'
       - name: Audit frontend dependency advisories
         run: |
           cd frontend
