@@ -87,7 +87,7 @@ The regular backend unit-test, frontend dependency audit/build, and standalone P
 
 The migration assertion for project memberships verifies the complete `GRANTED → ROLE_CHANGED → REVOKED` audit sequence, including the authenticated actor subject, previous/new role and status fields, and request ID propagation. It also verifies that no-op updates do not append misleading events and that the event table remains append-only.
 
-Request IDs are correlation metadata only. Clients may supply `X-Request-ID`; it is not treated as an authenticated identity, trusted source claim, or digital signature. Audit actor identity is derived from the server-validated OAuth2 subject.
+Request IDs are correlation metadata only. Clients may supply `X-Request-ID`, but the API accepts it only when it is 1–128 ASCII characters from `[A-Za-z0-9._:-]`. Missing or invalid values are replaced with a server-generated 128-bit hexadecimal ID. The value is not treated as an authenticated identity, trusted source claim, or digital signature. Audit actor identity is derived from the server-validated OAuth2 subject.
 
 ## Security boundary
 

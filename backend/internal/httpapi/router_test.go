@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/project"
@@ -42,6 +43,51 @@ func TestRequestIDIsReturned(t *testing.T) {
 	r.ServeHTTP(rec, req)
 	if got := rec.Header().Get("X-Request-ID"); got != "test-request-1" {
 		t.Fatalf("unexpected request ID: %q", got)
+	}
+}
+
+
+func TestRequestIDRejectsUnsafeClientValues(t *testing.T) {
+	invalid := []struct {
+		name  string
+		value string
+	}{
+		{name: "carriage return and line feed", value: "trace\r\nforged: value"},
+		{name: "embedded newline", value: "trace" + string([]byte{10}) + "forged"},
+		{name: "space", value: "trace with spaces"},
+		{name: "tab", value: "trace\tvalue"},
+		{name: "NUL", value: "trace" + string([]byte{0}) + "value"},
+		{name: "non ASCII", value: "trace-é"},
+		{name: "too long", value: strings.Repeat("a", 129)},
+	}
+	for _, tc := range invalid {
+		t.Run(tc.name, func(t *testing.T) {
+			r := NewRouter(Dependencies{})
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+			req.Header.Set("X-Request-ID", tc.value)
+			r.ServeHTTP(rec, req)
+
+			got := rec.Header().Get("X-Request-ID")
+			if got == tc.value || !isValidRequestID(got) {
+				t.Fatalf("unsafe request ID was not replaced: input=%q output=%q", tc.value, got)
+			}
+			if len(got) != 32 {
+				t.Fatalf("expected a 128-bit hex request ID, got %q", got)
+			}
+		})
+	}
+}
+
+func TestRequestIDAcceptsSafeCorrelationLabel(t *testing.T) {
+	const expected = "trace:worker_2.1-request"
+	r := NewRouter(Dependencies{})
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+	req.Header.Set("X-Request-ID", expected)
+	r.ServeHTTP(rec, req)
+	if got := rec.Header().Get("X-Request-ID"); got != expected {
+		t.Fatalf("safe request ID changed: got %q want %q", got, expected)
 	}
 }
 

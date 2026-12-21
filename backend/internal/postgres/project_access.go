@@ -330,7 +330,20 @@ func validMembershipSubject(subject string) bool {
 }
 
 func validAuditRequestID(requestID string) bool {
-	return len(requestID) <= 128 && !strings.ContainsAny(requestID, "\r\n\x00")
+	if len(requestID) > 128 {
+		return false
+	}
+	for i := 0; i < len(requestID); i++ {
+		ch := requestID[i]
+		if (ch >= 'a' && ch <= 'z') ||
+			(ch >= 'A' && ch <= 'Z') ||
+			(ch >= '0' && ch <= '9') ||
+			ch == '.' || ch == '_' || ch == ':' || ch == '-' {
+			continue
+		}
+		return false
+	}
+	return true
 }
 
 func validMembershipRole(role string) bool {

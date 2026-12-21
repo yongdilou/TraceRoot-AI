@@ -88,6 +88,10 @@ Example response:
   "warnings": []
 }
 ```
+## HTTP request correlation
+
+The API returns an `X-Request-ID` response header. A caller may provide the same header to correlate a request across its own systems, but the API accepts it only when it is 1–128 ASCII characters from `[A-Za-z0-9._:-]`. Missing or invalid values are replaced by a server-generated 128-bit hexadecimal identifier. Request IDs are correlation labels only: they are not authenticated identities, trusted-source assertions, idempotency keys, or digital signatures. Audit actor identity comes from the server-validated OAuth2 subject.
+
 ## Error envelope
 ```json
 {
