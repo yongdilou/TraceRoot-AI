@@ -58,9 +58,9 @@ func registerRuntimeTraceRoutes(api *gin.RouterGroup, service *runtimetrace.Serv
 		c.JSON(http.StatusOK, gin.H{})
 	})
 
-	api.GET("/projects/:id/runtime-spans", func(c *gin.Context) {
+	api.GET("/projects/:projectID/runtime-spans", func(c *gin.Context) {
 		page, err := service.List(c.Request.Context(), runtimetrace.SpanFilter{
-			ProjectID: c.Param("id"),
+			ProjectID: c.Param("projectID"),
 			TraceID: c.Query("trace_id"),
 			ServiceName: c.Query("service_name"),
 			Limit: parseLimit(c.Query("limit"), 100),
