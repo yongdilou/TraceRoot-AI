@@ -236,6 +236,10 @@ test("all five project roles enforce read, write, ingest, member, and tenant bou
     );
     expect(grant.status, "system admin should provision " + fixture.role).toBe(200);
   }
+  const isolatedTenantGrant = await updateMemberRole(
+    page, secondProjectID, systemAdminToken, "other-tenant.e2e", "VIEWER",
+  );
+  expect(isolatedTenantGrant.status).toBe(200);
 
   // Project listing is membership-scoped. The second project deliberately has
   // no memberships for any of the five role identities.
@@ -250,6 +254,7 @@ test("all five project roles enforce read, write, ingest, member, and tenant bou
     INGESTOR:       { read: 403, write: 403, ingest: 200, members: 403 },
   };
   let ingestSequence = 0;
+  let investigatorRepositoryID = "";
 
   for (const fixture of roleFixtures) {
     const tokens = captureAccessTokens(page);
@@ -285,6 +290,10 @@ test("all five project roles enforce read, write, ingest, member, and tenant bou
       },
     );
     expect(write.status, fixture.role + " write permission").toBe(expected.write);
+    if (fixture.role === "INVESTIGATOR") {
+      investigatorRepositoryID = write.body.id;
+      expect(investigatorRepositoryID).toMatch(/^[0-9a-f-]{36}$/i);
+    }
 
     const traceKey = (BigInt(Date.now()) * 100n + BigInt(++ingestSequence)).toString(16);
     const traceId = traceKey.padStart(32, "0").slice(-32);
@@ -324,6 +333,26 @@ test("all five project roles enforce read, write, ingest, member, and tenant bou
     await page.getByRole("button", { name: "Sign out" }).click();
     await expect(page.getByRole("button", { name: "Continue with identity provider" })).toBeVisible();
   }
+
+  // A user who belongs only to project B must not reach a project A
+  // repository by guessing or obtaining its resource identifier.
+  const isolatedTokens = captureAccessTokens(page);
+  const isolatedToken = await signIn(page, "other-tenant.e2e", isolatedTokens);
+  expect((await apiRequest(
+    page, isolatedToken, "GET", "/api/v1/projects/" + secondProjectID,
+  )).status).toBe(200);
+  expect((await apiRequest(
+    page, isolatedToken, "GET", "/api/v1/projects/" + projectID,
+  )).status).toBe(403);
+  expect((await apiRequest(
+    page, isolatedToken, "GET", "/api/v1/repositories/" + investigatorRepositoryID,
+  )).status, "resource-ID routes must resolve the owning project before authorizing").toBe(403);
+  const isolatedProjectList = await apiRequest(page, isolatedToken, "GET", "/api/v1/projects");
+  const isolatedVisibleIDs = (isolatedProjectList.body.items || []).map(item => item.id);
+  expect(isolatedVisibleIDs).toContain(secondProjectID);
+  expect(isolatedVisibleIDs).not.toContain(projectID);
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("button", { name: "Continue with identity provider" })).toBeVisible();
 
   // Revoke a Viewer while its previously issued access token is still valid.
   // The next protected request must be denied without waiting for token expiry.
