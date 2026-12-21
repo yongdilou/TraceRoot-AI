@@ -30,7 +30,7 @@ const otlpHTTPFixture = `{"resourceSpans":[{"resource":{"attributes":[{"key":"se
 func TestOTLPHTTPRouteIngestsJSONAndReturnsEvidenceHeader(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	store := &fakeRuntimeTraceStore{}
-	router := NewRouter(Dependencies{RuntimeTraces:runtimetrace.NewService(store)})
+	router := newTestRouter(Dependencies{RuntimeTraces:runtimetrace.NewService(store)})
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/otel/v1/traces", strings.NewReader(otlpHTTPFixture))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-TraceRoot-Project-ID", "d9428888-122b-4c91-b2c5-7e4f2e7f4c11")
@@ -45,7 +45,7 @@ func TestOTLPHTTPRouteIngestsJSONAndReturnsEvidenceHeader(t *testing.T) {
 func TestOTLPHTTPRouteRejectsNonJSONAndMissingProject(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	store := &fakeRuntimeTraceStore{}
-	router := NewRouter(Dependencies{RuntimeTraces:runtimetrace.NewService(store)})
+	router := newTestRouter(Dependencies{RuntimeTraces:runtimetrace.NewService(store)})
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/otel/v1/traces", strings.NewReader(otlpHTTPFixture))
 	req.Header.Set("Content-Type", "application/x-protobuf")
 	req.Header.Set("X-TraceRoot-Project-ID", "d9428888-122b-4c91-b2c5-7e4f2e7f4c11")
@@ -64,7 +64,7 @@ func TestOTLPHTTPRouteRejectsNonJSONAndMissingProject(t *testing.T) {
 func TestRuntimeSpanQueryRequiresAnchor(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	store := &fakeRuntimeTraceStore{}
-	router := NewRouter(Dependencies{RuntimeTraces:runtimetrace.NewService(store)})
+	router := newTestRouter(Dependencies{RuntimeTraces:runtimetrace.NewService(store)})
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/projects/d9428888-122b-4c91-b2c5-7e4f2e7f4c11/runtime-spans", nil)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
