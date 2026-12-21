@@ -13,7 +13,7 @@ The suite verifies:
 - System-admin project creation, automatic OWNER assignment, and member grant.
 - Full real-API role matrix for OWNER, ADMIN, INVESTIGATOR, VIEWER, and INGESTOR across project read, repository write, OTLP ingest, and member administration.
 - Cross-project detail access is denied and project listings remain membership-scoped for every role.
-- A user who belongs only to a second project cannot read a repository resource from the first project by its resource ID; the API resolves the resource's owning project before checking membership.
+- A user who belongs only to a second project cannot read Repository, Investigation, or Claim resources from the first project by their resource IDs; the API resolves each resource's owning project before checking membership.
 - ADMIN may grant ordinary roles but cannot grant OWNER or modify an existing OWNER; VIEWER cannot mutate project membership.
 - Membership revocation takes effect on the very next protected request, without waiting for access-token expiry.
 - IdP outage returns 503 without clearing a valid browser session.
@@ -82,6 +82,8 @@ The test subject johndoe is a configured test-only system administrator. The sui
 The auth-e2e GitHub Actions job provisions an isolated PostgreSQL 16 service, applies all SQL migrations, builds and starts the Go API with test-only introspection settings, installs frontend dependencies and Chromium, then runs the browser suite. No live IdP credentials are required.
 
 The regular backend unit-test, frontend dependency audit/build, and standalone PostgreSQL migration jobs remain separate checks.
+
+The migration assertion for project memberships verifies the complete `GRANTED → ROLE_CHANGED → REVOKED` audit sequence, including the authenticated actor subject and previous/new role and status fields. It also verifies that no-op updates do not append misleading events and that the event table remains append-only.
 
 ## Security boundary
 
