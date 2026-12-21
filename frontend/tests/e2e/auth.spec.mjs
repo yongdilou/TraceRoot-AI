@@ -59,6 +59,10 @@ async function signIn(page, subject, capturedTokens) {
 
   const pkceStatus = await fetch(issuer + "/__test/pkce-status").then((response) => response.json());
   expect(pkceStatus.valid, "the authorization request must use a non-empty PKCE S256 challenge").toBe(true);
+  expect(
+    pkceStatus.resourceValid,
+    "the authorization request must carry the configured RFC 8707 API resource indicator",
+  ).toBe(true);
 
   const token = capturedTokens.find(Boolean);
   expect(token, "the SPA should send a bearer access token to its API").toBeTruthy();
