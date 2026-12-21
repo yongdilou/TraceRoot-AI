@@ -13,6 +13,7 @@ The suite verifies:
 - System-admin project creation, automatic OWNER assignment, and member grant.
 - Full real-API role matrix for OWNER, ADMIN, INVESTIGATOR, VIEWER, and INGESTOR across project read, repository write, OTLP ingest, and member administration.
 - Cross-project detail access is denied and project listings remain membership-scoped for every role.
+- A user who belongs only to a second project cannot read a repository resource from the first project by its resource ID; the API resolves the resource's owning project before checking membership.
 - ADMIN may grant ordinary roles but cannot grant OWNER or modify an existing OWNER; VIEWER cannot mutate project membership.
 - Membership revocation takes effect on the very next protected request, without waiting for access-token expiry.
 - IdP outage returns 503 without clearing a valid browser session.
