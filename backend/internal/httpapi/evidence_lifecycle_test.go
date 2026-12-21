@@ -38,7 +38,7 @@ func TestEvidenceLifecycleRoutesTransitionAndReadTimeline(t *testing.T) {
 		eventsPage: evidencelifecycle.Page{Items: []evidencelifecycle.Event{}, After: 4},
 	}
 	service := evidencelifecycle.NewService(repository)
-	router := NewRouter(Dependencies{EvidenceLifecycleService: service})
+	router := newTestRouter(Dependencies{EvidenceLifecycleService: service})
 	projectID := "d9428888-122b-4c91-b2c5-7e4f2e7f4c11"
 	evidenceID := "c3c38888-122b-4c91-b2c5-7e4f2e7f4c33"
 
@@ -73,7 +73,7 @@ func TestEvidenceLifecycleRoutesTransitionAndReadTimeline(t *testing.T) {
 func TestEvidenceLifecycleRouteRejectsInvalidCursor(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	service := evidencelifecycle.NewService(&fakeEvidenceLifecycleRepository{})
-	router := NewRouter(Dependencies{EvidenceLifecycleService: service})
+	router := newTestRouter(Dependencies{EvidenceLifecycleService: service})
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet,
 		"/api/v1/projects/d9428888-122b-4c91-b2c5-7e4f2e7f4c11/evidence/c3c38888-122b-4c91-b2c5-7e4f2e7f4c33/lifecycle-events?after=-1", nil)
