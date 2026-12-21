@@ -41,7 +41,6 @@ const manager = oidcConfigured
       monitorSession: false,
       loadUserInfo: false,
       filterProtocolClaims: true,
-      clockSkew: 60,
       // Tokens and protocol state are isolated to this browser tab's session.
       userStore: new WebStorageStateStore({ store: window.sessionStorage }),
       stateStore: new WebStorageStateStore({ store: window.sessionStorage }),
