@@ -50,7 +50,7 @@ func TestProjectCreateAndListRoutes(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	store := &projectMemoryStore{}
 	service := project.NewService(store)
-	router := NewRouter(Dependencies{ProjectService: service})
+	router := newTestRouter(Dependencies{ProjectService: service})
 
 	body := strings.NewReader(`{"key":"trace_demo","name":"Trace Demo","description":"test project"}`)
 	create := httptest.NewRecorder()
@@ -77,7 +77,7 @@ func TestProjectCreateAndListRoutes(t *testing.T) {
 
 func TestProjectCreateRejectsInvalidKey(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	router := NewRouter(Dependencies{ProjectService: project.NewService(&projectMemoryStore{})})
+	router := newTestRouter(Dependencies{ProjectService: project.NewService(&projectMemoryStore{})})
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/projects", strings.NewReader(`{"key":"../prod","name":"Bad"}`))
 	router.ServeHTTP(rec, req)
