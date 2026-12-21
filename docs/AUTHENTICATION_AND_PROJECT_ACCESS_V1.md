@@ -2,7 +2,7 @@
 
 ## Security boundary
 
-The API is a resource server. Interactive login, authorization-code flow, MFA, refresh-token handling and account recovery belong to the configured identity provider or frontend client. The backend accepts OAuth2 bearer access tokens and validates each request through an RFC 7662 token-introspection endpoint.
+The API is a resource server. The Vue frontend uses OpenID Connect Authorization Code Flow with PKCE through `oidc-client-ts`; it is a public client and contains no client secret. The backend accepts OAuth2 bearer access tokens and validates each protected request through an RFC 7662 token-introspection endpoint.
 
 A protected request is accepted only when all of these checks pass:
 
@@ -34,6 +34,24 @@ The configured provider must return an introspection response containing \`activ
 The introspection endpoint is called with HTTP Basic client authentication and an \`application/x-www-form-urlencoded\` request body containing the access token. No token, client secret, or introspection response body is written to application logs.
 
 In \`APP_ENV=production\`, the API process refuses to start if the introspection configuration is absent or invalid. In local development without authentication configuration, protected routes return HTTP 503; they do not fall back to anonymous access.
+
+## Browser OIDC client
+
+Configure these public frontend variables in the web container (or the Vite environment):
+
+| Variable | Purpose |
+|---|---|
+| `VITE_OIDC_AUTHORITY` | HTTPS OIDC issuer / discovery authority. |
+| `VITE_OIDC_CLIENT_ID` | Public SPA client identifier. No client secret is permitted. |
+| `VITE_OIDC_REDIRECT_URI` | Registered callback, normally `https://web.example.com/auth/callback`. |
+| `VITE_OIDC_LOGOUT_REDIRECT_URI` | Registered post-logout redirect. |
+| `VITE_OIDC_SCOPE` | Requested scopes, default `openid profile`. |
+| `VITE_OIDC_RESOURCE` | Optional RFC 8707 resource indicator so the provider issues an access token for the API. |
+| `VITE_API_BASE_URL` | Optional API base URL; keep empty when the web proxy serves `/api`. |
+
+Register the application as a **public client** with Authorization Code + PKCE (S256), exact redirect and post-logout URIs, and CORS enabled for the web origin on discovery/JWKS/token endpoints. The access token must be intended for the API audience configured as `AUTH_AUDIENCE`; the provider's introspection response must return the exact `AUTH_ISSUER` and audience expected by the API. Do not expose `AUTH_CLIENT_SECRET` or any provider client secret to the browser.
+
+The OIDC client stores its protocol state and user session in tab-scoped `sessionStorage`; it does not use `localStorage`. Silent renewal is disabled in this first slice: an expired or rejected access token requires a new sign-in. Configure MFA, credential lifecycle and account recovery at the identity provider. Provider-specific logout behavior must be verified during integration.
 
 ## Roles
 
@@ -80,9 +98,19 @@ The CI migration job applies every migration to a fresh PostgreSQL 16 database a
 
 ## Known limitations
 
-- The frontend does not implement the interactive OIDC login/callback flow; it must obtain access tokens from an external OIDC/OAuth2 client and send them as bearer tokens.
+- The frontend OIDC flow is provider-configurable but has not yet been tested against a live identity provider. Discovery, token, JWKS, introspection audience and RP-initiated logout behavior must be verified with the selected provider.
 - This version does not include organization/group synchronization, SCIM, invitation emails or a user directory.
 - System administrators are configured as exact subject IDs and require an application restart to change.
 - Introspection requires the identity provider to be reachable for every protected API request.
 - Database membership permissions are enforced by the API layer and database constraints; deployment must still restrict direct database credentials to trusted operators and the backend service.
 - This is not yet an independent security audit or a live-provider integration test. Configure and test against the intended identity provider before production rollout.
+
+## Browser integration acceptance checklist
+
+- Verify discovery metadata and JWKS are reachable from the deployed browser origin over HTTPS.
+- Verify Authorization Code + PKCE (S256) with exact redirect URI and a public client; no implicit grant or browser client secret.
+- Verify the returned **access token** (not the ID token) is accepted by RFC 7662 introspection and has the configured issuer and API audience.
+- Verify missing, expired, revoked and wrong-audience tokens are rejected by the API.
+- Verify OWNER, ADMIN, INVESTIGATOR, VIEWER and INGESTOR behavior against the real identity provider subject values.
+- Verify RP-initiated logout and provider SSO behavior; this frontend does not silently refresh tokens.
+- Test the production reverse proxy, TLS, callback route fallback and CORS configuration before exposing the service.
