@@ -20,6 +20,8 @@ import (
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/gitreadonly"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/httpapi"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/investigation"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/goldenassessment"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/goldencase"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/negativeknowledge"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/evidencegraph"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/investigationrunner"
@@ -120,6 +122,7 @@ func main() {
 
 	var auditCorrelationService *auditcorrelation.Service
 	var investigationService *investigation.Service
+	var goldenCaseAssessmentService *goldenassessment.Service
 	var evidenceLifecycleService *evidencelifecycle.Service
 	var claimService *claimapp.Service
 	var runtimeTraceService *runtimetrace.Service
@@ -135,6 +138,14 @@ func main() {
 		investigationStore := postgres.NewInvestigationRepository(pool)
 		investigationEventStore = postgres.NewInvestigationEventRepository(pool)
 		investigationService = investigation.NewServiceWithEvents(investigationStore, investigationEventStore)
+		goldenCaseCatalog, catalogErr := goldencase.LoadCatalog()
+		if catalogErr != nil {
+			logger.Error("load golden-case manifests", "error", catalogErr)
+			os.Exit(1)
+		}
+		goldenCaseAssessmentService = goldenassessment.NewService(
+			postgres.NewGoldenCaseAssessmentRepository(pool), investigationService, goldenCaseCatalog,
+		)
 		evidenceLifecycleService = evidencelifecycle.NewService(postgres.NewEvidenceLifecycleRepository(pool))
 		claimService = claimapp.NewService(postgres.NewClaimRepository(pool))
 		negativeKnowledgeService = negativeknowledge.NewService(postgres.NewNegativeKnowledgeRepository(pool))
@@ -235,6 +246,7 @@ func main() {
 		RuntimeTraces: runtimeTraceService,
 		InvestigationService: investigationService,
 		InvestigationRunner: investigationRunService,
+		GoldenCaseAssessmentService: goldenCaseAssessmentService,
 		EvidenceLifecycleService: evidenceLifecycleService,
 		ClaimService: claimService,
 		NegativeKnowledgeService: negativeKnowledgeService,

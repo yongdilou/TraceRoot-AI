@@ -349,3 +349,47 @@ A successful evidence collection run means evidence was collected, not that the 
 was established. Hypothesis test results are recorded observations; they do not
 automatically transition hypotheses or Claims. Reconciliation and impact APIs are
 read-only previews and must not mutate knowledge state.
+
+
+## Golden-case check assessments (Phase 1.2)
+
+### Record a check assessment
+
+`POST /api/v1/investigations/{id}/golden-case-check-assessments`
+
+Request:
+
+```json
+{
+  "case_id": "invoice-amount-recalculation",
+  "check_id": "currency_minor_units",
+  "status": "PASS",
+  "rationale": "Currency scale and minor-unit conversion were independently checked.",
+  "evidence": [
+    {
+      "evidence_id": "00000000-0000-4000-8000-000000000001",
+      "relation_type": "SUPPORTS",
+      "rationale": "This pinned source snapshot supports the recorded check result."
+    }
+  ]
+}
+```
+
+Supported statuses: `PASS`, `FAIL`, `UNKNOWN`, `BLOCKED`. Evidence relation types:
+`SUPPORTS`, `CONTRADICTS`, `QUALIFIES`, `CONTEXTUALIZES`, `DERIVED_FROM`.
+A PASS requires at least one SUPPORTS evidence link; PASS and FAIL require evidence.
+Each evidence link must refer to an ACTIVE record in the same project and include a rationale.
+The actor subject is taken from the validated OIDC token introspection result, not request JSON.
+
+A correction must include `supersedes_assessment_id` equal to the latest assessment ID for
+that investigation/case/check stream. The database serializes revisions on the parent
+investigation row and rejects branching, out-of-order revisions, UPDATE or DELETE. A new
+Investigation event of type `GOLDEN_CASE_CHECK_ASSESSED` is appended in the same transaction.
+
+### Read latest check assessments
+
+`GET /api/v1/investigations/{id}/golden-case-check-assessments?case_id={manifest_id}`
+
+Returns the latest revision for each recorded check in the selected manifest. Full revisions
+remain available in the append-only Investigation event timeline. The golden-case evaluation
+preview consumes these latest records, while unrecorded checks remain `UNKNOWN`.

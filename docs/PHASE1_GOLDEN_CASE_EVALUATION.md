@@ -105,18 +105,38 @@ now provides a deterministic preview derived from existing records:
   those Claims.
 - Preserves Claim evidence relation types, including `DERIVED_FROM`; it does not rewrite
   derivation into support.
-- Emits every manifest check as `UNKNOWN` because no persisted case-check observation model
-  exists yet. A hypothesis-test `PASS` is not a case-check `PASS`.
+- Uses append-only case-check assessment records when present. Unrecorded checks remain `UNKNOWN`; a hypothesis-test `PASS` is never promoted into a case-check `PASS`.
 - Keeps runtime identity `UNRESOLVED` even when input anchors declare a commit, deployment,
   or environment. No authenticated build/deployment attestation is available through this
   adapter.
 - Keeps observability `UNKNOWN`; absence of an observability coverage record cannot support
   a negative assertion.
-- Does not invent evidence source locators or source versions, and does not mutate any record.
+- Reads current source locator, source version, content hash, lifecycle and taint metadata for explicitly linked evidence; missing provenance remains missing.
 
 The preview is intentionally not expected to reach `READY_FOR_HUMAN_REVIEW` from the current
-Dossier alone. This is a truthful integration boundary: a persisted case-check assessment
-model, evidence source locator/version exposure, verified runtime attestation, and explicit
-observability coverage are still required for complete golden-case acceptance.
+Dossier alone. This remains a partial integration: verified runtime attestation, explicit observability
+coverage and independently reviewed end-to-end case replays are still required for complete
+golden-case acceptance.
 
 No historical incident replay is implied by this endpoint.
+
+
+### Append-only case-check assessments
+
+Two project-scoped endpoints now support explicit check assessments:
+
+- `POST /api/v1/investigations/{id}/golden-case-check-assessments`
+- `GET /api/v1/investigations/{id}/golden-case-check-assessments?case_id={manifest_id}`
+
+A record has a manifest-validated case/check ID, one of `PASS`, `FAIL`, `UNKNOWN` or
+`BLOCKED`, a bounded rationale, typed evidence references and the authenticated OIDC
+principal subject. PASS requires at least one SUPPORTS reference. Every correction is a new
+revision that must supersede the latest recorded revision; database row locks and triggers
+enforce the revision chain. Parent records and evidence links reject UPDATE/DELETE. An
+Investigation hash-chain event is appended atomically with each assessment.
+
+The evaluator uses the latest revision per required check and reloads each referenced
+evidence record's current metadata. Evidence that has since become stale, expired or invalidated
+does not retain an effective PASS merely because the assessment was PASS when recorded.
+The actor field identifies an authenticated principal; it does not assert that the principal
+is a human. A PASS remains an assessment rather than a root-cause or business-truth verdict.

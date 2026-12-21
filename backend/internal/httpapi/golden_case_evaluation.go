@@ -12,6 +12,7 @@ import (
 
 	claimapp "github.com/yongdilou/TraceRoot-AI/backend/internal/claim"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/goldencase"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/goldenassessment"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/investigation"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/investigationrunner"
 )
@@ -47,6 +48,7 @@ func registerGoldenCaseEvaluationRoutes(
 	service *investigation.Service,
 	runner *investigationrunner.Service,
 	claims *claimapp.Service,
+	assessments *goldenassessment.Service,
 ) []string {
 	if service == nil || !service.LifecycleEnabled() || !service.HypothesisTestsEnabled() {
 		return nil
@@ -117,6 +119,18 @@ func registerGoldenCaseEvaluationRoutes(
 			warnings = append(warnings, "PROJECT_CLAIM_LIST_TRUNCATED")
 			report.UnknownCodes = append(report.UnknownCodes, "CLAIM_REGISTRY_TRUNCATED")
 		}
+		recordedAssessments := make([]goldenassessment.Assessment, 0)
+		if assessments == nil || !assessments.Enabled() {
+			warnings = append(warnings, "GOLDEN_CASE_ASSESSMENT_STORE_UNAVAILABLE")
+			report.UnknownCodes = append(report.UnknownCodes, "CASE_CHECK_ASSESSMENT_STORE_UNAVAILABLE")
+		} else {
+			recordedAssessments, err = assessments.ListLatest(ctx, item.ID, caseID)
+			if err != nil {
+				writeGoldenCaseAssessmentError(c, err)
+				return
+			}
+			applyGoldenCaseAssessments(&report, recordedAssessments)
+		}
 		if claimsAvailable && !conflictsComplete {
 			warnings = append(warnings, "PROJECT_CONFLICT_LIST_TRUNCATED")
 			report.UnknownCodes = append(report.UnknownCodes, "CONFLICT_REGISTRY_TRUNCATED")
@@ -156,22 +170,96 @@ func registerGoldenCaseEvaluationRoutes(
 				OpenConflicts: len(report.OpenConflicts),
 				AlternativesFound: len(alternatives),
 				RequiredChecks: len(manifest.RequiredChecks),
-				RecordedCheckAssessments: 0,
+				RecordedCheckAssessments: len(recordedAssessments),
 			},
 			Warnings: uniqueSortedStrings(warnings),
 			Evaluation: evaluation,
 			Limitations: []string{
 				"This endpoint derives a preview from existing TraceRoot records; it does not write an evaluation, mutate an investigation, or promote a Claim.",
-				"No persisted case-check assessment exists yet. A hypothesis-test PASS is not silently converted into a golden-case check PASS.",
+				"Missing case-check assessments remain UNKNOWN. A hypothesis-test PASS is never silently converted into a golden-case check PASS.",
 				"Investigation anchors are declarations, not verified runtime identity. Runtime identity remains UNRESOLVED until trusted build/deployment provenance is independently verified.",
-				"The current dossier omits source locators and source versions for evidence. Missing provenance remains missing; the adapter does not invent paths, commits, or hashes.",
+				"Missing evidence source locators and source versions remain missing; the adapter never invents paths, commits, or hashes. Case-check assessment evidence reads the current evidence metadata at evaluation time.",
 				"Observability coverage is not represented by the dossier and therefore remains UNKNOWN. No observation is not proof that an event did not occur.",
 				"Claim assertion polarity and causality are not automatically inferred from prose; those classifications remain UNKNOWN.",
+				"Assessment revisions are append-only and actor-attributed, but a PASS remains a reviewer-recorded check assessment rather than proof of root cause or business truth.",
 				"READY_FOR_HUMAN_REVIEW, when eventually achieved, is only an evidence-quality gate and is not a root-cause verdict.",
 			},
 		})
 	})
 	return catalog.IDs()
+}
+
+func applyGoldenCaseAssessments(report *goldencase.Report, assessments []goldenassessment.Assessment) {
+	if report == nil || len(assessments) == 0 {
+		return
+	}
+	checkIndex := make(map[string]int, len(report.Checks))
+	for index, check := range report.Checks {
+		checkIndex[check.ID] = index
+	}
+	evidenceByID := make(map[string]goldencase.Evidence, len(report.Evidence))
+	for _, item := range report.Evidence {
+		evidenceByID[item.ID] = item
+	}
+	for _, assessment := range assessments {
+		index, ok := checkIndex[assessment.CheckID]
+		if !ok {
+			// Service validation normally prevents this. Ignore stale or unknown
+			// records defensively rather than appending unmanifested check IDs.
+			continue
+		}
+		report.Checks[index].Status = goldencase.CheckStatus(assessment.Status)
+		report.Checks[index].Note = assessment.Rationale
+		report.Checks[index].EvidenceIDs = make([]string, 0, len(assessment.Evidence))
+		for _, link := range assessment.Evidence {
+			report.Checks[index].EvidenceIDs = append(report.Checks[index].EvidenceIDs, link.EvidenceID)
+			locator := ""
+			var locatorObject map[string]json.RawMessage
+			if json.Unmarshal(link.SourceLocator, &locatorObject) == nil && len(locatorObject) > 0 {
+				locator = string(link.SourceLocator)
+			}
+			evidenceByID[link.EvidenceID] = goldencase.Evidence{
+				ID: link.EvidenceID,
+				Type: link.EvidenceType,
+				SourceLocator: locator,
+				SourceVersion: link.SourceVersion,
+				ContentHash: link.ContentHash,
+				LifecycleStatus: link.LifecycleStatus,
+				TaintLabels: append([]string(nil), link.TaintLabels...),
+			}
+		}
+	}
+	evidenceIDs := make([]string, 0, len(evidenceByID))
+	for id := range evidenceByID {
+		evidenceIDs = append(evidenceIDs, id)
+	}
+	sort.Strings(evidenceIDs)
+	report.Evidence = make([]goldencase.Evidence, 0, len(evidenceIDs))
+	for _, id := range evidenceIDs {
+		report.Evidence = append(report.Evidence, evidenceByID[id])
+	}
+	reconcileCaseCheckUnknownCode(report)
+}
+
+func reconcileCaseCheckUnknownCode(report *goldencase.Report) {
+	if report == nil { return }
+	hasUnknown := false
+	for _, check := range report.Checks {
+		if check.Status == goldencase.CheckUnknown {
+			hasUnknown = true
+			break
+		}
+	}
+	filtered := report.UnknownCodes[:0]
+	for _, code := range report.UnknownCodes {
+		if code != "CASE_CHECK_ASSESSMENT_NOT_RECORDED" {
+			filtered = append(filtered, code)
+		}
+	}
+	report.UnknownCodes = filtered
+	if hasUnknown {
+		report.UnknownCodes = append(report.UnknownCodes, "CASE_CHECK_ASSESSMENT_NOT_RECORDED")
+	}
 }
 
 func loadGoldenCaseHypotheses(

@@ -11,6 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	claimapp "github.com/yongdilou/TraceRoot-AI/backend/internal/claim"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/goldenassessment"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/goldencase"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/investigation"
 )
@@ -131,7 +132,7 @@ func TestGoldenCaseEvaluationRouteIsReadOnlyAndRejectsUnknownCase(t *testing.T) 
 	}
 	router := gin.New()
 	api := router.Group("/api/v1")
-	ids := registerGoldenCaseEvaluationRoutes(api, investigation.NewService(repo), nil, nil)
+	ids := registerGoldenCaseEvaluationRoutes(api, investigation.NewService(repo), nil, nil, nil)
 	if len(ids) != 2 {
 		t.Fatalf("expected two registered case manifests, got %#v", ids)
 	}
@@ -166,6 +167,90 @@ func TestGoldenCaseEvaluationRouteIsReadOnlyAndRejectsUnknownCase(t *testing.T) 
 	}
 	if repo.item.Status != "CREATED" {
 		t.Fatal("evaluation preview must not mutate the investigation")
+	}
+}
+
+
+func TestApplyGoldenCaseAssessmentsUsesLatestEvidenceMetadata(t *testing.T) {
+	catalog, err := goldencase.LoadCatalog()
+	if err != nil { t.Fatal(err) }
+	manifest, _ := catalog.Get("invoice-amount-recalculation")
+	report := buildGoldenCaseReport(manifest, investigation.Investigation{
+		ID: "a1a18888-122b-4c91-b2c5-7e4f2e7f4c11",
+	}, nil, nil, nil, nil, false)
+	evidenceID := "c3c38888-122b-4c91-b2c5-7e4f2e7f4c33"
+	applyGoldenCaseAssessments(&report, []goldenassessment.Assessment{{
+		CaseID: manifest.ID,
+		CheckID: "currency_minor_units",
+		RevisionNo: 2,
+		Status: goldenassessment.StatusPass,
+		Rationale: "Currency scale and minor-unit conversion were inspected.",
+		Evidence: []goldenassessment.EvidenceLink{{
+			EvidenceID: evidenceID,
+			EvidenceType: "GIT_BLOB",
+			SourceLocator: []byte(`{"repository":"demo","path":"billing/amount.go"}`),
+			SourceVersion: strings.Repeat("a", 40),
+			ContentHash: strings.Repeat("b", 64),
+			LifecycleStatus: "ACTIVE",
+			TaintLabels: []string{"untrusted_repository_source"},
+		}},
+	}})
+	var check *goldencase.CheckResult
+	for i := range report.Checks {
+		if report.Checks[i].ID == "currency_minor_units" { check = &report.Checks[i]; break }
+	}
+	if check == nil || check.Status != goldencase.CheckPass || len(check.EvidenceIDs) != 1 || check.EvidenceIDs[0] != evidenceID {
+		t.Fatalf("latest case-check assessment was not applied: %+v", check)
+	}
+	var evidence *goldencase.Evidence
+	for i := range report.Evidence {
+		if report.Evidence[i].ID == evidenceID { evidence = &report.Evidence[i]; break }
+	}
+	if evidence == nil || evidence.SourceLocator == "" || evidence.SourceVersion != strings.Repeat("a", 40) {
+		t.Fatalf("current evidence provenance was not carried into the report: %+v", evidence)
+	}
+	if evidence.LifecycleStatus != "ACTIVE" || len(evidence.TaintLabels) != 1 {
+		t.Fatalf("current lifecycle or taint labels were lost: %+v", evidence)
+	}
+}
+
+
+func TestApplyGoldenCaseAssessmentsClearsMissingCheckCodeWhenAllChecksRecorded(t *testing.T) {
+	catalog, err := goldencase.LoadCatalog()
+	if err != nil { t.Fatal(err) }
+	manifest, _ := catalog.Get("invoice-amount-recalculation")
+	report := buildGoldenCaseReport(manifest, investigation.Investigation{
+		ID: "a1a18888-122b-4c91-b2c5-7e4f2e7f4c11",
+	}, nil, nil, nil, nil, false)
+	evidenceID := "c3c38888-122b-4c91-b2c5-7e4f2e7f4c33"
+	assessments := make([]goldenassessment.Assessment, 0, len(manifest.RequiredChecks))
+	for _, requirement := range manifest.RequiredChecks {
+		assessments = append(assessments, goldenassessment.Assessment{
+			CaseID: manifest.ID,
+			CheckID: requirement.ID,
+			Status: goldenassessment.StatusPass,
+			Rationale: "The required source evidence was reviewed for this manifest check.",
+			Evidence: []goldenassessment.EvidenceLink{{
+				EvidenceID: evidenceID,
+				RelationType: goldenassessment.RelationSupports,
+				Rationale: "This source evidence supports the recorded check assessment.",
+				EvidenceType: "GIT_BLOB",
+				SourceLocator: []byte(`{"repository":"demo","path":"billing/amount.go"}`),
+				SourceVersion: strings.Repeat("a", 40),
+				ContentHash: strings.Repeat("b", 64),
+				LifecycleStatus: "ACTIVE",
+				TaintLabels: []string{"untrusted_repository_source"},
+			}},
+		})
+	}
+	applyGoldenCaseAssessments(&report, assessments)
+	if containsExact(report.UnknownCodes, "CASE_CHECK_ASSESSMENT_NOT_RECORDED") {
+		t.Fatalf("complete check assessment set must clear missing-check code: %#v", report.UnknownCodes)
+	}
+	for _, check := range report.Checks {
+		if check.Status != goldencase.CheckPass {
+			t.Fatalf("check %q was not updated: %q", check.ID, check.Status)
+		}
 	}
 }
 

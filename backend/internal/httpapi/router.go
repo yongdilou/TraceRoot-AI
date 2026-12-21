@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/investigation"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/goldenassessment"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/auditcorrelation"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/authn"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/projectaccess"
@@ -44,6 +45,7 @@ type Dependencies struct {
 	RuntimeTraces        *runtimetrace.Service
 	InvestigationService *investigation.Service
 	InvestigationRunner *investigationrunner.Service
+	GoldenCaseAssessmentService *goldenassessment.Service
 	EvidenceLifecycleService *evidencelifecycle.Service
 	ClaimService *claimapp.Service
 	NegativeKnowledgeService *negativeknowledge.Service
@@ -100,7 +102,8 @@ func NewRouter(deps Dependencies) *gin.Engine {
 	registerInvestigationLifecycleRoutes(api, deps.InvestigationService)
 	registerHypothesisTestRoutes(api, deps.InvestigationService)
 	registerInvestigationDossierRoutes(api, deps.InvestigationService, deps.InvestigationRunner)
-	goldenCaseIDs := registerGoldenCaseEvaluationRoutes(api, deps.InvestigationService, deps.InvestigationRunner, deps.ClaimService)
+	registerGoldenCaseAssessmentRoutes(api, deps.GoldenCaseAssessmentService)
+	goldenCaseIDs := registerGoldenCaseEvaluationRoutes(api, deps.InvestigationService, deps.InvestigationRunner, deps.ClaimService, deps.GoldenCaseAssessmentService)
 	registerEvidenceLifecycleRoutes(api, deps.EvidenceLifecycleService)
 	registerClaimRoutes(api, deps.ClaimService)
 	registerNegativeKnowledgeRoutes(api, deps.NegativeKnowledgeService)
@@ -180,6 +183,9 @@ func NewRouter(deps Dependencies) *gin.Engine {
 		}
 		if len(goldenCaseIDs) > 0 {
 			implemented = append(implemented, "golden_case_evaluation_preview")
+		}
+		if deps.GoldenCaseAssessmentService != nil && deps.GoldenCaseAssessmentService.Enabled() {
+			implemented = append(implemented, "append_only_golden_case_check_assessments", "golden_case_check_assessment_evidence_links", "authenticated_principal_assessment_attribution")
 		}
 		if deps.InvestigationRunner != nil && deps.InvestigationRunner.Enabled() {
 			implemented = append(implemented, "bounded_investigation_evidence_collection_run", "append_only_investigation_tool_step_timeline")

@@ -153,5 +153,6 @@ historical incidents, not ground truth, and not evidence that either case is sol
 - [x] Link only Claims that share evidence IDs with the investigation dossier; preserve typed evidence relations and open conflicts.
 - [x] Keep case checks UNKNOWN until a persisted case-check assessment exists; never translate a hypothesis-test PASS into a case-check PASS.
 - [x] Preserve unresolved runtime identity and observability coverage; do not invent source locator/version metadata.
-- [ ] Persist append-only, actor-attributed case-check observations with evidence references and explicit correction/revocation history.
+- [x] Feed latest case-check assessments and current evidence lifecycle/provenance into the evaluator preview.
+- [x] Persist append-only, authenticated-principal-attributed case-check assessments with typed evidence references and latest-revision correction chains.
 - [ ] Extend evidence dossier records with canonical source locator and source version, then connect trusted runtime/build attestation and observability coverage providers.
