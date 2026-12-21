@@ -67,7 +67,7 @@ func (f *fakeClaimRepository) ListConflicts(context.Context, string, int, int) (
 func TestClaimAndConflictRoutes(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	repository := &fakeClaimRepository{}
-	router := NewRouter(Dependencies{ClaimService: claimapp.NewService(repository)})
+	router := newTestRouter(Dependencies{ClaimService: claimapp.NewService(repository)})
 	projectID := "d9428888-122b-4c91-b2c5-7e4f2e7f4c11"
 	claimID := "a1a18888-122b-4c91-b2c5-7e4f2e7f4c11"
 	otherClaimID := "b2b28888-122b-4c91-b2c5-7e4f2e7f4c22"
@@ -125,7 +125,7 @@ func TestClaimAndConflictRoutes(t *testing.T) {
 
 func TestClaimRoutesRejectInvalidPaginationAndUnknownStatus(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	router := NewRouter(Dependencies{ClaimService: claimapp.NewService(&fakeClaimRepository{})})
+	router := newTestRouter(Dependencies{ClaimService: claimapp.NewService(&fakeClaimRepository{})})
 	projectID := "d9428888-122b-4c91-b2c5-7e4f2e7f4c11"
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/projects/"+projectID+"/claims?limit=101", nil)
@@ -145,7 +145,7 @@ func TestClaimRoutesRejectInvalidPaginationAndUnknownStatus(t *testing.T) {
 func TestClaimEvidenceEndpointRejectsInactiveSources(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	repository := &fakeClaimRepository{attachErr: claimapp.ErrEvidenceInactive}
-	router := NewRouter(Dependencies{ClaimService: claimapp.NewService(repository)})
+	router := newTestRouter(Dependencies{ClaimService: claimapp.NewService(repository)})
 	claimID := "a1a18888-122b-4c91-b2c5-7e4f2e7f4c11"
 	body := "{\"evidence_id\":\"c3c38888-122b-4c91-b2c5-7e4f2e7f4c33\",\"relation_type\":\"SUPPORTS\",\"rationale\":\"Evidence was stale before the link request.\"}"
 	rec := httptest.NewRecorder()
@@ -158,7 +158,7 @@ func TestClaimEvidenceEndpointRejectsInactiveSources(t *testing.T) {
 
 func TestClaimRevisionRouteRejectsNoOp(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	router := NewRouter(Dependencies{ClaimService: claimapp.NewService(&fakeClaimRepository{})})
+	router := newTestRouter(Dependencies{ClaimService: claimapp.NewService(&fakeClaimRepository{})})
 	claimID := "a1a18888-122b-4c91-b2c5-7e4f2e7f4c11"
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/claims/"+claimID+"/revisions",
