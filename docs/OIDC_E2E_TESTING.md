@@ -16,6 +16,7 @@ The suite verifies:
 - A user who belongs only to a second project cannot read Repository, Investigation, or Claim resources from the first project by their resource IDs; the API resolves each resource's owning project before checking membership.
 - ADMIN may grant ordinary roles but cannot grant OWNER or modify an existing OWNER; VIEWER cannot mutate project membership.
 - Membership revocation takes effect on the very next protected request, without waiting for access-token expiry.
+- OWNER/ADMIN can query the project-level metadata-only request correlation view across Claim, Investigation and membership event streams; E2E verifies exact request-ID matching, payload omission, tenant scoping and role denial for INVESTIGATOR/VIEWER/INGESTOR. The view is a projection only and does not merge or verify the original hash chains.
 - OWNER/ADMIN can read a member's immutable audit timeline; VIEWER is denied. E2E checks grant/revoke events, prior/new role and status, the authenticated actor subject, and exact equality between each mutation response's `X-Request-ID` and the persisted audit event's `request_id`.
 - IdP outage returns 503 without clearing a valid browser session.
 - Revocation makes introspection inactive; the next API request returns 401 and the SPA clears the rejected session.

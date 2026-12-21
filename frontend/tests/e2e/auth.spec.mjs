@@ -218,6 +218,22 @@ test("real OIDC PKCE login, API introspection, project membership, and viewer is
     actor_subject: "admin.e2e",
     request_id: adminCanGrantInvestigator.requestID,
   });
+  const projectCorrelation = await apiRequest(
+    page, adminToken, "GET",
+    "/api/v1/projects/" + projectID + "/audit-events?request_id=" + encodeURIComponent(adminCanGrantInvestigator.requestID),
+  );
+  expect(projectCorrelation.status).toBe(200);
+  expect(projectCorrelation.body.correlation_semantics).toBe("REQUEST_ID_MATCH_ONLY");
+  expect(projectCorrelation.body.items).toHaveLength(1);
+  expect(projectCorrelation.body.items[0]).toMatchObject({
+    source: "PROJECT_MEMBERSHIP",
+    resource_type: "PROJECT_MEMBER",
+    resource_id: "investigator.e2e",
+    event_type: "GRANTED",
+    actor_subject: "admin.e2e",
+    request_id: adminCanGrantInvestigator.requestID,
+  });
+  expect(projectCorrelation.body.items[0]).not.toHaveProperty("payload");
 
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("button", { name: "Continue with identity provider" })).toBeVisible();
@@ -239,6 +255,11 @@ test("real OIDC PKCE login, API introspection, project membership, and viewer is
     "/api/v1/projects/" + projectID + "/members/" + viewerSubject + "/events",
   );
   expect(viewerCannotReadAudit.status, "VIEWER must not read membership audit history").toBe(403);
+  const viewerCannotReadProjectAudit = await apiRequest(
+    page, viewerToken, "GET",
+    "/api/v1/projects/" + projectID + "/audit-events?request_id=" + encodeURIComponent(adminCanGrantInvestigator.requestID),
+  );
+  expect(viewerCannotReadProjectAudit.status, "VIEWER must not read the project-wide audit correlation view").toBe(403);
   await expect(page.locator(".signed-in")).toContainText(viewerSubject);
 });
 
@@ -260,6 +281,15 @@ test("all five project roles enforce read, write, ingest, member, and tenant bou
   const secondProjectID = secondProjectResponse.body.id;
   expect(secondProjectID).toMatch(/^[0-9a-f-]{36}$/i);
   expect(secondProjectID).not.toBe(projectID);
+
+  const correlationRequestID = "cross-ledger-" + Date.now();
+  const correlationMember = await apiRequest(
+    page, systemAdminToken, "PUT",
+    "/api/v1/projects/" + projectID + "/members/correlation-member.e2e",
+    { role: "VIEWER" },
+    { "X-Request-ID": correlationRequestID },
+  );
+  expect(correlationMember.status).toBe(200);
 
   const roleFixtures = [
     { subject: "owner.e2e", role: "OWNER" },
@@ -288,6 +318,7 @@ test("all five project roles enforce read, write, ingest, member, and tenant bou
       title: "Cross-tenant resource authorization",
       problem_statement: "Verify investigation resource identifiers remain scoped to their owning project.",
     },
+    { "X-Request-ID": correlationRequestID },
   );
   expect(investigationCreate.status, "create an investigation resource for the tenant-boundary test").toBe(201);
   const investigationID = investigationCreate.body.id;
@@ -305,10 +336,25 @@ test("all five project roles enforce read, write, ingest, member, and tenant bou
       scope: {},
       conditions: [],
     },
+    { "X-Request-ID": correlationRequestID },
   );
   expect(claimCreate.status, "create a Claim resource for the tenant-boundary test").toBe(201);
   const claimID = claimCreate.body.id;
   expect(claimID).toMatch(/^[0-9a-f-]{36}$/i);
+
+  const correlatedEvents = await apiRequest(
+    page, systemAdminToken, "GET",
+    "/api/v1/projects/" + projectID + "/audit-events?request_id=" + encodeURIComponent(correlationRequestID),
+  );
+  expect(correlatedEvents.status).toBe(200);
+  expect(correlatedEvents.body.correlation_semantics).toBe("REQUEST_ID_MATCH_ONLY");
+  expect(correlatedEvents.body.items.map((item) => item.source).sort()).toEqual([
+    "CLAIM", "INVESTIGATION", "PROJECT_MEMBERSHIP",
+  ]);
+  for (const item of correlatedEvents.body.items) {
+    expect(item.request_id).toBe(correlationRequestID);
+    expect(item).not.toHaveProperty("payload");
+  }
 
   // Project listing is membership-scoped. The second project deliberately has
   // no memberships for any of the five role identities.
@@ -316,11 +362,11 @@ test("all five project roles enforce read, write, ingest, member, and tenant bou
   await expect(page.getByRole("button", { name: "Continue with identity provider" })).toBeVisible();
 
   const expectations = {
-    OWNER:          { read: 200, write: 201, ingest: 200, members: 200 },
-    ADMIN:          { read: 200, write: 201, ingest: 200, members: 200 },
-    INVESTIGATOR:   { read: 200, write: 201, ingest: 403, members: 403 },
-    VIEWER:         { read: 200, write: 403, ingest: 403, members: 403 },
-    INGESTOR:       { read: 403, write: 403, ingest: 200, members: 403 },
+    OWNER:          { read: 200, write: 201, ingest: 200, members: 200, audit: 200 },
+    ADMIN:          { read: 200, write: 201, ingest: 200, members: 200, audit: 200 },
+    INVESTIGATOR:   { read: 200, write: 201, ingest: 403, members: 403, audit: 403 },
+    VIEWER:         { read: 200, write: 403, ingest: 403, members: 403, audit: 403 },
+    INGESTOR:       { read: 403, write: 403, ingest: 200, members: 403, audit: 403 },
   };
   let ingestSequence = 0;
   let investigatorRepositoryID = "";
@@ -394,6 +440,12 @@ test("all five project roles enforce read, write, ingest, member, and tenant bou
     );
     expect(ingest.status, fixture.role + " ingest permission").toBe(expected.ingest);
 
+    const audit = await apiRequest(
+      page, token, "GET",
+      "/api/v1/projects/" + projectID + "/audit-events?request_id=" + encodeURIComponent(correlationRequestID),
+    );
+    expect(audit.status, fixture.role + " project audit correlation permission").toBe(expected.audit);
+
     const members = await apiRequest(
       page, token, "GET", "/api/v1/projects/" + projectID + "/members",
     );
@@ -413,6 +465,10 @@ test("all five project roles enforce read, write, ingest, member, and tenant bou
   expect((await apiRequest(
     page, isolatedToken, "GET", "/api/v1/projects/" + projectID,
   )).status).toBe(403);
+  expect((await apiRequest(
+    page, isolatedToken, "GET",
+    "/api/v1/projects/" + projectID + "/audit-events?request_id=" + encodeURIComponent(correlationRequestID),
+  )).status, "project correlation events must remain tenant scoped").toBe(403);
   expect((await apiRequest(
     page, isolatedToken, "GET", "/api/v1/repositories/" + investigatorRepositoryID,
   )).status, "repository-ID routes must resolve the owning project before authorizing").toBe(403);
