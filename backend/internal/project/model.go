@@ -27,9 +27,10 @@ type Project struct {
 }
 
 type CreateInput struct {
-	Key         string
-	Name        string
-	Description string
+	Key              string
+	Name             string
+	Description      string
+	CreatedBySubject string
 }
 
 func (in CreateInput) NormalizeAndValidate() (CreateInput, error) {
@@ -42,7 +43,8 @@ func (in CreateInput) NormalizeAndValidate() (CreateInput, error) {
 	if in.Name == "" || len(in.Name) > 160 {
 		return in, fmt.Errorf("%w: name is required and must be at most 160 characters", ErrInvalid)
 	}
-	if len(in.Description) > 4000 {
+	if len(in.Description) > 4000 || len(in.CreatedBySubject) > 256 ||
+		strings.ContainsAny(in.CreatedBySubject, "\r\n\x00") {
 		return in, fmt.Errorf("%w: description must be at most 4000 characters", ErrInvalid)
 	}
 	return in, nil
