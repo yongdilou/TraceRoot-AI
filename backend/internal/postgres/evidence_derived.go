@@ -160,6 +160,7 @@ func (r *EvidenceRepository) CreateDerivedEvidence(
 	if err != nil {
 		return "", fmt.Errorf("%w: %v", ErrInvalidDerivedEvidence, err)
 	}
+	provenance.SourceVersion = input.SourceVersion
 	provenanceJSON, err := json.Marshal(provenance)
 	if err != nil {
 		return "", err
