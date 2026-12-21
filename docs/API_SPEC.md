@@ -10,6 +10,10 @@ Base path: `/api/v1`. JSON over HTTP. Accept/generate a request ID and return `X
 - `POST /api/v1/projects`: create a project (requires PostgreSQL).
 - `GET /api/v1/projects?limit=50&offset=0`: list projects with bounded pagination.
 - `GET /api/v1/projects/{id}`: get a project by UUID.
+- `GET /api/v1/projects/{projectID}/members`: list project memberships (OWNER/ADMIN only).
+- `PUT /api/v1/projects/{projectID}/members/{subject}`: grant/reactivate a membership or change its role (OWNER/ADMIN only; ADMIN cannot grant OWNER/ADMIN or change privileged memberships).
+- `DELETE /api/v1/projects/{projectID}/members/{subject}`: revoke an active membership without deleting its history (OWNER/ADMIN only; ADMIN cannot revoke OWNER/ADMIN).
+- `GET /api/v1/projects/{projectID}/members/{subject}/events?limit=50`: read the append-only membership audit timeline (OWNER/ADMIN only; limit defaults to 50 and is capped at 100; response is `Cache-Control: no-store`). Each event includes actor subject, event type, previous/new role and previous/new status.
 - `POST /api/v1/projects/{projectId}/repositories`: register an HTTPS GitHub or GitLab repository; registration does not clone or fetch.
 - `GET /api/v1/projects/{projectId}/repositories?limit=50&offset=0`: list registered repositories.
 - `GET /api/v1/repositories/{id}`: get one registered repository.
