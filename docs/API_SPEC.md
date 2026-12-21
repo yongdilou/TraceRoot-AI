@@ -13,7 +13,7 @@ Base path: `/api/v1`. JSON over HTTP. Accept/generate a request ID and return `X
 - `GET /api/v1/projects/{projectID}/members`: list project memberships (OWNER/ADMIN only).
 - `PUT /api/v1/projects/{projectID}/members/{subject}`: grant/reactivate a membership or change its role (OWNER/ADMIN only; ADMIN cannot grant OWNER/ADMIN or change privileged memberships).
 - `DELETE /api/v1/projects/{projectID}/members/{subject}`: revoke an active membership without deleting its history (OWNER/ADMIN only; ADMIN cannot revoke OWNER/ADMIN).
-- `GET /api/v1/projects/{projectID}/members/{subject}/events?limit=50`: read the append-only membership audit timeline (OWNER/ADMIN only; limit defaults to 50 and is capped at 100; response is `Cache-Control: no-store`). Each event includes actor subject, event type, previous/new role and previous/new status.
+- `GET /api/v1/projects/{projectID}/members/{subject}/events?limit=50`: read the append-only membership audit timeline (OWNER/ADMIN only; limit defaults to 50 and is capped at 100; response is `Cache-Control: no-store`). Each event includes actor subject, request ID, event type, previous/new role and previous/new status. The request ID is a correlation label for matching the HTTP `X-Request-ID` response header to logs; it is not an identity credential, signature or proof of source authenticity. Actor identity comes from the server-validated token subject.
 - `POST /api/v1/projects/{projectId}/repositories`: register an HTTPS GitHub or GitLab repository; registration does not clone or fetch.
 - `GET /api/v1/projects/{projectId}/repositories?limit=50&offset=0`: list registered repositories.
 - `GET /api/v1/repositories/{id}`: get one registered repository.
