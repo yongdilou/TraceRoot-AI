@@ -42,7 +42,7 @@ async function introspect(token) {
 
 async function revoke(token) {
   const body = new URLSearchParams({ token, token_type_hint: "access_token" });
-  const response = await fetch(issuer + "/revoke", {
+  const response = await fetch(issuer + "/__test/revoke", {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body,
