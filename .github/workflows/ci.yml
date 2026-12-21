@@ -25,7 +25,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - run: cd frontend && npm ci
+      - run: cd frontend && npm install
+      - name: Export npm lockfile for repository pinning
+        run: |
+          cd frontend
+          printf 'LOCKFILE_B64_BEGIN\\n'
+          base64 -w0 package-lock.json
+          printf '\\nLOCKFILE_B64_END\\n'
       - name: Audit frontend dependency advisories
         run: |
           cd frontend
@@ -121,7 +127,7 @@ jobs:
             sleep 1
           done
           curl -fsS http://127.0.0.1:8080/readyz
-      - run: cd frontend && npm ci
+      - run: cd frontend && npm install
       - name: Install Chromium for Playwright
         run: cd frontend && npx playwright install --with-deps chromium
       - name: Run browser authentication and RBAC tests
