@@ -59,6 +59,74 @@ jobs:
           fi
       - run: cd frontend && npm run build
 
+  auth-e2e:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: traceroot_e2e
+          POSTGRES_DB: traceroot_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d traceroot_e2e"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      PGPASSWORD: traceroot_e2e
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGDATABASE: traceroot_e2e
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Apply database migrations
+        run: |
+          set -euo pipefail
+          for migration in backend/migrations/[0-9][0-9][0-9]_*.sql; do
+            echo "Applying $migration"
+            psql -v ON_ERROR_STOP=1 -f "$migration"
+          done
+      - name: Build API
+        run: cd backend && go build -o "$RUNNER_TEMP/traceroot-api" ./cmd/api
+      - name: Start authenticated API against the test database
+        run: |
+          set -euo pipefail
+          nohup env \
+            APP_ENV=development \
+            HTTP_ADDR=127.0.0.1:8080 \
+            DATABASE_URL="postgres://postgres:${PGPASSWORD}@${PGHOST}:${PGPORT}/${PGDATABASE}?sslmode=disable" \
+            AUTH_INTROSPECTION_URL=http://127.0.0.1:8092/__test/introspect \
+            AUTH_ISSUER=http://127.0.0.1:8092 \
+            AUTH_AUDIENCE=https://traceroot-api.test \
+            AUTH_CLIENT_ID=traceroot-resource-server \
+            AUTH_CLIENT_SECRET=mock-introspection-secret \
+            AUTH_SYSTEM_ADMIN_SUBJECTS=johndoe \
+            AUTH_TIMEOUT_SECONDS=3 \
+            "$RUNNER_TEMP/traceroot-api" > "$RUNNER_TEMP/traceroot-api.log" 2>&1 &
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8080/healthz >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8080/readyz
+      - run: cd frontend && npm ci
+      - name: Install Chromium for Playwright
+        run: cd frontend && npx playwright install --with-deps chromium
+      - name: Run browser authentication and RBAC tests
+        run: cd frontend && npm run test:e2e
+
   postgres-migrations:
     runs-on: ubuntu-latest
     services:
