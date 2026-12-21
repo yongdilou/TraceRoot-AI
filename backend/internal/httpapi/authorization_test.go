@@ -226,7 +226,7 @@ func TestMembershipAdministratorsCanManageMembers(t *testing.T) {
 		ProjectAccess: store,
 	})
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodPut, "/api/v1/projects/"+authzTestProjectID+"/members/new-user", strings.NewReader("{\\"role\\":\\"INVESTIGATOR\\"}"))
+	req := httptest.NewRequest(http.MethodPut, "/api/v1/projects/"+authzTestProjectID+"/members/new-user", strings.NewReader("{\"role\":\"INVESTIGATOR\"}"))
 	req.Header.Set("Authorization", "Bearer valid-test-token")
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
