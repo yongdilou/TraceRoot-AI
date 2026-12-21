@@ -84,7 +84,7 @@ func NewRouter(deps Dependencies) *gin.Engine {
 
 	api := router.Group("/api/v1")
 	api.Use(AuthenticationAndAuthorization(deps.Authenticator, deps.ProjectAccess, deps.SystemAdminSubjects))
-	registerProjectRoutes(api, deps.ProjectService)
+	registerProjectRoutes(api, deps.ProjectService, deps.ProjectAccess)
 	registerProjectMemberRoutes(api, deps.ProjectAccess)
 	registerRepositoryRoutes(api, deps.RepositoryService)
 	registerCodeRoutes(api, deps.CodeReadService)
