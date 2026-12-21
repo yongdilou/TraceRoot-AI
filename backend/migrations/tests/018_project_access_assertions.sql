@@ -33,11 +33,16 @@ BEGIN
         RAISE EXCEPTION 'membership revocation was not persisted';
     END IF;
 
+    -- Replaying the same persisted state must not create a misleading audit event.
+    UPDATE project_memberships
+    SET status = 'REVOKED', updated_at = updated_at
+    WHERE project_memberships.project_id = v_project_id AND subject = member_subject;
+
     SELECT count(*) INTO audit_count
     FROM project_membership_events
     WHERE project_membership_events.project_id = v_project_id AND subject = member_subject;
     IF audit_count <> 2 THEN
-        RAISE EXCEPTION 'membership grant/revoke audit count mismatch: %', audit_count;
+        RAISE EXCEPTION 'membership grant/revoke audit count mismatch or no-op event was appended: %', audit_count;
     END IF;
 
     BEGIN
