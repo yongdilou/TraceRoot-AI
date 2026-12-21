@@ -8,27 +8,19 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/projectaccess"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 var (
-	ErrProjectMembershipNotFound = errors.New("project membership was not found")
-	ErrProjectMembershipForbidden = errors.New("project membership operation is not permitted")
-	ErrProjectResourceNotFound = errors.New("project resource was not found")
-	ErrProjectMembershipInvalid = errors.New("invalid project membership input")
+	ErrProjectMembershipNotFound = projectaccess.ErrMembershipNotFound
+	ErrProjectMembershipForbidden = projectaccess.ErrMembershipForbidden
+	ErrProjectResourceNotFound = projectaccess.ErrResourceNotFound
+	ErrProjectMembershipInvalid = projectaccess.ErrMembershipInvalid
 	projectAccessUUIDPattern = regexp.MustCompile("^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$")
 )
 
-type ProjectMembership struct {
-	ProjectID string    `json:"project_id"`
-	Subject   string    `json:"subject"`
-	Role      string    `json:"role"`
-	Status    string    `json:"status"`
-	CreatedBy string    `json:"created_by_subject"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
-}
-
+type ProjectMembership = projectaccess.Membership
 type ProjectAccessRepository struct {
 	db *pgxpool.Pool
 }
