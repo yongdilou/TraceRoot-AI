@@ -42,6 +42,21 @@ type createHypothesisTestRequest struct {
 	ActorType string `json:"actor_type" binding:"required"`
 	ActorID string `json:"actor_id"`
 }
+type attachHypothesisEvidenceRequest struct {
+	EvidenceID string `json:"evidence_id" binding:"required"`
+	RelationType investigation.EvidenceRelationType `json:"relation_type" binding:"required"`
+	Rationale string `json:"rationale"`
+	ActorType string `json:"actor_type" binding:"required"`
+	ActorID string `json:"actor_id"`
+	AssessmentVersion string `json:"assessment_version"`
+}
+type recordHypothesisTestResultRequest struct {
+	Status investigation.TestStatus `json:"status" binding:"required"`
+	Summary string `json:"summary" binding:"required"`
+	EvidenceIDs []string `json:"evidence_ids"`
+	ActorType string `json:"actor_type" binding:"required"`
+	ActorID string `json:"actor_id"`
+}
 
 func registerInvestigationRoutes(api *gin.RouterGroup, service *investigation.Service) {
 	if service == nil { return }
@@ -88,14 +103,34 @@ func registerInvestigationRoutes(api *gin.RouterGroup, service *investigation.Se
 		if err!=nil{writeWorkflowError(c,err);return};c.JSON(http.StatusCreated,item)
 	})
 	api.GET("/hypotheses/:id/tests",func(c *gin.Context){items,err:=service.ListHypothesisTests(c.Request.Context(),c.Param("id"));if err!=nil{writeWorkflowError(c,err);return};c.Header("Cache-Control","no-store");c.JSON(http.StatusOK,gin.H{"items":items})})
+	api.POST("/hypotheses/:id/evidence",func(c *gin.Context){
+		c.Request.Body=http.MaxBytesReader(c.Writer,c.Request.Body,24<<10);var req attachHypothesisEvidenceRequest
+		if err:=c.ShouldBindJSON(&req);err!=nil{writeAPIError(c,http.StatusBadRequest,"INVALID_REQUEST","Evidence ID, relation type and actor type are required.");return}
+		item,err:=service.AttachHypothesisEvidence(c.Request.Context(),investigation.AttachEvidenceInput{
+			HypothesisID:c.Param("id"),EvidenceID:req.EvidenceID,RelationType:req.RelationType,Rationale:req.Rationale,
+			AssessedByType:req.ActorType,AssessedBy:req.ActorID,AssessmentVersion:req.AssessmentVersion})
+		if err!=nil{writeWorkflowError(c,err);return};c.JSON(http.StatusCreated,item)
+	})
+	api.GET("/hypotheses/:id/evidence",func(c *gin.Context){
+		items,err:=service.ListHypothesisEvidence(c.Request.Context(),c.Param("id"))
+		if err!=nil{writeWorkflowError(c,err);return};c.Header("Cache-Control","no-store");c.JSON(http.StatusOK,gin.H{"items":items})
+	})
+	api.PATCH("/hypothesis-tests/:id/result",func(c *gin.Context){
+		c.Request.Body=http.MaxBytesReader(c.Writer,c.Request.Body,32<<10);var req recordHypothesisTestResultRequest
+		if err:=c.ShouldBindJSON(&req);err!=nil{writeAPIError(c,http.StatusBadRequest,"INVALID_REQUEST","A test result, summary and actor type are required.");return}
+		item,err:=service.RecordHypothesisTestResult(c.Request.Context(),investigation.RecordTestResultInput{
+			TestID:c.Param("id"),Status:req.Status,Summary:req.Summary,EvidenceIDs:req.EvidenceIDs,
+			PerformedByType:req.ActorType,PerformedBy:req.ActorID})
+		if err!=nil{writeWorkflowError(c,err);return};c.JSON(http.StatusOK,item)
+	})
 }
 
 func writeWorkflowError(c *gin.Context,err error){
 	switch{
-	case errors.Is(err,investigation.ErrInvalidHypothesis),errors.Is(err,investigation.ErrInvalidTest):
+	case errors.Is(err,investigation.ErrInvalidHypothesis),errors.Is(err,investigation.ErrInvalidTest),errors.Is(err,investigation.ErrInvalidEvidenceRelation):
 		writeAPIError(c,http.StatusBadRequest,"INVALID_WORKFLOW_INPUT",err.Error())
-	case errors.Is(err,investigation.ErrNotFound):
-		writeAPIError(c,http.StatusNotFound,"RESOURCE_NOT_FOUND","The investigation workflow resource was not found.")
+	case errors.Is(err,investigation.ErrNotFound),errors.Is(err,investigation.ErrEvidenceUnavailable):
+		writeAPIError(c,http.StatusNotFound,"WORKFLOW_RESOURCE_NOT_FOUND","The investigation or evidence resource is unavailable in this project.")
 	default:writeAPIError(c,http.StatusInternalServerError,"WORKFLOW_ERROR","The workflow operation could not be completed.")
 	}
 }
