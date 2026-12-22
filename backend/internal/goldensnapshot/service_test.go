@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/goldencase"
 )
@@ -93,7 +94,7 @@ func (f *fakeRepository) ListReevaluations(_ context.Context, investigationID, s
 func validCreateInput() CreateInput {
 	manifest := json.RawMessage(`{"id":"invoice-amount-recalculation","schema_version":"traceroot.golden-case.v1"}`)
 	manifestSum := sha256.Sum256(manifest)
-	inputSnapshot := json.RawMessage(`{"manifest":` + string(manifest) + `, "report":{"case_id":"invoice-amount-recalculation"}}`)
+	inputSnapshot := json.RawMessage(`{"schema_version":"traceroot.golden-case-evaluation-input.v2","capture_started_at":"2026-12-22T00:00:00Z","capture_completed_at":"2026-12-22T00:00:01Z","consistency_model":"SEQUENTIAL_READS_NOT_GLOBAL_REPEATABLE_READ","manifest":` + string(manifest) + `, "report":{"case_id":"invoice-amount-recalculation"}}`)
 	return CreateInput{
 		InvestigationID: testInvestigationID,
 		CaseID: "invoice-amount-recalculation",
@@ -259,11 +260,19 @@ func validReevaluableCreateInput(t *testing.T, caseID string) CreateInput {
 	}
 	reportJSON, err := json.Marshal(report)
 	if err != nil { t.Fatal(err) }
+	captureStartedAt := time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC)
+	captureCompletedAt := captureStartedAt.Add(1500 * time.Millisecond)
 	inputJSON, err := json.Marshal(struct {
 		SchemaVersion string `json:"schema_version"`
+		CaptureStartedAt time.Time `json:"capture_started_at"`
+		CaptureCompletedAt time.Time `json:"capture_completed_at"`
+		ConsistencyModel string `json:"consistency_model"`
 		Manifest json.RawMessage `json:"manifest"`
 		Report json.RawMessage `json:"report"`
-	}{SnapshotInputSchemaVersion,manifestJSON,reportJSON})
+	}{
+		SnapshotInputSchemaVersion,captureStartedAt,captureCompletedAt,
+		SnapshotConsistencyModelSequentialReads,manifestJSON,reportJSON,
+	})
 	if err != nil { t.Fatal(err) }
 	return CreateInput{
 		InvestigationID:testInvestigationID,
