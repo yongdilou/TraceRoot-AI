@@ -83,3 +83,13 @@
 .snapshot-diff-row small{font-size:9px;color:#8294ad;overflow-wrap:anywhere}
 .snapshot-comparison>small{display:block;font-size:9px;line-height:1.5;color:#8294ad;margin-top:12px}
 @media(max-width:800px){.snapshot-card-actions{align-items:stretch;flex-direction:column}.snapshot-diff-grid{grid-template-columns:1fr}.snapshot-diff-row{grid-template-columns:1fr auto}.snapshot-diff-row small{grid-column:1/-1}}
+
+.snapshot-reevaluation-controls{display:grid;gap:8px;border-top:1px solid #263951;padding-top:12px;margin-top:12px}
+.snapshot-reevaluation-controls label{font-size:10px;color:#aab9cc}
+.snapshot-reevaluation-controls textarea{width:100%;resize:vertical;min-height:54px;border:1px solid #334963;background:#0a1625;color:#e1eaf5;border-radius:6px;padding:9px;font:inherit;font-size:10px}
+.snapshot-reevaluation-controls button{justify-self:start}
+.snapshot-reevaluation-history{display:grid;gap:8px;border-top:1px solid #263951;padding-top:12px;margin-top:12px}
+.snapshot-reevaluation-history>.snapshot-heading strong{font-size:10px}
+.snapshot-reevaluation-row{display:grid;gap:6px;border:1px solid #263951;background:#101e30;border-radius:7px;padding:10px}
+.snapshot-reevaluation-row small{font-size:9px;color:#8294ad;overflow-wrap:anywhere;line-height:1.5}
+.snapshot-reevaluation-row p{font-size:10px;color:#c8d7e8;line-height:1.5;margin:0}
