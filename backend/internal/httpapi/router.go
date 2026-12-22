@@ -11,6 +11,7 @@ import (
 
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/investigation"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/goldenassessment"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/goldensnapshot"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/auditcorrelation"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/authn"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/projectaccess"
@@ -46,6 +47,7 @@ type Dependencies struct {
 	InvestigationService *investigation.Service
 	InvestigationRunner *investigationrunner.Service
 	GoldenCaseAssessmentService *goldenassessment.Service
+	GoldenCaseSnapshotService *goldensnapshot.Service
 	EvidenceLifecycleService *evidencelifecycle.Service
 	ClaimService *claimapp.Service
 	NegativeKnowledgeService *negativeknowledge.Service
@@ -104,6 +106,7 @@ func NewRouter(deps Dependencies) *gin.Engine {
 	registerInvestigationDossierRoutes(api, deps.InvestigationService, deps.InvestigationRunner)
 	registerGoldenCaseAssessmentRoutes(api, deps.GoldenCaseAssessmentService)
 	goldenCaseIDs := registerGoldenCaseEvaluationRoutes(api, deps.InvestigationService, deps.InvestigationRunner, deps.ClaimService, deps.GoldenCaseAssessmentService)
+	registerGoldenCaseEvaluationSnapshotRoutes(api, deps.InvestigationService, deps.InvestigationRunner, deps.ClaimService, deps.GoldenCaseAssessmentService, deps.GoldenCaseSnapshotService)
 	registerEvidenceLifecycleRoutes(api, deps.EvidenceLifecycleService)
 	registerClaimRoutes(api, deps.ClaimService)
 	registerNegativeKnowledgeRoutes(api, deps.NegativeKnowledgeService)
@@ -186,6 +189,9 @@ func NewRouter(deps Dependencies) *gin.Engine {
 		}
 		if deps.GoldenCaseAssessmentService != nil && deps.GoldenCaseAssessmentService.Enabled() {
 			implemented = append(implemented, "append_only_golden_case_check_assessments", "golden_case_check_assessment_evidence_links", "authenticated_principal_assessment_attribution")
+		}
+		if deps.GoldenCaseSnapshotService != nil && deps.GoldenCaseSnapshotService.Enabled() {
+			implemented = append(implemented, "immutable_golden_case_evaluation_snapshots", "golden_case_evaluation_snapshot_hashes", "golden_case_snapshot_event_attribution")
 		}
 		if deps.InvestigationRunner != nil && deps.InvestigationRunner.Enabled() {
 			implemented = append(implemented, "bounded_investigation_evidence_collection_run", "append_only_investigation_tool_step_timeline")
