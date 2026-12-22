@@ -2,7 +2,10 @@ package goldensnapshot
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -25,11 +28,21 @@ func (f *fakeRepository) Record(_ context.Context, input CreateInput) (Snapshot,
 	return Snapshot{
 		ID: "d4d48888-122b-4c91-b2c5-7e4f2e7f4d44",
 		InvestigationID: input.InvestigationID,
+		ProjectID: "d9428888-122b-4c91-b2c5-7e4f2e7f4c11",
 		CaseID: input.CaseID,
+		SchemaVersion: SnapshotSchemaVersion,
+		ManifestVersion: input.ManifestVersion,
+		ManifestSHA256: input.ManifestSHA256,
+		EvaluatorVersion: input.EvaluatorVersion,
 		InputSHA256: input.InputHash,
 		SnapshotSHA256: input.SnapshotHash,
+		EvaluationStatus: input.EvaluationStatus,
 		InputSnapshot: input.InputSnapshot,
 		EvaluationSnapshot: input.EvaluationSnapshot,
+		AssessmentRevisions: input.AssessmentRevisions,
+		EvidenceFingerprints: input.EvidenceFingerprints,
+		ActorSubject: input.ActorSubject,
+		RequestID: input.RequestID,
 	}, nil
 }
 func (f *fakeRepository) ListLatest(context.Context, string, string, int) ([]Summary, error) {
@@ -40,13 +53,16 @@ func (f *fakeRepository) GetByID(context.Context, string, string) (Snapshot, err
 }
 
 func validCreateInput() CreateInput {
+	manifest := json.RawMessage(`{"id":"invoice-amount-recalculation","schema_version":"traceroot.golden-case.v1"}`)
+	manifestSum := sha256.Sum256(manifest)
+	inputSnapshot := json.RawMessage(`{"manifest":` + string(manifest) + `, "report":{"case_id":"invoice-amount-recalculation"}}`)
 	return CreateInput{
 		InvestigationID: testInvestigationID,
 		CaseID: "invoice-amount-recalculation",
 		ManifestVersion: "traceroot.golden-case.v1",
-		ManifestSHA256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		ManifestSHA256: hex.EncodeToString(manifestSum[:]),
 		EvaluatorVersion: EvaluatorVersion,
-		InputSnapshot: json.RawMessage(`{"report":{"case_id":"invoice-amount-recalculation"}}`),
+		InputSnapshot: inputSnapshot,
 		EvaluationSnapshot: json.RawMessage(`{"evaluation":{"status":"INCONCLUSIVE"}}`),
 		AssessmentRevisions: []AssessmentRevision{{
 			AssessmentID: testAssessmentID,
@@ -79,6 +95,14 @@ func TestCreateComputesStableInputAndSnapshotHashes(t *testing.T) {
 
 	if len(first.InputSHA256) != 64 || len(first.SnapshotSHA256) != 64 {
 		t.Fatalf("expected SHA-256 fingerprints, got input=%q snapshot=%q", first.InputSHA256, first.SnapshotSHA256)
+	}
+	if first.IntegrityStatus != "VERIFIED" {
+		t.Fatalf("new snapshot must verify against its persisted material, got %q", first.IntegrityStatus)
+	}
+	tampered := first
+	tampered.EvaluationSnapshot = json.RawMessage(`{"evaluation":{"status":"REJECTED"}}`)
+	if VerifyIntegrity(tampered) != "BROKEN" {
+		t.Fatal("tampered evaluation snapshot must fail integrity verification")
 	}
 	if first.InputSHA256 != second.InputSHA256 || first.SnapshotSHA256 != second.SnapshotSHA256 {
 		t.Fatalf("same versioned input must produce stable hashes: first=%+v second=%+v", first, second)
@@ -124,7 +148,7 @@ func TestCreateRejectsMalformedOrUnboundedSnapshots(t *testing.T) {
 		{"unrecognized evaluator version", func(v *CreateInput) { v.EvaluatorVersion = "latest" }},
 		{"array instead of object", func(v *CreateInput) { v.InputSnapshot = json.RawMessage(`[]`) }},
 		{"malformed evaluation JSON", func(v *CreateInput) { v.EvaluationSnapshot = json.RawMessage(`{"evaluation":`) }},
-		{"oversized payload", func(v *CreateInput) { v.InputSnapshot = json.RawMessage(`{"body":"` + string(make([]byte, maxSnapshotBytes)) + `"}`) }},
+		{"oversized payload", func(v *CreateInput) { v.InputSnapshot = json.RawMessage(`{"body":"` + strings.Repeat("x", maxSnapshotBytes) + `"}`) }},
 		{"assessment from another case", func(v *CreateInput) { v.AssessmentRevisions[0].CaseID = "logistics-bulk-owner-update" }},
 		{"invalid evidence hash", func(v *CreateInput) { v.EvidenceFingerprints[0].ContentHash = "not-a-hash" }},
 	}
