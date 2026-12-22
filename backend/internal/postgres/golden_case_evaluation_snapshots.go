@@ -25,39 +25,39 @@ func (r *GoldenCaseEvaluationSnapshotRepository) Record(ctx context.Context, inp
 	defer tx.Rollback(ctx)
 
 	var projectID string
-	if err := tx.QueryRow(ctx, "SELECT project_id::text FROM investigations WHERE id = $1 FOR UPDATE", input.InvestigationID).Scan(&projectID); err != nil {
+	if err := tx.QueryRow(ctx, "SELECT project_id::text FROM investigations WHERE id=$1 FOR UPDATE", input.InvestigationID).Scan(&projectID); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) { return goldensnapshot.Snapshot{}, investigation.ErrNotFound }
 		return goldensnapshot.Snapshot{}, err
 	}
-
 	assessmentJSON, err := json.Marshal(input.AssessmentRevisions)
 	if err != nil { return goldensnapshot.Snapshot{}, err }
 	evidenceJSON, err := json.Marshal(input.EvidenceFingerprints)
 	if err != nil { return goldensnapshot.Snapshot{}, err }
 
-	var item goldensnapshot.Snapshot
-	item.InvestigationID = input.InvestigationID
-	item.ProjectID = projectID
-	item.CaseID = input.CaseID
-	item.SchemaVersion = goldensnapshot.SnapshotSchemaVersion
-	item.ManifestVersion = input.ManifestVersion
-	item.ManifestSHA256 = input.ManifestSHA256
-	item.EvaluatorVersion = input.EvaluatorVersion
-	item.InputSHA256 = input.InputHash
-	item.SnapshotSHA256 = input.SnapshotHash
-	item.InputSnapshot = append(json.RawMessage(nil), input.InputSnapshot...)
-	item.EvaluationSnapshot = append(json.RawMessage(nil), input.EvaluationSnapshot...)
-	item.EvaluationStatus = input.EvaluationStatus
-	item.AssessmentRevisions = input.AssessmentRevisions
-	item.EvidenceFingerprints = input.EvidenceFingerprints
-	item.ActorSubject = input.ActorSubject
-	item.RequestID = input.RequestID
+	item := goldensnapshot.Snapshot{
+		InvestigationID: input.InvestigationID,
+		ProjectID: projectID,
+		CaseID: input.CaseID,
+		SchemaVersion: goldensnapshot.SnapshotSchemaVersion,
+		ManifestVersion: input.ManifestVersion,
+		ManifestSHA256: input.ManifestSHA256,
+		EvaluatorVersion: input.EvaluatorVersion,
+		InputSHA256: input.InputHash,
+		SnapshotSHA256: input.SnapshotHash,
+		EvaluationStatus: input.EvaluationStatus,
+		InputSnapshot: append(json.RawMessage(nil), input.InputSnapshot...),
+		EvaluationSnapshot: append(json.RawMessage(nil), input.EvaluationSnapshot...),
+		AssessmentRevisions: input.AssessmentRevisions,
+		EvidenceFingerprints: input.EvidenceFingerprints,
+		ActorSubject: input.ActorSubject,
+		RequestID: input.RequestID,
+	}
 
 	err = tx.QueryRow(ctx,
 		"INSERT INTO golden_case_evaluation_snapshots "+
 		"(investigation_id, project_id, case_id, schema_version, manifest_version, manifest_sha256, evaluator_version, "+
-		"input_sha256, snapshot_sha256, input_snapshot, evaluation_snapshot, assessment_revisions, evidence_fingerprints, actor_subject, request_id) "+
-		"VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) "+
+		"input_sha256, snapshot_sha256, evaluation_status, input_snapshot, evaluation_snapshot, assessment_revisions, evidence_fingerprints, actor_subject, request_id) "+
+		"VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) "+
 		"RETURNING id::text, created_at::text",
 		input.InvestigationID, projectID, input.CaseID, item.SchemaVersion, input.ManifestVersion,
 		input.ManifestSHA256, input.EvaluatorVersion, input.InputHash, input.SnapshotHash, input.EvaluationStatus,
@@ -73,9 +73,9 @@ func (r *GoldenCaseEvaluationSnapshotRepository) Record(ctx context.Context, inp
 		"manifest_version": item.ManifestVersion,
 		"manifest_sha256": item.ManifestSHA256,
 		"evaluator_version": item.EvaluatorVersion,
+		"evaluation_status": item.EvaluationStatus,
 		"input_sha256": item.InputSHA256,
 		"snapshot_sha256": item.SnapshotSHA256,
-		"evaluation_status": item.EvaluationStatus,
 		"assessment_revision_count": len(item.AssessmentRevisions),
 		"evidence_fingerprint_count": len(item.EvidenceFingerprints),
 	})
@@ -86,7 +86,6 @@ func (r *GoldenCaseEvaluationSnapshotRepository) Record(ctx context.Context, inp
 		input.RequestID, item.ID, payload); err != nil {
 		return goldensnapshot.Snapshot{}, err
 	}
-
 	if err := tx.Commit(ctx); err != nil { return goldensnapshot.Snapshot{}, err }
 	return item, nil
 }
@@ -116,7 +115,7 @@ func (r *GoldenCaseEvaluationSnapshotRepository) ListLatest(ctx context.Context,
 
 func (r *GoldenCaseEvaluationSnapshotRepository) GetByID(ctx context.Context, investigationID, snapshotID string) (goldensnapshot.Snapshot, error) {
 	var item goldensnapshot.Snapshot
-	var assessmentJSON, evidenceJSON []byte
+	var inputSnapshot, evaluationSnapshot, assessmentJSON, evidenceJSON []byte
 	err := r.db.QueryRow(ctx,
 		"SELECT id::text, investigation_id::text, project_id::text, case_id, schema_version, manifest_version, manifest_sha256, "+
 		"evaluator_version, input_sha256, snapshot_sha256, evaluation_status, input_snapshot, evaluation_snapshot, assessment_revisions, "+
@@ -125,10 +124,12 @@ func (r *GoldenCaseEvaluationSnapshotRepository) GetByID(ctx context.Context, in
 		investigationID, snapshotID,
 	).Scan(&item.ID, &item.InvestigationID, &item.ProjectID, &item.CaseID, &item.SchemaVersion,
 		&item.ManifestVersion, &item.ManifestSHA256, &item.EvaluatorVersion, &item.InputSHA256,
-		&item.SnapshotSHA256, &item.EvaluationStatus, &item.InputSnapshot, &item.EvaluationSnapshot, &assessmentJSON,
-		&evidenceJSON, &item.ActorSubject, &item.RequestID, &item.CreatedAt)
+		&item.SnapshotSHA256, &item.EvaluationStatus, &inputSnapshot, &evaluationSnapshot,
+		&assessmentJSON, &evidenceJSON, &item.ActorSubject, &item.RequestID, &item.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) { return goldensnapshot.Snapshot{}, goldensnapshot.ErrNotFound }
 	if err != nil { return goldensnapshot.Snapshot{}, err }
+	item.InputSnapshot = append(json.RawMessage(nil), inputSnapshot...)
+	item.EvaluationSnapshot = append(json.RawMessage(nil), evaluationSnapshot...)
 	if err := json.Unmarshal(assessmentJSON, &item.AssessmentRevisions); err != nil { return goldensnapshot.Snapshot{}, err }
 	if err := json.Unmarshal(evidenceJSON, &item.EvidenceFingerprints); err != nil { return goldensnapshot.Snapshot{}, err }
 	if item.AssessmentRevisions == nil { item.AssessmentRevisions = []goldensnapshot.AssessmentRevision{} }
