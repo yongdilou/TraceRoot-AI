@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"time"
 
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/goldencase"
 	"regexp"
@@ -297,7 +298,10 @@ func jsonObject(raw json.RawMessage) bool {
 }
 
 
-const SnapshotInputSchemaVersion = "traceroot.golden-case-evaluation-input.v1"
+const (
+	SnapshotInputSchemaVersion = "traceroot.golden-case-evaluation-input.v2"
+	SnapshotConsistencyModelSequentialReads = "SEQUENTIAL_READS_NOT_GLOBAL_REPEATABLE_READ"
+)
 
 type ReevaluationRepository interface {
 	RecordReevaluation(context.Context, ReevaluationCreateInput) (Reevaluation, error)
@@ -320,6 +324,9 @@ type reevaluationHashMaterial struct {
 
 type historicalSnapshotInput struct {
 	SchemaVersion string `json:"schema_version"`
+	CaptureStartedAt time.Time `json:"capture_started_at"`
+	CaptureCompletedAt time.Time `json:"capture_completed_at"`
+	ConsistencyModel string `json:"consistency_model"`
 	Manifest json.RawMessage `json:"manifest"`
 	Report json.RawMessage `json:"report"`
 }
@@ -349,16 +356,14 @@ func (s *Service) Reevaluate(ctx context.Context, input ReevaluateInput) (Reeval
 	if err := json.Unmarshal(snapshot.InputSnapshot, &capturedFields); err != nil || capturedFields == nil {
 		return Reevaluation{}, ErrSnapshotInputInvalid
 	}
-	var inputSchemaVersion string
-	if json.Unmarshal(capturedFields["schema_version"], &inputSchemaVersion) != nil ||
-		inputSchemaVersion != SnapshotInputSchemaVersion ||
-		len(capturedFields["manifest"]) == 0 || len(capturedFields["report"]) == 0 {
+	var captured historicalSnapshotInput
+	if err := json.Unmarshal(snapshot.InputSnapshot, &captured); err != nil ||
+		captured.SchemaVersion != SnapshotInputSchemaVersion ||
+		captured.CaptureStartedAt.IsZero() || captured.CaptureCompletedAt.IsZero() ||
+		captured.CaptureCompletedAt.Before(captured.CaptureStartedAt) ||
+		captured.ConsistencyModel != SnapshotConsistencyModelSequentialReads ||
+		len(captured.Manifest) == 0 || len(captured.Report) == 0 {
 		return Reevaluation{}, ErrSnapshotInputInvalid
-	}
-	captured := historicalSnapshotInput{
-		SchemaVersion: inputSchemaVersion,
-		Manifest: capturedFields["manifest"],
-		Report: capturedFields["report"],
 	}
 
 	var manifest goldencase.Manifest
