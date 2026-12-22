@@ -355,4 +355,45 @@ func TestReevaluateRejectsMissingReasonAndInvalidActor(t *testing.T) {
 		Reason:"short",ActorSubject:"reviewer",
 	})
 	if err!=ErrInvalidInput { t.Fatalf("expected invalid short reason, got %v",err) }
+
+	_,err=service.Reevaluate(context.Background(),ReevaluateInput{
+		InvestigationID:testInvestigationID,SnapshotID:snapshot.ID,
+		Reason:"A valid reason for this test, but actor contains a forbidden newline.",ActorSubject:"reviewer\nforged",
+	})
+	if err!=ErrInvalidInput { t.Fatalf("expected invalid actor subject, got %v",err) }
+}
+
+func TestReevaluateSeparatesSnapshotIntegrityFromEvaluatorAvailability(t *testing.T) {
+	store:=&fakeRepository{}
+	service:=NewService(store)
+	snapshot,err:=service.Create(context.Background(),validReevaluableCreateInput(t,"archived-case-05"))
+	if err!=nil { t.Fatal(err) }
+
+	store.item.EvaluatorVersion="traceroot.golden-case-evaluator.v0"
+	material,err:=json.Marshal(snapshotHashMaterial{
+		SchemaVersion:store.item.SchemaVersion,
+		InvestigationID:store.item.InvestigationID,
+		CaseID:store.item.CaseID,
+		ManifestVersion:store.item.ManifestVersion,
+		ManifestSHA256:store.item.ManifestSHA256,
+		EvaluatorVersion:store.item.EvaluatorVersion,
+		EvaluationStatus:store.item.EvaluationStatus,
+		InputSHA256:store.item.InputSHA256,
+		EvaluationSnapshot:store.item.EvaluationSnapshot,
+		AssessmentRevisions:store.item.AssessmentRevisions,
+		EvidenceFingerprints:store.item.EvidenceFingerprints,
+		ActorSubject:store.item.ActorSubject,
+		RequestID:store.item.RequestID,
+	})
+	if err!=nil { t.Fatal(err) }
+	sum:=sha256.Sum256(material)
+	store.item.SnapshotSHA256=hex.EncodeToString(sum[:])
+	if VerifyIntegrity(store.item)!="VERIFIED" {
+		t.Fatal("a hash-consistent snapshot should remain integrity-verified even when its evaluator is unavailable")
+	}
+	_,err=service.Reevaluate(context.Background(),ReevaluateInput{
+		InvestigationID:testInvestigationID,SnapshotID:snapshot.ID,
+		Reason:"Request re-evaluation using the unavailable historical evaluator.",ActorSubject:"reviewer",
+	})
+	if err!=ErrEvaluatorUnavailable { t.Fatalf("expected ErrEvaluatorUnavailable, got %v",err) }
 }
