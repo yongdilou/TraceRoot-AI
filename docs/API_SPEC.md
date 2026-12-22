@@ -453,3 +453,47 @@ snapshot detail records using the existing project-scoped detail endpoint and co
 evaluation status, input hash, manifest/evaluator versions, assessment revision references
 and evidence fingerprints. The UI is read-only and does not re-run historical evaluations
 or infer causality from differences.
+
+### Controlled historical snapshot re-evaluation (Phase 1.4)
+
+Re-evaluate the exact input captured by one immutable source snapshot:
+
+`POST /api/v1/investigations/{id}/golden-case-evaluation-snapshots/{snapshot_id}/reevaluations`
+
+Request:
+
+```json
+{
+  "reason": "Recheck the captured report after reviewing the evaluator guardrails."
+}
+```
+
+The request accepts only a bounded reason. The client cannot supply or replace the source
+report, manifest, evaluator version, evaluation result, project ID or actor identity.
+
+The server:
+1. loads the source snapshot under the same investigation/project scope;
+2. verifies its exact input bytes, embedded manifest digest and snapshot hash envelope;
+3. checks the captured input schema, case ID and manifest version/digest;
+4. loads the exact manifest and report embedded in that snapshot (not the current investigation
+   state and not the latest embedded case manifest);
+5. runs the evaluator version pinned by the source snapshot.
+
+Historical evaluator availability is explicit. A snapshot may remain `VERIFIED` even when its
+pinned evaluator version is no longer installed; the re-evaluation request then returns HTTP 409
+with `GOLDEN_CASE_EVALUATOR_VERSION_UNAVAILABLE`. The server never silently substitutes a
+newer evaluator. A malformed or mismatched historical input returns HTTP 422.
+
+Each re-evaluation is a separate immutable record containing the source snapshot ID/hash,
+manifest digest, evaluator version, output/status/result hash, reason, authenticated principal,
+request ID and timestamp. The record and `GOLDEN_CASE_SNAPSHOT_REEVALUATED` Investigation event
+are inserted in one PostgreSQL transaction. UPDATE and DELETE are rejected.
+
+Read the re-evaluation history:
+
+`GET /api/v1/investigations/{id}/golden-case-evaluation-snapshots/{snapshot_id}/reevaluations?limit=20`
+
+Re-evaluation operates on the historical captured report. It is not a refresh of the present-day
+investigation, it does not collect new evidence, and it does not compare current database state
+with the historical source. Result hashes provide internal tamper-evident consistency, not a
+digital signature or external source authenticity proof.
