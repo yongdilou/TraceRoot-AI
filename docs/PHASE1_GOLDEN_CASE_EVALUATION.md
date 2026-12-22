@@ -206,3 +206,25 @@ under the selected snapshot.
 
 This is a historical replay of the captured evaluator input, not a fresh collection of current
 evidence, a comparison with live system state, or root-cause confirmation.
+
+### Controlled historical snapshot re-evaluation
+
+The review workspace now exposes a controlled re-evaluation action for a selected immutable
+snapshot. The operator supplies only a reason. The server verifies the snapshot's input bytes,
+manifest digest and hash envelope, extracts the exact Manifest and Report captured at snapshot
+creation, and executes the evaluator version pinned to that source snapshot.
+
+Snapshot integrity and evaluator availability are separate. An older snapshot may remain
+`VERIFIED` after its evaluator version has been retired; the API then returns a conflict and
+does not silently run a newer evaluator. A malformed historical input is rejected. The source
+snapshot itself is never modified.
+
+Each re-evaluation creates an append-only record with source snapshot hash, manifest digest,
+evaluator version, result/status/hash, operator reason, authenticated principal, request ID and
+timestamp. The record and `GOLDEN_CASE_SNAPSHOT_REEVALUATED` Investigation event commit in the
+same PostgreSQL transaction. Database triggers reject UPDATE/DELETE, and the workspace can
+inspect the re-evaluation history.
+
+This replays the captured report only. It does not query current Investigation state, collect
+new evidence, compare against live systems, or confirm root cause. Hashes are consistency
+metadata, not signatures or external source attestations.
