@@ -190,8 +190,13 @@ func NewRouter(deps Dependencies) *gin.Engine {
 		if deps.GoldenCaseAssessmentService != nil && deps.GoldenCaseAssessmentService.Enabled() {
 			implemented = append(implemented, "append_only_golden_case_check_assessments", "golden_case_check_assessment_evidence_links", "authenticated_principal_assessment_attribution")
 		}
+		var evaluatorIdentity any
 		if deps.GoldenCaseSnapshotService != nil && deps.GoldenCaseSnapshotService.Enabled() {
 			implemented = append(implemented, "immutable_golden_case_evaluation_snapshots", "golden_case_evaluation_snapshot_hashes", "golden_case_snapshot_event_attribution")
+			if identity, identityErr := deps.GoldenCaseSnapshotService.EvaluatorIdentity(); identityErr == nil {
+				evaluatorIdentity = identity
+				implemented = append(implemented, "deterministic_evaluator_contract_fingerprint", "immutable_evaluator_contract_registry", "go_vcs_build_metadata_capture")
+			}
 			if deps.GoldenCaseSnapshotService.ReevaluationEnabled() {
 				implemented = append(implemented, "version_pinned_historical_golden_case_reevaluation", "append_only_golden_case_reevaluation_history")
 			}
@@ -202,6 +207,7 @@ func NewRouter(deps Dependencies) *gin.Engine {
 		c.JSON(http.StatusOK, gin.H{
 			"implemented": implemented,
 			"golden_case_cases": goldenCaseIDs,
+			"golden_case_evaluator_identity": evaluatorIdentity,
 			"planned": []string{
 				"git_mirror_ingestion", "cross_layer_semantic_code_graph", "requirement_reverse_engineering",
 				"autonomous_root_cause_reasoning", "scheduled_patrol", "authenticated_deployment_attestation", "scheduled_knowledge_revalidation",
