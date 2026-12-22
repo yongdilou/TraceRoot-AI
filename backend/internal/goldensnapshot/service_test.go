@@ -24,6 +24,7 @@ type fakeRepository struct {
 	listItems []Summary
 	item Snapshot
 	reevaluations []Reevaluation
+	registeredContracts []goldencase.EvaluatorContract
 }
 
 func (f *fakeRepository) Record(_ context.Context, input CreateInput) (Snapshot, error) {
@@ -58,6 +59,11 @@ func (f *fakeRepository) Record(_ context.Context, input CreateInput) (Snapshot,
 	f.item = item
 	return item, nil
 }
+func (f *fakeRepository) RegisterEvaluatorContract(_ context.Context, contract goldencase.EvaluatorContract) error {
+	f.registeredContracts = append(f.registeredContracts, contract)
+	return nil
+}
+
 func (f *fakeRepository) ListLatest(context.Context, string, string, int) ([]Summary, error) {
 	return f.listItems, nil
 }
@@ -152,10 +158,20 @@ func TestCreateComputesStableInputAndSnapshotHashes(t *testing.T) {
 	if first.IntegrityStatus != "VERIFIED" {
 		t.Fatalf("new snapshot must verify against its persisted material, got %q", first.IntegrityStatus)
 	}
+	if first.EvaluatorContractSHA256 == "" || len(first.EvaluatorContractSHA256) != 64 ||
+		first.EvaluatorImplementationRevision == "" || first.EvaluatorManifestCatalogSHA256 == "" ||
+		first.EvaluatorGoVersion == "" || first.EvaluatorPlatform == "" {
+		t.Fatalf("new snapshots must carry evaluator contract and build metadata: %+v", first)
+	}
 	tampered := first
 	tampered.EvaluationSnapshot = json.RawMessage(`{"evaluation":{"status":"REJECTED"}}`)
 	if VerifyIntegrity(tampered) != "BROKEN" {
 		t.Fatal("tampered evaluation snapshot must fail integrity verification")
+	}
+	tamperedIdentity := first
+	tamperedIdentity.EvaluatorContractSHA256 = strings.Repeat("f", 64)
+	if VerifyIntegrity(tamperedIdentity) != "BROKEN" {
+		t.Fatal("tampered evaluator contract identity must fail snapshot integrity verification")
 	}
 	if first.InputSHA256 != second.InputSHA256 || first.SnapshotSHA256 != second.SnapshotSHA256 {
 		t.Fatalf("same versioned input must produce stable hashes: first=%+v second=%+v", first, second)
@@ -506,6 +522,98 @@ func TestReevaluateAcceptsLegacySequentialReadSnapshotV2(t *testing.T) {
 	if err != nil { t.Fatalf("legacy v2 snapshot should remain re-evaluable: %v", err) }
 	if result.IntegrityStatus != "VERIFIED" || result.EvaluationStatus != "INCONCLUSIVE" {
 		t.Fatalf("unexpected v2 re-evaluation result: %+v", result)
+	}
+}
+
+func rehashSnapshotForTest(item Snapshot) Snapshot {
+	material, err := json.Marshal(snapshotHashMaterial{
+		SchemaVersion: item.SchemaVersion,
+		InvestigationID: item.InvestigationID,
+		CaseID: item.CaseID,
+		ManifestVersion: item.ManifestVersion,
+		ManifestSHA256: item.ManifestSHA256,
+		EvaluatorVersion: item.EvaluatorVersion,
+		EvaluatorContractSHA256: item.EvaluatorContractSHA256,
+		EvaluatorImplementationRevision: item.EvaluatorImplementationRevision,
+		EvaluatorManifestCatalogSHA256: item.EvaluatorManifestCatalogSHA256,
+		EvaluatorSourceRevision: item.EvaluatorSourceRevision,
+		EvaluatorSourceDirty: item.EvaluatorSourceDirty,
+		EvaluatorGoVersion: item.EvaluatorGoVersion,
+		EvaluatorPlatform: item.EvaluatorPlatform,
+		EvaluationStatus: item.EvaluationStatus,
+		InputSHA256: item.InputSHA256,
+		EvaluationSnapshot: item.EvaluationSnapshot,
+		AssessmentRevisions: item.AssessmentRevisions,
+		EvidenceFingerprints: item.EvidenceFingerprints,
+		ActorSubject: item.ActorSubject,
+		RequestID: item.RequestID,
+	})
+	if err != nil { panic(err) }
+	sum := sha256.Sum256(material)
+	item.SnapshotSHA256 = hex.EncodeToString(sum[:])
+	return item
+}
+
+func TestRegisterEvaluatorContractAndRejectUnpinnedHistoricalSnapshots(t *testing.T) {
+	store := &fakeRepository{}
+	service := NewService(store)
+	if err := service.RegisterEvaluatorContract(context.Background()); err != nil {
+		t.Fatalf("register evaluator contract: %v", err)
+	}
+	identity, err := service.EvaluatorIdentity()
+	if err != nil { t.Fatal(err) }
+	if len(store.registeredContracts) != 1 ||
+		store.registeredContracts[0].SHA256 != identity.Contract.SHA256 {
+		t.Fatalf("service did not register the exact active evaluator contract: %+v", store.registeredContracts)
+	}
+
+	snapshot, err := service.Create(context.Background(), validReevaluableCreateInput(t, "legacy-unpinned-case"))
+	if err != nil { t.Fatal(err) }
+	legacy := snapshot
+	legacy.EvaluatorContractSHA256 = ""
+	legacy.EvaluatorImplementationRevision = ""
+	legacy.EvaluatorManifestCatalogSHA256 = ""
+	legacy.EvaluatorSourceRevision = ""
+	legacy.EvaluatorSourceDirty = ""
+	legacy.EvaluatorGoVersion = ""
+	legacy.EvaluatorPlatform = ""
+	legacy = rehashSnapshotForTest(legacy)
+	store.item = legacy
+	if VerifyIntegrity(legacy) != "VERIFIED" {
+		t.Fatal("legacy snapshots without a contract digest must remain readable and integrity-verifiable")
+	}
+	_, err = service.Reevaluate(context.Background(), ReevaluateInput{
+		InvestigationID: testInvestigationID,
+		SnapshotID: snapshot.ID,
+		Reason: "Attempt to replay a legacy snapshot without a pinned evaluator contract.",
+		ActorSubject: "reviewer",
+	})
+	if err != ErrEvaluatorIdentityUnavailable {
+		t.Fatalf("legacy unpinned snapshot must fail closed, got %v", err)
+	}
+}
+
+func TestReevaluateRejectsDifferentEvaluatorContract(t *testing.T) {
+	store := &fakeRepository{}
+	service := NewService(store)
+	snapshot, err := service.Create(context.Background(), validReevaluableCreateInput(t, "contract-mismatch-case"))
+	if err != nil { t.Fatal(err) }
+
+	changed := snapshot
+	changed.EvaluatorContractSHA256 = strings.Repeat("f", 64)
+	changed = rehashSnapshotForTest(changed)
+	store.item = changed
+	if VerifyIntegrity(changed) != "VERIFIED" {
+		t.Fatal("a self-consistent snapshot with another contract digest should remain internally valid")
+	}
+	_, err = service.Reevaluate(context.Background(), ReevaluateInput{
+		InvestigationID: testInvestigationID,
+		SnapshotID: snapshot.ID,
+		Reason: "Refuse replay under a different evaluator semantic contract.",
+		ActorSubject: "reviewer",
+	})
+	if err != ErrEvaluatorUnavailable {
+		t.Fatalf("expected evaluator contract mismatch to be rejected, got %v", err)
 	}
 }
 
