@@ -148,7 +148,20 @@ func main() {
 		goldenCaseAssessmentService = goldenassessment.NewService(
 			postgres.NewGoldenCaseAssessmentRepository(pool), investigationService, goldenCaseCatalog,
 		)
-		goldenCaseSnapshotService = goldensnapshot.NewService(postgres.NewGoldenCaseEvaluationSnapshotRepository(pool))
+		evaluatorIdentity, identityErr := goldenCaseCatalog.EvaluatorIdentity()
+		if identityErr != nil {
+			logger.Error("derive golden-case evaluator identity", "error", identityErr)
+			os.Exit(1)
+		}
+		goldenCaseSnapshotRepository := postgres.NewGoldenCaseEvaluationSnapshotRepository(pool)
+		goldenCaseSnapshotService = goldensnapshot.NewServiceWithIdentity(goldenCaseSnapshotRepository, evaluatorIdentity)
+		identityCtx, identityCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		if err := goldenCaseSnapshotService.RegisterEvaluatorContract(identityCtx); err != nil {
+			identityCancel()
+			logger.Error("register immutable golden-case evaluator contract", "error", err)
+			os.Exit(1)
+		}
+		identityCancel()
 		evidenceLifecycleService = evidencelifecycle.NewService(postgres.NewEvidenceLifecycleRepository(pool))
 		claimService = claimapp.NewService(postgres.NewClaimRepository(pool))
 		negativeKnowledgeService = negativeknowledge.NewService(postgres.NewNegativeKnowledgeRepository(pool))
