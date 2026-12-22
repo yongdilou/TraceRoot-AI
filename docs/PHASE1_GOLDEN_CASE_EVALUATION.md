@@ -140,3 +140,14 @@ evidence record's current metadata. Evidence that has since become stale, expire
 does not retain an effective PASS merely because the assessment was PASS when recorded.
 The actor field identifies an authenticated principal; it does not assert that the principal
 is a human. A PASS remains an assessment rather than a root-cause or business-truth verdict.
+
+
+### Human-review workspace
+
+The Investigation workspace now conditionally renders a golden-case assessment panel only
+when the runtime capability `append_only_golden_case_check_assessments` is advertised.
+Reviewers can select a manifest/check ID, record PASS/FAIL/UNKNOWN/BLOCKED with rationale
+and optional typed evidence, inspect the latest revision and create a correction. API calls
+reuse the application's authenticated request helper; the panel never handles or persists
+the bearer token and never accepts an actor subject from the browser. The server remains the
+authority for manifest validation, evidence project scope, lifecycle and revision ordering.

@@ -132,3 +132,9 @@ changes investigation/Claim state. Missing case-check observations remain UNKNOW
 test marked PASS is not promoted into a case-check PASS. Runtime anchors remain declarations,
 not verified deployment identity. Current dossier omissions (source locator/version and
 observability coverage) are surfaced as limitations rather than fabricated.
+
+
+The Investigation workspace also exposes the human-review panel when the API capability
+is enabled. It records and reads latest check assessments through the authenticated API
+request helper; it does not store bearer tokens in the component or accept client-supplied
+actor identities. Reviewers can correct an assessment by creating a new superseding revision.
