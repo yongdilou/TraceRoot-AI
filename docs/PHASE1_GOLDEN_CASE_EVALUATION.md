@@ -170,3 +170,18 @@ or external source-authenticity guarantee.
 The snapshot adapter reads its contributing services sequentially; it does not claim a single
 cross-service repeatable-read point in time. Independently verified runtime/build provenance,
 explicit observability coverage and independently reviewed historical replay remain open.
+
+### Snapshot history comparison workspace
+
+The Investigation review panel now allows an operator to compare one captured snapshot
+with the latest snapshot for the same case. The comparison reports:
+
+- evaluation-status and input-fingerprint changes;
+- manifest digest/version and evaluator-version changes;
+- added, removed or changed case-check assessment references (revision/status);
+- added, removed or changed evidence fingerprints (content hash, source version, lifecycle
+  status and taint labels).
+
+The comparison is a metadata diff between two immutable captures. It does not re-run the
+evaluator, infer why a value changed, determine root cause or assert that the later snapshot
+is more correct. Both snapshots are loaded through the existing project-scoped detail API.
