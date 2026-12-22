@@ -25,6 +25,7 @@ var (
 	ErrEvaluatorUnavailable = errors.New("the snapshot evaluator version is not available for re-evaluation")
 	ErrSnapshotInputInvalid = errors.New("golden-case evaluation snapshot does not contain a valid historical evaluator input")
 	ErrEvaluatorIdentityUnavailable = errors.New("the snapshot has no verifiable evaluator contract identity")
+	ErrEvaluatorContractConflict = errors.New("the evaluator contract registry contains conflicting identity material")
 	uuidPattern = regexp.MustCompile(`^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$`)
 	subjectPattern = regexp.MustCompile(`^[^\r\n\x00]{1,256}$`)
 	hashPattern = regexp.MustCompile(`^[a-fA-F0-9]{64}$`)
