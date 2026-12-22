@@ -134,6 +134,7 @@ const canInvestigationEvents=computed(()=>capabilities.value?.implemented.includ
 const canHypothesisTests=computed(()=>capabilities.value?.implemented.includes("hypothesis_test_lifecycle")??false);
 const canDossier=computed(()=>capabilities.value?.implemented.includes("investigation_evidence_dossier_read")??false);
 const canGoldenCaseAssessments=computed(()=>capabilities.value?.implemented.includes("append_only_golden_case_check_assessments")??false);
+const canGoldenCaseSnapshots=computed(()=>capabilities.value?.implemented.includes("immutable_golden_case_evaluation_snapshots")??false);
 const canNegativeKnowledge=computed(()=>capabilities.value?.implemented.includes("negative_knowledge_registry")??false);
 const canEvidenceGraph=computed(()=>capabilities.value?.implemented.includes("evidence_conflict_graph_read")??false);
 const canProject=computed(()=>capabilities.value?.implemented.includes("project_registry_crud")??false);
@@ -879,7 +880,7 @@ VITE_OIDC_SCOPE=openid profile</pre>
      <p>Hypothesis test lifecycle is not enabled by the current API configuration.</p>
     </div>
     <InvestigationDossier v-if="createdInvestigation&&canDossier" :key="createdInvestigation.id" :investigation-id="createdInvestigation.id" />
-    <GoldenCaseAssessmentPanel v-if="createdInvestigation&&canGoldenCaseAssessments" :key="createdInvestigation.id+'-golden-assessments'" :investigation-id="createdInvestigation.id" :request="request" />
+    <GoldenCaseAssessmentPanel v-if="createdInvestigation&&canGoldenCaseAssessments" :key="createdInvestigation.id+'-golden-assessments'" :investigation-id="createdInvestigation.id" :request="request" :snapshots-enabled="canGoldenCaseSnapshots" />
    </article>
    <article v-else class="panel muted-panel"><p>Investigation intake is unavailable until the database is configured.</p></article>
   </section>
