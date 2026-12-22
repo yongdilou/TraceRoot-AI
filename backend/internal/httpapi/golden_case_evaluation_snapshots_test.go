@@ -209,6 +209,19 @@ func TestGoldenCaseSnapshotRoutesCreateListAndVerifyReadback(t *testing.T) {
 		t.Fatal("snapshot did not preserve its JSON input/result documents")
 	}
 
+	var captureMetadata struct {
+		CaptureStartedAt time.Time `json:"capture_started_at"`
+		CaptureCompletedAt time.Time `json:"capture_completed_at"`
+		ConsistencyModel string `json:"consistency_model"`
+	}
+	if err := json.Unmarshal(detailPayload.InputSnapshot, &captureMetadata); err != nil {
+		t.Fatal(err)
+	}
+	if captureMetadata.CaptureStartedAt.IsZero() || captureMetadata.CaptureCompletedAt.Before(captureMetadata.CaptureStartedAt) ||
+		captureMetadata.ConsistencyModel != goldensnapshot.SnapshotConsistencyModelSequentialReads {
+		t.Fatalf("snapshot capture window/consistency metadata is invalid: %+v", captureMetadata)
+	}
+
 	reason := `Recheck the captured report with the evaluator pinned to the historical snapshot.`
 	replayed := httptest.NewRecorder()
 	replayRequest := httptest.NewRequest(http.MethodPost,
