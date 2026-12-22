@@ -12,6 +12,9 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/authn"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/goldenassessment"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/goldencase"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/investigation"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/project"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/projectaccess"
 )
@@ -380,5 +383,91 @@ func TestUnexpectedAuthenticatorErrorsFailAsUnavailableNotUnauthenticated(t *tes
 
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("unexpected authenticator error should return 503, got %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
+
+// TestGoldenCaseAssessmentRoutesEnforceProjectReadAndWriteRoles exercises the
+// actual API router so a future route-registration change cannot silently
+// bypass the shared project authorization middleware.
+func TestGoldenCaseAssessmentRoutesEnforceProjectReadAndWriteRoles(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	const investigationID = "a1a18888-122b-4c91-b2c5-7e4f2e7f4c11"
+
+	investigationStore := &fakeLifecycleRepository{}
+	investigationStore.item = investigation.Investigation{
+		ID: investigationID,
+		ProjectID: authzTestProjectID,
+		Title: "Invoice mismatch",
+		ProblemStatement: "Persisted amount differs from submitted amount.",
+	}
+	catalog, err := goldencase.LoadCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	assessmentStore := &fakeGoldenCaseAssessmentRepository{}
+	assessmentService := goldenassessment.NewService(
+		assessmentStore,
+		investigation.NewService(investigationStore),
+		catalog,
+	)
+	access := &testProjectAccessStore{
+		roles: map[string]string{
+			authzTestProjectID + "|viewer-1": "VIEWER",
+			authzTestProjectID + "|investigator-1": "INVESTIGATOR",
+		},
+		resolved: map[string]string{
+			"investigation|" + investigationID: authzTestProjectID,
+		},
+	}
+	newRouter := func(subject string) *gin.Engine {
+		return NewRouter(Dependencies{
+			Authenticator: subjectTestAuthenticator{subject: subject},
+			ProjectAccess: access,
+			GoldenCaseAssessmentService: assessmentService,
+		})
+	}
+	assessmentURL := "/api/v1/investigations/" + investigationID + "/golden-case-check-assessments"
+
+	viewerRead := httptest.NewRecorder()
+	viewerReadReq := httptest.NewRequest(
+		http.MethodGet,
+		assessmentURL+"?case_id=invoice-amount-recalculation",
+		nil,
+	)
+	viewerReadReq.Header.Set("Authorization", "Bearer valid-test-token")
+	newRouter("viewer-1").ServeHTTP(viewerRead, viewerReadReq)
+	if viewerRead.Code != http.StatusOK {
+		t.Fatalf("project viewer should read assessments, got %d: %s", viewerRead.Code, viewerRead.Body.String())
+	}
+
+	body := `{"case_id":"invoice-amount-recalculation","check_id":"currency_minor_units","status":"PASS","rationale":"Currency scale and minor-unit conversion were checked against the source snapshot.","evidence":[{"evidence_id":"c3c38888-122b-4c91-b2c5-7e4f2e7f4c33","relation_type":"SUPPORTS","rationale":"This pinned source snapshot supports the currency conversion check."}]}`
+	viewerWrite := httptest.NewRecorder()
+	viewerWriteReq := httptest.NewRequest(http.MethodPost, assessmentURL, strings.NewReader(body))
+	viewerWriteReq.Header.Set("Authorization", "Bearer valid-test-token")
+	newRouter("viewer-1").ServeHTTP(viewerWrite, viewerWriteReq)
+	if viewerWrite.Code != http.StatusForbidden {
+		t.Fatalf("project viewer must not record assessments, got %d: %s", viewerWrite.Code, viewerWrite.Body.String())
+	}
+	if assessmentStore.recordCalls != 0 {
+		t.Fatal("viewer write must be denied before assessment persistence")
+	}
+
+	investigatorWrite := httptest.NewRecorder()
+	investigatorWriteReq := httptest.NewRequest(http.MethodPost, assessmentURL, strings.NewReader(body))
+	investigatorWriteReq.Header.Set("Authorization", "Bearer valid-test-token")
+	investigatorWriteReq.Header.Set("X-Request-ID", "golden-case-authz-1")
+	newRouter("investigator-1").ServeHTTP(investigatorWrite, investigatorWriteReq)
+	if investigatorWrite.Code != http.StatusCreated {
+		t.Fatalf("project investigator should record assessments, got %d: %s", investigatorWrite.Code, investigatorWrite.Body.String())
+	}
+	if assessmentStore.recordCalls != 1 || len(assessmentStore.items) != 1 {
+		t.Fatalf("investigator write was not persisted exactly once: %+v", assessmentStore)
+	}
+	if assessmentStore.items[0].ActorSubject != "investigator-1" {
+		t.Fatalf("actor must come from the authenticated principal, got %q", assessmentStore.items[0].ActorSubject)
+	}
+	if assessmentStore.items[0].RequestID != "golden-case-authz-1" {
+		t.Fatalf("request correlation was not preserved: %q", assessmentStore.items[0].RequestID)
 	}
 }
