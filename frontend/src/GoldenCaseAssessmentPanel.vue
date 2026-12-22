@@ -314,8 +314,9 @@ watch(caseID,async()=>{items.value=[];snapshotItems.value=[];selectedSnapshot.va
      <div class="snapshot-heading"><strong>Historical re-evaluations · {{reevaluationItems.length}}</strong><button type="button" class="secondary-button" :disabled="reevaluationLoading" @click="loadReevaluations(selectedSnapshot.id)">{{reevaluationLoading?"Loading…":"Refresh history"}}</button></div>
      <p v-if="reevaluationError" class="message error" role="alert">{{reevaluationError}}</p>
      <article v-for="item in reevaluationItems" :key="item.id" class="snapshot-reevaluation-row">
-      <div class="dossier-row"><strong>{{item.evaluation_status}}</strong><span class="tag" :class="{enabled:item.integrity_status==='VERIFIED',warning:item.integrity_status==='BROKEN'}">{{item.integrity_status}}</span></div>
+      <div class="dossier-row"><strong>{{item.evaluation_status}}</strong><span class="tag" :class="{enabled:item.integrity_status==='VERIFIED',warning:item.integrity_status==='BROKEN'}">{{item.integrity_status}}</span><span class="tag" :class="{enabled:item.evaluation_status===selectedSnapshot.evaluation_status,warning:item.evaluation_status!==selectedSnapshot.evaluation_status}">{{item.evaluation_status===selectedSnapshot.evaluation_status?"SAME AS SOURCE STATUS":"STATUS CHANGED"}}</span></div>
       <small>{{item.id}} · {{new Date(item.created_at).toLocaleString()}} · {{item.evaluator_version}}</small>
+      <small>Checks · {{item.evaluation_result.passed_checks}} / {{item.evaluation_result.required_checks}} passed</small>
       <small>Source snapshot SHA-256 · {{item.source_snapshot_sha256}}</small>
       <small>Result SHA-256 · {{item.result_sha256}}</small>
       <p>{{item.reason}}</p>
