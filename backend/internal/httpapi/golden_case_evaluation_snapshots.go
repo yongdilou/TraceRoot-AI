@@ -75,13 +75,40 @@ func registerGoldenCaseEvaluationSnapshotRoutes(
 			return
 		}
 		captureStartedAt := time.Now().UTC()
-		derived, err := deriveGoldenCaseSnapshot(c.Request.Context(), strings.TrimSpace(c.Param("id")), strings.TrimSpace(request.CaseID),
+		firstPass, err := deriveGoldenCaseSnapshot(c.Request.Context(), strings.TrimSpace(c.Param("id")), strings.TrimSpace(request.CaseID),
 			service, runner, claims, assessments, catalog)
 		if err != nil {
 			writeGoldenCaseSnapshotDerivationError(c, err)
 			return
 		}
-		inputSnapshot, assessmentRefs, evidenceRefs, err := buildGoldenCaseSnapshotInput(derived, captureStartedAt)
+		verificationPassStartedAt := time.Now().UTC()
+		verificationPass, err := deriveGoldenCaseSnapshot(c.Request.Context(), strings.TrimSpace(c.Param("id")), strings.TrimSpace(request.CaseID),
+			service, runner, claims, assessments, catalog)
+		verificationPassCompletedAt := time.Now().UTC()
+		if err != nil {
+			writeGoldenCaseSnapshotDerivationError(c, err)
+			return
+		}
+		readSetSHA256, verificationReadSetSHA256, matched, err := verifyGoldenCaseSnapshotReadSets(firstPass, verificationPass)
+		if err != nil {
+			c.JSON(http.StatusUnprocessableEntity, gin.H{"error": gin.H{
+				"code": "GOLDEN_CASE_SNAPSHOT_READ_SET_ENCODING_FAILED",
+				"message": "The source read set could not be fingerprinted safely.",
+			}})
+			return
+		}
+		if !matched {
+			c.Header("Cache-Control", "no-store")
+			c.JSON(http.StatusConflict, gin.H{"error": gin.H{
+				"code": "GOLDEN_CASE_SNAPSHOT_SOURCE_CHANGED_DURING_CAPTURE",
+				"message": "Source records changed between the two read passes. No snapshot was recorded; retry after the investigation data is stable.",
+			}})
+			return
+		}
+		derived := verificationPass
+		inputSnapshot, assessmentRefs, evidenceRefs, err := buildGoldenCaseSnapshotInput(
+			derived, captureStartedAt, verificationPassStartedAt, verificationPassCompletedAt,
+			readSetSHA256, verificationReadSetSHA256)
 		if err != nil {
 			c.JSON(http.StatusUnprocessableEntity, gin.H{"error": gin.H{
 				"code": "GOLDEN_CASE_SNAPSHOT_ENCODING_FAILED",
@@ -313,7 +340,51 @@ func deriveGoldenCaseSnapshot(
 	}, nil
 }
 
-func buildGoldenCaseSnapshotInput(derived goldenCaseSnapshotDerivation, captureStartedAt time.Time) (json.RawMessage, []goldensnapshot.AssessmentRevision, []goldensnapshot.EvidenceFingerprint, error) {
+func goldenCaseSnapshotReadSetSHA256(derived goldenCaseSnapshotDerivation) (string, error) {
+	assessments := append([]goldenassessment.Assessment{}, derived.assessments...)
+	sort.Slice(assessments, func(i, j int) bool { return assessments[i].ID < assessments[j].ID })
+	claims := append([]claimapp.Claim{}, derived.claims...)
+	sort.Slice(claims, func(i, j int) bool { return claims[i].ID < claims[j].ID })
+	conflicts := append([]claimapp.Conflict{}, derived.conflicts...)
+	sort.Slice(conflicts, func(i, j int) bool { return conflicts[i].ID < conflicts[j].ID })
+	warnings := append([]string{}, derived.warnings...)
+	sort.Strings(warnings)
+	material := struct {
+		Investigation investigation.Investigation `json:"investigation"`
+		Manifest goldencase.Manifest `json:"manifest"`
+		Report goldencase.Report `json:"report"`
+		Assessments []goldenassessment.Assessment `json:"assessments"`
+		Claims []claimapp.Claim `json:"claims"`
+		Conflicts []claimapp.Conflict `json:"conflicts"`
+		Warnings []string `json:"warnings"`
+	}{
+		Investigation: derived.investigation,
+		Manifest: derived.manifest,
+		Report: derived.report,
+		Assessments: assessments,
+		Claims: claims,
+		Conflicts: conflicts,
+		Warnings: warnings,
+	}
+	encoded, err := json.Marshal(material)
+	if err != nil { return "", err }
+	sum := sha256.Sum256(encoded)
+	return hex.EncodeToString(sum[:]), nil
+}
+
+func verifyGoldenCaseSnapshotReadSets(first, second goldenCaseSnapshotDerivation) (string, string, bool, error) {
+	firstDigest, err := goldenCaseSnapshotReadSetSHA256(first)
+	if err != nil { return "", "", false, err }
+	secondDigest, err := goldenCaseSnapshotReadSetSHA256(second)
+	if err != nil { return "", "", false, err }
+	return firstDigest, secondDigest, firstDigest == secondDigest, nil
+}
+
+func buildGoldenCaseSnapshotInput(
+	derived goldenCaseSnapshotDerivation,
+	captureStartedAt, verificationPassStartedAt, verificationPassCompletedAt time.Time,
+	readSetSHA256, verificationReadSetSHA256 string,
+) (json.RawMessage, []goldensnapshot.AssessmentRevision, []goldensnapshot.EvidenceFingerprint, error) {
 	assessmentRefs := make([]goldensnapshot.AssessmentRevision, 0, len(derived.assessments))
 	for _, item := range derived.assessments {
 		assessmentRefs = append(assessmentRefs, goldensnapshot.AssessmentRevision{
@@ -331,8 +402,15 @@ func buildGoldenCaseSnapshotInput(derived goldenCaseSnapshotDerivation, captureS
 	}
 	type claimReference struct { ClaimID string `json:"claim_id"`; Revision int `json:"revision"` }
 	type conflictReference struct { ConflictID string `json:"conflict_id"`; Status string `json:"status"` }
-	captureCompletedAt := time.Now().UTC()
-	if captureStartedAt.IsZero() || captureCompletedAt.Before(captureStartedAt) {
+	captureCompletedAt := verificationPassCompletedAt
+	if captureStartedAt.IsZero() || verificationPassStartedAt.Before(captureStartedAt) ||
+		verificationPassCompletedAt.Before(verificationPassStartedAt) ||
+		captureCompletedAt.Before(captureStartedAt) || readSetSHA256 == "" ||
+		verificationReadSetSHA256 == "" || readSetSHA256 != verificationReadSetSHA256 ||
+		len(readSetSHA256) != 64 {
+		return nil, nil, nil, goldensnapshot.ErrInvalidInput
+	}
+	if _, err := hex.DecodeString(readSetSHA256); err != nil {
 		return nil, nil, nil, goldensnapshot.ErrInvalidInput
 	}
 	claimRefs := make([]claimReference, 0, len(derived.claims))
@@ -346,7 +424,12 @@ func buildGoldenCaseSnapshotInput(derived goldenCaseSnapshotDerivation, captureS
 		SchemaVersion string `json:"schema_version"`
 		CaptureStartedAt time.Time `json:"capture_started_at"`
 		CaptureCompletedAt time.Time `json:"capture_completed_at"`
+		VerificationPassStartedAt time.Time `json:"verification_pass_started_at"`
+		VerificationPassCompletedAt time.Time `json:"verification_pass_completed_at"`
 		ConsistencyModel string `json:"consistency_model"`
+		ConsistencyStatus string `json:"consistency_status"`
+		ReadSetSHA256 string `json:"read_set_sha256"`
+		VerificationReadSetSHA256 string `json:"verification_read_set_sha256"`
 		Investigation investigation.Investigation `json:"investigation"`
 		Manifest goldencase.Manifest `json:"manifest"`
 		Report goldencase.Report `json:"report"`
@@ -359,7 +442,12 @@ func buildGoldenCaseSnapshotInput(derived goldenCaseSnapshotDerivation, captureS
 		SchemaVersion: goldensnapshot.SnapshotInputSchemaVersion,
 		CaptureStartedAt: captureStartedAt,
 		CaptureCompletedAt: captureCompletedAt,
-		ConsistencyModel: goldensnapshot.SnapshotConsistencyModelSequentialReads,
+		VerificationPassStartedAt: verificationPassStartedAt,
+		VerificationPassCompletedAt: verificationPassCompletedAt,
+		ConsistencyModel: goldensnapshot.SnapshotConsistencyModelDoubleCollect,
+		ConsistencyStatus: goldensnapshot.SnapshotConsistencyStatusMatchedTwoPasses,
+		ReadSetSHA256: readSetSHA256,
+		VerificationReadSetSHA256: verificationReadSetSHA256,
 		Investigation: derived.investigation,
 		Manifest: derived.manifest,
 		Report: derived.report,
