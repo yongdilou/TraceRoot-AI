@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"time"
 
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/goldencase"
 	"regexp"
@@ -308,17 +307,20 @@ func (s *Service) Reevaluate(ctx context.Context, input ReevaluateInput) (Reeval
 	if snapshot.IntegrityStatus != "VERIFIED" { return Reevaluation{}, ErrSnapshotIntegrity }
 	if snapshot.EvaluatorVersion != EvaluatorVersion { return Reevaluation{}, ErrEvaluatorUnavailable }
 
-	var captured historicalSnapshotInput
-	decoder := json.NewDecoder(bytes.NewReader(snapshot.InputSnapshot))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&captured); err != nil {
+	var capturedFields map[string]json.RawMessage
+	if err := json.Unmarshal(snapshot.InputSnapshot, &capturedFields); err != nil || capturedFields == nil {
 		return Reevaluation{}, ErrSnapshotInputInvalid
 	}
-	if err := decoder.Decode(new(any)); err != io.EOF {
+	var inputSchemaVersion string
+	if json.Unmarshal(capturedFields["schema_version"], &inputSchemaVersion) != nil ||
+		inputSchemaVersion != SnapshotInputSchemaVersion ||
+		len(capturedFields["manifest"]) == 0 || len(capturedFields["report"]) == 0 {
 		return Reevaluation{}, ErrSnapshotInputInvalid
 	}
-	if captured.SchemaVersion != SnapshotInputSchemaVersion || len(captured.Manifest) == 0 || len(captured.Report) == 0 {
-		return Reevaluation{}, ErrSnapshotInputInvalid
+	captured := historicalSnapshotInput{
+		SchemaVersion: inputSchemaVersion,
+		Manifest: capturedFields["manifest"],
+		Report: capturedFields["report"],
 	}
 
 	var manifest goldencase.Manifest
