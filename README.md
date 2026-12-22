@@ -46,7 +46,7 @@ For an authenticated workspace, configure the public `VITE_OIDC_*` settings in `
 
 ## Optional read-only Git mirror
 
-Set `GIT_MIRROR_HOST_PATH` to a host directory containing one mirror folder per registered repository UUID. Mount it read-only through Compose. Set `GIT_MIRROR_ROOT=/var/lib/traceroot/git-mirrors` to enable the code reader. No clone/fetch endpoint is exposed; mirror ingestion remains a separate operator-controlled process. For an existing PostgreSQL volume, apply all migrations that were introduced after that volume was created, in filename order (including migrations 008 through 015 and the current Phase 1.2 migration 022 where not already applied). New Compose volumes load all migration SQL files during initialization. Migration 007 adds the event ledger, hypothesis/evidence relations and project-scoped composite foreign keys; investigation creation now depends on this migration being present.
+Set `GIT_MIRROR_HOST_PATH` to a host directory containing one mirror folder per registered repository UUID. Mount it read-only through Compose. Set `GIT_MIRROR_ROOT=/var/lib/traceroot/git-mirrors` to enable the code reader. No clone/fetch endpoint is exposed; mirror ingestion remains a separate operator-controlled process. For an existing PostgreSQL volume, apply all migrations that were introduced after that volume was created, in filename order (including migrations 008 through 015, Phase 1.2 migration 022 and Phase 1.4 migration 023 where not already applied). New Compose volumes load all migration SQL files during initialization. Migration 007 adds the event ledger, hypothesis/evidence relations and project-scoped composite foreign keys; investigation creation now depends on this migration being present.
 
 ## Documentation
 
