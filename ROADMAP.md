@@ -156,3 +156,14 @@ historical incidents, not ground truth, and not evidence that either case is sol
 - [x] Feed latest case-check assessments and current evidence lifecycle/provenance into the evaluator preview.
 - [x] Persist append-only, authenticated-principal-attributed case-check assessments with typed evidence references and latest-revision correction chains.
 - [ ] Extend evidence dossier records with canonical source locator and source version, then connect trusted runtime/build attestation and observability coverage providers.
+
+### Phase 1.4 — Golden Case evaluation snapshots
+
+- [x] Persist server-derived evaluation snapshots with manifest/evaluator identity and SHA-256 input/result fingerprints.
+- [x] Capture assessment revision IDs and evidence IDs/content hashes/source versions/lifecycle/taint metadata used by the evaluation.
+- [x] Commit snapshot rows and Investigation hash-chain events atomically; reject snapshot UPDATE/DELETE.
+- [x] Add bounded snapshot list/detail endpoints with integrity re-verification.
+- [ ] Add a human-facing snapshot history/diff workspace and controlled re-evaluation against a selected historical snapshot.
+- [ ] Provide a cross-service consistent read boundary or explicit source revision tokens before describing snapshots as a globally atomic point-in-time.
+
+Snapshot hashes are tamper-evident consistency metadata only. They are not signatures, source authenticity attestations or root-cause confirmation. The current adapter records exactly the data returned by its sequential reads and makes that limitation explicit.
