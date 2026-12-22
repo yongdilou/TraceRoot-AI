@@ -170,3 +170,14 @@ historical incidents, not ground truth, and not evidence that either case is sol
 - [ ] Provide a cross-service consistent read boundary or explicit source revision tokens before describing snapshots as a globally atomic point-in-time.
 
 Snapshot hashes are tamper-evident consistency metadata only. They are not signatures, source authenticity attestations or root-cause confirmation. The current adapter records exactly the data returned by its sequential reads and makes that limitation explicit.
+
+
+### Phase 1.5 — evaluator semantic-contract identity
+
+- [x] Derive a deterministic evaluator contract fingerprint from evaluator version, manually maintained implementation revision, schema versions and the embedded manifest-catalog digest.
+- [x] Register evaluator contract descriptors in an immutable PostgreSQL registry during API startup.
+- [x] Bind the evaluator contract fingerprint and best-effort Go VCS/build metadata into snapshot and historical re-evaluation hash envelopes.
+- [x] Expose evaluator identity through runtime capabilities and the snapshot review workspace.
+- [x] Reject historical re-evaluation when the source snapshot has no contract fingerprint or the active evaluator contract differs; retain read-only access and internal integrity verification for legacy snapshots.
+- [ ] Add compiled artifact SHA-256, signed build provenance, trusted issuer verification, trust-root rotation and revocation.
+- [ ] Verify that the deployed runtime binary corresponds to the attested build artifact before upgrading runtime identity to verified.
