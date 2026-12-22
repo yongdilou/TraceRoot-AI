@@ -74,13 +74,14 @@ func registerGoldenCaseEvaluationSnapshotRoutes(
 			}})
 			return
 		}
+		captureStartedAt := time.Now().UTC()
 		derived, err := deriveGoldenCaseSnapshot(c.Request.Context(), strings.TrimSpace(c.Param("id")), strings.TrimSpace(request.CaseID),
 			service, runner, claims, assessments, catalog)
 		if err != nil {
 			writeGoldenCaseSnapshotDerivationError(c, err)
 			return
 		}
-		inputSnapshot, assessmentRefs, evidenceRefs, err := buildGoldenCaseSnapshotInput(derived)
+		inputSnapshot, assessmentRefs, evidenceRefs, err := buildGoldenCaseSnapshotInput(derived, captureStartedAt)
 		if err != nil {
 			c.JSON(http.StatusUnprocessableEntity, gin.H{"error": gin.H{
 				"code": "GOLDEN_CASE_SNAPSHOT_ENCODING_FAILED",
@@ -312,7 +313,7 @@ func deriveGoldenCaseSnapshot(
 	}, nil
 }
 
-func buildGoldenCaseSnapshotInput(derived goldenCaseSnapshotDerivation) (json.RawMessage, []goldensnapshot.AssessmentRevision, []goldensnapshot.EvidenceFingerprint, error) {
+func buildGoldenCaseSnapshotInput(derived goldenCaseSnapshotDerivation, captureStartedAt time.Time) (json.RawMessage, []goldensnapshot.AssessmentRevision, []goldensnapshot.EvidenceFingerprint, error) {
 	assessmentRefs := make([]goldensnapshot.AssessmentRevision, 0, len(derived.assessments))
 	for _, item := range derived.assessments {
 		assessmentRefs = append(assessmentRefs, goldensnapshot.AssessmentRevision{
@@ -330,6 +331,10 @@ func buildGoldenCaseSnapshotInput(derived goldenCaseSnapshotDerivation) (json.Ra
 	}
 	type claimReference struct { ClaimID string `json:"claim_id"`; Revision int `json:"revision"` }
 	type conflictReference struct { ConflictID string `json:"conflict_id"`; Status string `json:"status"` }
+	captureCompletedAt := time.Now().UTC()
+	if captureStartedAt.IsZero() || captureCompletedAt.Before(captureStartedAt) {
+		return nil, nil, nil, goldensnapshot.ErrInvalidInput
+	}
 	claimRefs := make([]claimReference, 0, len(derived.claims))
 	for _, item := range derived.claims { claimRefs = append(claimRefs, claimReference{ClaimID:item.ID, Revision:item.Revision}) }
 	sort.Slice(claimRefs, func(i,j int) bool { return claimRefs[i].ClaimID < claimRefs[j].ClaimID })
@@ -339,7 +344,9 @@ func buildGoldenCaseSnapshotInput(derived goldenCaseSnapshotDerivation) (json.Ra
 
 	input := struct {
 		SchemaVersion string `json:"schema_version"`
-		CapturedAt time.Time `json:"captured_at"`
+		CaptureStartedAt time.Time `json:"capture_started_at"`
+		CaptureCompletedAt time.Time `json:"capture_completed_at"`
+		ConsistencyModel string `json:"consistency_model"`
 		Investigation investigation.Investigation `json:"investigation"`
 		Manifest goldencase.Manifest `json:"manifest"`
 		Report goldencase.Report `json:"report"`
@@ -349,8 +356,10 @@ func buildGoldenCaseSnapshotInput(derived goldenCaseSnapshotDerivation) (json.Ra
 		ClaimRevisions []claimReference `json:"claim_revisions"`
 		ConflictReferences []conflictReference `json:"conflict_references"`
 	}{
-		SchemaVersion: "traceroot.golden-case-evaluation-input.v1",
-		CapturedAt: time.Now().UTC(),
+		SchemaVersion: goldensnapshot.SnapshotInputSchemaVersion,
+		CaptureStartedAt: captureStartedAt,
+		CaptureCompletedAt: captureCompletedAt,
+		ConsistencyModel: goldensnapshot.SnapshotConsistencyModelSequentialReads,
 		Investigation: derived.investigation,
 		Manifest: derived.manifest,
 		Report: derived.report,
