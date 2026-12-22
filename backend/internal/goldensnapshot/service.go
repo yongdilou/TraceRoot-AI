@@ -1,12 +1,17 @@
 package goldensnapshot
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"time"
+
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/goldencase"
 	"regexp"
 	"sort"
 	"strings"
@@ -16,6 +21,9 @@ var (
 	ErrUnavailable = errors.New("golden-case snapshot repository is not configured")
 	ErrInvalidInput = errors.New("invalid golden-case evaluation snapshot input")
 	ErrNotFound = errors.New("golden-case evaluation snapshot not found")
+	ErrSnapshotIntegrity = errors.New("golden-case evaluation snapshot integrity verification failed")
+	ErrEvaluatorUnavailable = errors.New("the snapshot evaluator version is not available for re-evaluation")
+	ErrSnapshotInputInvalid = errors.New("golden-case evaluation snapshot does not contain a valid historical evaluator input")
 	uuidPattern = regexp.MustCompile(`^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$`)
 	subjectPattern = regexp.MustCompile(`^[^\r\n\x00]{1,256}$`)
 	hashPattern = regexp.MustCompile(`^[a-fA-F0-9]{64}$`)
@@ -250,4 +258,181 @@ func (s *Service) GetByID(ctx context.Context, investigationID, snapshotID strin
 func jsonObject(raw json.RawMessage) bool {
 	trimmed := strings.TrimSpace(string(raw))
 	return len(trimmed) > 1 && strings.HasPrefix(trimmed, "{") && json.Valid(raw)
+}
+
+
+const SnapshotInputSchemaVersion = "traceroot.golden-case-evaluation-input.v1"
+
+type ReevaluationRepository interface {
+	RecordReevaluation(context.Context, ReevaluationCreateInput) (Reevaluation, error)
+	ListReevaluations(context.Context, string, string, int) ([]Reevaluation, error)
+}
+
+type reevaluationHashMaterial struct {
+	InvestigationID string `json:"investigation_id"`
+	SnapshotID string `json:"snapshot_id"`
+	SourceSnapshotSHA256 string `json:"source_snapshot_sha256"`
+	ManifestSHA256 string `json:"manifest_sha256"`
+	EvaluatorVersion string `json:"evaluator_version"`
+	EvaluationStatus string `json:"evaluation_status"`
+	EvaluationResult json.RawMessage `json:"evaluation_result"`
+	Reason string `json:"reason"`
+	ActorSubject string `json:"actor_subject"`
+	RequestID string `json:"request_id"`
+}
+
+type historicalSnapshotInput struct {
+	SchemaVersion string `json:"schema_version"`
+	Manifest json.RawMessage `json:"manifest"`
+	Report json.RawMessage `json:"report"`
+}
+
+func (s *Service) Reevaluate(ctx context.Context, input ReevaluateInput) (Reevaluation, error) {
+	if !s.Enabled() { return Reevaluation{}, ErrUnavailable }
+	repository, ok := s.repository.(ReevaluationRepository)
+	if !ok { return Reevaluation{}, ErrUnavailable }
+
+	input.InvestigationID = strings.TrimSpace(input.InvestigationID)
+	input.SnapshotID = strings.TrimSpace(input.SnapshotID)
+	input.Reason = strings.TrimSpace(input.Reason)
+	input.ActorSubject = strings.TrimSpace(input.ActorSubject)
+	input.RequestID = strings.TrimSpace(input.RequestID)
+	if !uuidPattern.MatchString(input.InvestigationID) || !uuidPattern.MatchString(input.SnapshotID) ||
+		len(input.Reason) < 10 || len(input.Reason) > 2000 ||
+		!subjectPattern.MatchString(input.ActorSubject) || len(input.RequestID) > 128 {
+		return Reevaluation{}, ErrInvalidInput
+	}
+
+	snapshot, err := s.GetByID(ctx, input.InvestigationID, input.SnapshotID)
+	if err != nil { return Reevaluation{}, err }
+	if snapshot.IntegrityStatus != "VERIFIED" { return Reevaluation{}, ErrSnapshotIntegrity }
+	if snapshot.EvaluatorVersion != EvaluatorVersion { return Reevaluation{}, ErrEvaluatorUnavailable }
+
+	var captured historicalSnapshotInput
+	decoder := json.NewDecoder(bytes.NewReader(snapshot.InputSnapshot))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&captured); err != nil {
+		return Reevaluation{}, ErrSnapshotInputInvalid
+	}
+	if err := decoder.Decode(new(any)); err != io.EOF {
+		return Reevaluation{}, ErrSnapshotInputInvalid
+	}
+	if captured.SchemaVersion != SnapshotInputSchemaVersion || len(captured.Manifest) == 0 || len(captured.Report) == 0 {
+		return Reevaluation{}, ErrSnapshotInputInvalid
+	}
+
+	var manifest goldencase.Manifest
+	manifestDecoder := json.NewDecoder(bytes.NewReader(captured.Manifest))
+	manifestDecoder.DisallowUnknownFields()
+	if err := manifestDecoder.Decode(&manifest); err != nil {
+		return Reevaluation{}, ErrSnapshotInputInvalid
+	}
+	if err := manifestDecoder.Decode(new(any)); err != io.EOF {
+		return Reevaluation{}, ErrSnapshotInputInvalid
+	}
+	manifestSum := sha256.Sum256(captured.Manifest)
+	manifestDigest := hex.EncodeToString(manifestSum[:])
+	if manifestDigest != snapshot.ManifestSHA256 ||
+		manifest.SchemaVersion != snapshot.ManifestVersion ||
+		manifest.ID != snapshot.CaseID ||
+		manifest.SchemaVersion != goldencase.ManifestSchemaVersion {
+		return Reevaluation{}, ErrSnapshotInputInvalid
+	}
+
+	var report goldencase.Report
+	reportDecoder := json.NewDecoder(bytes.NewReader(captured.Report))
+	reportDecoder.DisallowUnknownFields()
+	if err := reportDecoder.Decode(&report); err != nil {
+		return Reevaluation{}, ErrSnapshotInputInvalid
+	}
+	if err := reportDecoder.Decode(new(any)); err != io.EOF || report.CaseID != snapshot.CaseID {
+		return Reevaluation{}, ErrSnapshotInputInvalid
+	}
+
+	catalog, err := goldencase.NewCatalogFromManifests(manifest)
+	if err != nil { return Reevaluation{}, fmt.Errorf("%w: %v", ErrSnapshotInputInvalid, err) }
+	evaluation, err := catalog.Evaluate(report)
+	if err != nil { return Reevaluation{}, fmt.Errorf("%w: %v", ErrSnapshotInputInvalid, err) }
+	evaluationBytes, err := json.Marshal(evaluation)
+	if err != nil { return Reevaluation{}, fmt.Errorf("encode historical re-evaluation result: %w", err) }
+
+	material, err := json.Marshal(reevaluationHashMaterial{
+		InvestigationID: snapshot.InvestigationID,
+		SnapshotID: snapshot.ID,
+		SourceSnapshotSHA256: snapshot.SnapshotSHA256,
+		ManifestSHA256: snapshot.ManifestSHA256,
+		EvaluatorVersion: EvaluatorVersion,
+		EvaluationStatus: string(evaluation.Status),
+		EvaluationResult: evaluationBytes,
+		Reason: input.Reason,
+		ActorSubject: input.ActorSubject,
+		RequestID: input.RequestID,
+	})
+	if err != nil { return Reevaluation{}, fmt.Errorf("encode re-evaluation hash envelope: %w", err) }
+	resultSum := sha256.Sum256(material)
+	resultHash := hex.EncodeToString(resultSum[:])
+
+	created, err := repository.RecordReevaluation(ctx, ReevaluationCreateInput{
+		InvestigationID: snapshot.InvestigationID,
+		ProjectID: snapshot.ProjectID,
+		SnapshotID: snapshot.ID,
+		SourceSnapshotSHA256: snapshot.SnapshotSHA256,
+		ManifestSHA256: snapshot.ManifestSHA256,
+		EvaluatorVersion: EvaluatorVersion,
+		EvaluationStatus: string(evaluation.Status),
+		EvaluationResult: evaluationBytes,
+		ResultSHA256: resultHash,
+		Reason: input.Reason,
+		ActorSubject: input.ActorSubject,
+		RequestID: input.RequestID,
+	})
+	if err != nil { return Reevaluation{}, err }
+	created.IntegrityStatus = VerifyReevaluationIntegrity(created)
+	return created, nil
+}
+
+func VerifyReevaluationIntegrity(item Reevaluation) string {
+	if !uuidPattern.MatchString(item.InvestigationID) || !uuidPattern.MatchString(item.SnapshotID) ||
+		!hashPattern.MatchString(item.SourceSnapshotSHA256) || !hashPattern.MatchString(item.ManifestSHA256) ||
+		!hashPattern.MatchString(item.ResultSHA256) || !jsonObject(item.EvaluationResult) {
+		return "BROKEN"
+	}
+	var evaluation struct { Status string `json:"status"` }
+	if json.Unmarshal(item.EvaluationResult, &evaluation) != nil || evaluation.Status != item.EvaluationStatus {
+		return "BROKEN"
+	}
+	material, err := json.Marshal(reevaluationHashMaterial{
+		InvestigationID: item.InvestigationID,
+		SnapshotID: item.SnapshotID,
+		SourceSnapshotSHA256: item.SourceSnapshotSHA256,
+		ManifestSHA256: item.ManifestSHA256,
+		EvaluatorVersion: item.EvaluatorVersion,
+		EvaluationStatus: item.EvaluationStatus,
+		EvaluationResult: item.EvaluationResult,
+		Reason: item.Reason,
+		ActorSubject: item.ActorSubject,
+		RequestID: item.RequestID,
+	})
+	if err != nil { return "BROKEN" }
+	sum := sha256.Sum256(material)
+	if hex.EncodeToString(sum[:]) != item.ResultSHA256 { return "BROKEN" }
+	return "VERIFIED"
+}
+
+func (s *Service) ListReevaluations(ctx context.Context, investigationID, snapshotID string, limit int) ([]Reevaluation, error) {
+	if !s.Enabled() { return nil, ErrUnavailable }
+	repository, ok := s.repository.(ReevaluationRepository)
+	if !ok { return nil, ErrUnavailable }
+	investigationID, snapshotID = strings.TrimSpace(investigationID), strings.TrimSpace(snapshotID)
+	if !uuidPattern.MatchString(investigationID) || !uuidPattern.MatchString(snapshotID) || limit < 1 || limit > 50 {
+		return nil, ErrInvalidInput
+	}
+	snapshot, err := s.GetByID(ctx, investigationID, snapshotID)
+	if err != nil { return nil, err }
+	if snapshot.IntegrityStatus != "VERIFIED" { return nil, ErrSnapshotIntegrity }
+	items, err := repository.ListReevaluations(ctx, investigationID, snapshotID, limit)
+	if err != nil { return nil, err }
+	if items == nil { items = []Reevaluation{} }
+	for i := range items { items[i].IntegrityStatus = VerifyReevaluationIntegrity(items[i]) }
+	return items, nil
 }
