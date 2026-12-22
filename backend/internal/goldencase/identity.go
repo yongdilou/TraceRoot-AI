@@ -2,7 +2,7 @@ package goldencase
 
 import (
 	"crypto/sha256"
-	"debug"
+	"runtime/debug"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
