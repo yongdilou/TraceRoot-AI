@@ -169,7 +169,8 @@ func registerGoldenCaseEvaluationSnapshotRoutes(
 		c.JSON(http.StatusOK, item)
 	})
 
-	api.POST("/investigations/:id/golden-case-evaluation-snapshots/:snapshotID/reevaluations", func(c *gin.Context) {
+	if snapshots.ReevaluationEnabled() {
+		api.POST("/investigations/:id/golden-case-evaluation-snapshots/:snapshotID/reevaluations", func(c *gin.Context) {
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 8<<10)
 		var request reevaluateGoldenCaseSnapshotRequest
 		if err := c.ShouldBindJSON(&request); err != nil || len(strings.TrimSpace(request.Reason)) < 10 {
@@ -216,7 +217,8 @@ func registerGoldenCaseEvaluationSnapshotRoutes(
 		}
 		c.Header("Cache-Control", "no-store")
 		c.JSON(http.StatusOK, gin.H{"snapshot_id": c.Param("snapshotID"), "items": items})
-	})
+		})
+	}
 }
 
 func deriveGoldenCaseSnapshot(
