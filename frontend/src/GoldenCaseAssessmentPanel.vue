@@ -23,6 +23,8 @@ type SnapshotCheckRef = {assessment_id:string;check_id:string;revision_no:number
 type SnapshotEvidenceRef = {evidence_id:string;content_hash:string;source_version?:string;lifecycle_status:string;taint_labels:string[]};
 type SnapshotInput = Record<string,unknown> & {
  capture_started_at?:string; capture_completed_at?:string; consistency_model?:string;
+ verification_pass_started_at?:string; verification_pass_completed_at?:string;
+ consistency_status?:string; read_set_sha256?:string; verification_read_set_sha256?:string;
 };
 type SnapshotDetail = SnapshotSummary & {
  investigation_id:string; project_id:string; schema_version:string; manifest_sha256:string;
@@ -308,6 +310,9 @@ watch(caseID,async()=>{items.value=[];snapshotItems.value=[];selectedSnapshot.va
     <small>Assessment revisions {{selectedSnapshot.assessment_revisions.length}} · Evidence fingerprints {{selectedSnapshot.evidence_fingerprints.length}}</small>
     <small>Observed window · {{selectedSnapshot.input_snapshot.capture_started_at?new Date(selectedSnapshot.input_snapshot.capture_started_at).toLocaleString():"Unavailable"}} → {{selectedSnapshot.input_snapshot.capture_completed_at?new Date(selectedSnapshot.input_snapshot.capture_completed_at).toLocaleString():"Unavailable"}}</small>
     <small>Consistency model · {{selectedSnapshot.input_snapshot.consistency_model??"Not recorded"}}</small>
+    <small>Second read pass · {{selectedSnapshot.input_snapshot.consistency_status??"Not recorded"}} · {{selectedSnapshot.input_snapshot.verification_pass_started_at?new Date(selectedSnapshot.input_snapshot.verification_pass_started_at).toLocaleString():"Unavailable"}} → {{selectedSnapshot.input_snapshot.verification_pass_completed_at?new Date(selectedSnapshot.input_snapshot.verification_pass_completed_at).toLocaleString():"Unavailable"}}</small>
+    <small>Read-set SHA-256 · {{selectedSnapshot.input_snapshot.read_set_sha256??"Unavailable"}} · Verification SHA-256 · {{selectedSnapshot.input_snapshot.verification_read_set_sha256??"Unavailable"}}</small>
+    <small>Matching read sets detect changes visible across the two passes; they do not prove a globally atomic point-in-time or exclude change-and-revert races.</small>
     <small>Integrity verification proves stored hash consistency only; it is not a signature or source-authenticity attestation.</small>
     <p>Evaluation result: {{selectedSnapshot.evaluation_snapshot.evaluation?.status??selectedSnapshot.evaluation_status}}</p>
     <div v-if="reevaluationsEnabled" class="snapshot-reevaluation-controls">
