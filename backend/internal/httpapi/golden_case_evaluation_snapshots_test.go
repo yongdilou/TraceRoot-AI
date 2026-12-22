@@ -115,6 +115,23 @@ func (f *fakeGoldenSnapshotRepository) ListReevaluations(_ context.Context, inve
 	return items,nil
 }
 
+func TestGoldenCaseSnapshotReadSetFingerprintDetectsDrift(t *testing.T) {
+	first := goldenCaseSnapshotDerivation{warnings: []string{"SAME_SOURCE_STATE"}}
+	second := goldenCaseSnapshotDerivation{warnings: []string{"SAME_SOURCE_STATE"}}
+	firstDigest, secondDigest, matched, err := verifyGoldenCaseSnapshotReadSets(first, second)
+	if err != nil { t.Fatal(err) }
+	if !matched || firstDigest == "" || firstDigest != secondDigest {
+		t.Fatalf("identical read sets should produce matching digests: %q %q %v", firstDigest, secondDigest, matched)
+	}
+
+	second.warnings = []string{"SOURCE_CHANGED"}
+	firstDigest, secondDigest, matched, err = verifyGoldenCaseSnapshotReadSets(first, second)
+	if err != nil { t.Fatal(err) }
+	if matched || firstDigest == secondDigest {
+		t.Fatalf("changed read sets must not pass the double-collect check: %q %q %v", firstDigest, secondDigest, matched)
+	}
+}
+
 func TestGoldenCaseSnapshotRoutesCreateListAndVerifyReadback(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	investigations := &fakeLifecycleRepository{}
@@ -212,14 +229,25 @@ func TestGoldenCaseSnapshotRoutesCreateListAndVerifyReadback(t *testing.T) {
 	var captureMetadata struct {
 		CaptureStartedAt time.Time `json:"capture_started_at"`
 		CaptureCompletedAt time.Time `json:"capture_completed_at"`
+		VerificationPassStartedAt time.Time `json:"verification_pass_started_at"`
+		VerificationPassCompletedAt time.Time `json:"verification_pass_completed_at"`
 		ConsistencyModel string `json:"consistency_model"`
+		ConsistencyStatus string `json:"consistency_status"`
+		ReadSetSHA256 string `json:"read_set_sha256"`
+		VerificationReadSetSHA256 string `json:"verification_read_set_sha256"`
 	}
 	if err := json.Unmarshal(detailPayload.InputSnapshot, &captureMetadata); err != nil {
 		t.Fatal(err)
 	}
 	if captureMetadata.CaptureStartedAt.IsZero() || captureMetadata.CaptureCompletedAt.Before(captureMetadata.CaptureStartedAt) ||
-		captureMetadata.ConsistencyModel != goldensnapshot.SnapshotConsistencyModelSequentialReads {
-		t.Fatalf("snapshot capture window/consistency metadata is invalid: %+v", captureMetadata)
+		captureMetadata.VerificationPassStartedAt.Before(captureMetadata.CaptureStartedAt) ||
+		captureMetadata.VerificationPassCompletedAt.Before(captureMetadata.VerificationPassStartedAt) ||
+		captureMetadata.CaptureCompletedAt.Before(captureMetadata.VerificationPassCompletedAt) ||
+		captureMetadata.ConsistencyModel != goldensnapshot.SnapshotConsistencyModelDoubleCollect ||
+		captureMetadata.ConsistencyStatus != goldensnapshot.SnapshotConsistencyStatusMatchedTwoPasses ||
+		len(captureMetadata.ReadSetSHA256) != 64 ||
+		captureMetadata.ReadSetSHA256 != captureMetadata.VerificationReadSetSHA256 {
+		t.Fatalf("snapshot capture window/double-collect metadata is invalid: %+v", captureMetadata)
 	}
 
 	reason := `Recheck the captured report with the evaluator pinned to the historical snapshot.`
