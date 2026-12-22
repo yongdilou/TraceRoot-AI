@@ -19,13 +19,18 @@ type SnapshotSummary = {
  input_sha256:string; created_at:string; actor_subject:string; manifest_version:string;
  evaluator_version:string;
 };
+type SnapshotCheckRef = {assessment_id:string;check_id:string;revision_no:number;status:string};
+type SnapshotEvidenceRef = {evidence_id:string;content_hash:string;source_version?:string;lifecycle_status:string;taint_labels:string[]};
 type SnapshotDetail = SnapshotSummary & {
  investigation_id:string; project_id:string; schema_version:string; manifest_sha256:string;
  integrity_status:"VERIFIED"|"BROKEN"; input_snapshot:Record<string,unknown>;
  evaluation_snapshot:{evaluation?:{status:string;passed_checks:number;required_checks:number;findings?:unknown[]}};
- assessment_revisions:{assessment_id:string;check_id:string;revision_no:number;status:string}[];
- evidence_fingerprints:{evidence_id:string;content_hash:string;source_version?:string;lifecycle_status:string;taint_labels:string[]}[];
+ assessment_revisions:SnapshotCheckRef[];
+ evidence_fingerprints:SnapshotEvidenceRef[];
 };
+type SnapshotCheckDiff = {checkID:string;change:"ADDED"|"REMOVED"|"CHANGED";older?:SnapshotCheckRef;newer?:SnapshotCheckRef};
+type SnapshotEvidenceDiff = {evidenceID:string;change:"ADDED"|"REMOVED"|"CHANGED";older?:SnapshotEvidenceRef;newer?:SnapshotEvidenceRef};
+type SnapshotComparison = {older:SnapshotDetail;newer:SnapshotDetail};
 
 const props=defineProps<{investigationId:string;request:APIRequest;snapshotsEnabled?:boolean}>();
 const caseID=ref("invoice-amount-recalculation");
@@ -41,9 +46,51 @@ const snapshotLoading=ref(false),snapshotSaving=ref(false),snapshotError=ref("")
 const snapshotItems=ref<SnapshotSummary[]>([]);
 const selectedSnapshot=ref<SnapshotDetail|null>(null);
 const openingSnapshotID=ref("");
+const comparisonLoading=ref(false);
+const comparison=ref<SnapshotComparison|null>(null);
+const comparingSnapshotID=ref("");
 const current=computed(()=>items.value.find(item=>item.check_id===checkID.value)??null);
 const statuses:AssessmentStatus[]=["PASS","FAIL","UNKNOWN","BLOCKED"];
 const relations:RelationType[]=["SUPPORTS","CONTRADICTS","QUALIFIES","CONTEXTUALIZES","DERIVED_FROM"];
+
+const comparisonDiff=computed(()=>{
+ const pair=comparison.value;
+ if(!pair)return null;
+ const oldChecks=new Map(pair.older.assessment_revisions.map(item=>[item.check_id,item]));
+ const newChecks=new Map(pair.newer.assessment_revisions.map(item=>[item.check_id,item]));
+ const checkIDs=[...new Set([...oldChecks.keys(),...newChecks.keys()])].sort();
+ const checks:SnapshotCheckDiff[]=[];
+ for(const checkID of checkIDs){
+  const older=oldChecks.get(checkID),newer=newChecks.get(checkID);
+  if(!older)checks.push({checkID,change:"ADDED",newer});
+  else if(!newer)checks.push({checkID,change:"REMOVED",older});
+  else if(older.assessment_id!==newer.assessment_id||older.revision_no!==newer.revision_no||older.status!==newer.status)
+   checks.push({checkID,change:"CHANGED",older,newer});
+ }
+ const oldEvidence=new Map(pair.older.evidence_fingerprints.map(item=>[item.evidence_id,item]));
+ const newEvidence=new Map(pair.newer.evidence_fingerprints.map(item=>[item.evidence_id,item]));
+ const evidenceIDs=[...new Set([...oldEvidence.keys(),...newEvidence.keys()])].sort();
+ const evidence:SnapshotEvidenceDiff[]=[];
+ for(const evidenceID of evidenceIDs){
+  const older=oldEvidence.get(evidenceID),newer=newEvidence.get(evidenceID);
+  if(!older)evidence.push({evidenceID,change:"ADDED",newer});
+  else if(!newer)evidence.push({evidenceID,change:"REMOVED",older});
+  else{
+   const oldLabels=[...older.taint_labels].sort().join("|");
+   const newLabels=[...newer.taint_labels].sort().join("|");
+   if(older.content_hash!==newer.content_hash||older.source_version!==newer.source_version||
+      older.lifecycle_status!==newer.lifecycle_status||oldLabels!==newLabels)
+    evidence.push({evidenceID,change:"CHANGED",older,newer});
+  }
+ }
+ return {
+  checks,evidence,
+  evaluationStatusChanged:pair.older.evaluation_status!==pair.newer.evaluation_status,
+  inputChanged:pair.older.input_sha256!==pair.newer.input_sha256,
+  manifestChanged:pair.older.manifest_sha256!==pair.newer.manifest_sha256||pair.older.manifest_version!==pair.newer.manifest_version,
+  evaluatorChanged:pair.older.evaluator_version!==pair.newer.evaluator_version
+ };
+});
 
 async function load(){
  if(!props.investigationId||!caseID.value.trim())return;
@@ -93,6 +140,30 @@ async function openSnapshot(snapshotID:string){
  }catch(e){snapshotError.value=e instanceof Error?e.message:"Snapshot details could not be loaded.";}
  finally{openingSnapshotID.value="";}
 }
+
+async function compareWithLatest(snapshotID:string){
+ if(!props.snapshotsEnabled||snapshotItems.value.length<2)return;
+ const newest=snapshotItems.value[0];
+ const selected=snapshotItems.value.find(item=>item.id===snapshotID);
+ if(!selected||!newest)return;
+ const other=selected.id===newest.id?snapshotItems.value[1]:newest;
+ if(!other)return;
+ comparisonLoading.value=true;comparingSnapshotID.value=snapshotID;snapshotError.value="";
+ try{
+  const base="/api/v1/investigations/"+encodeURIComponent(props.investigationId)+"/golden-case-evaluation-snapshots/";
+  const [first,second]=await Promise.all([
+   props.request<SnapshotDetail>(base+encodeURIComponent(selected.id)),
+   props.request<SnapshotDetail>(base+encodeURIComponent(other.id))
+  ]);
+  const [older,newer]=new Date(first.created_at).getTime()<=new Date(second.created_at).getTime()?[first,second]:[second,first];
+  comparison.value={older,newer};
+ }catch(e){
+  snapshotError.value=e instanceof Error?e.message:"Snapshot comparison could not be loaded.";
+ }finally{
+  comparisonLoading.value=false;
+  comparingSnapshotID.value="";
+ }
+}
 async function record(){
  if(!caseID.value.trim()||!checkID.value.trim()||rationale.value.trim().length<10)return;
  saving.value=true;error.value="";message.value="";
@@ -116,8 +187,8 @@ async function record(){
  }catch(e){error.value=e instanceof Error?e.message:"Assessment could not be recorded.";}
  finally{saving.value=false;}
 }
-watch(()=>props.investigationId,async()=>{items.value=[];snapshotItems.value=[];selectedSnapshot.value=null;await load();await loadSnapshots();},{immediate:true});
-watch(caseID,async()=>{items.value=[];snapshotItems.value=[];selectedSnapshot.value=null;await load();await loadSnapshots();});
+watch(()=>props.investigationId,async()=>{items.value=[];snapshotItems.value=[];selectedSnapshot.value=null;comparison.value=null;await load();await loadSnapshots();},{immediate:true});
+watch(caseID,async()=>{items.value=[];snapshotItems.value=[];selectedSnapshot.value=null;comparison.value=null;await load();await loadSnapshots();});
 </script>
 
 <template>
@@ -171,7 +242,10 @@ watch(caseID,async()=>{items.value=[];snapshotItems.value=[];selectedSnapshot.va
     </div>
     <small>{{snapshot.id}} · {{new Date(snapshot.created_at).toLocaleString()}} · {{snapshot.actor_subject}}</small>
     <small>Snapshot SHA-256 · {{snapshot.snapshot_sha256}}</small>
-    <button type="button" class="secondary-button" :disabled="openingSnapshotID===snapshot.id" @click="openSnapshot(snapshot.id)">{{openingSnapshotID===snapshot.id?"Opening…":"Inspect snapshot"}}</button>
+    <div class="snapshot-card-actions">
+     <button type="button" class="secondary-button" :disabled="openingSnapshotID===snapshot.id" @click="openSnapshot(snapshot.id)">{{openingSnapshotID===snapshot.id?"Opening…":"Inspect snapshot"}}</button>
+     <button type="button" class="secondary-button" :disabled="snapshotItems.length<2||comparisonLoading" @click="compareWithLatest(snapshot.id)">{{comparisonLoading&&comparingSnapshotID===snapshot.id?"Comparing…":"Compare with latest"}}</button>
+    </div>
    </article>
    <p v-if="!snapshotItems.length&&!snapshotLoading" class="muted">No immutable evaluation snapshots have been created for this case.</p>
    <article v-if="selectedSnapshot" class="assessment-row snapshot-detail">
@@ -184,6 +258,36 @@ watch(caseID,async()=>{items.value=[];snapshotItems.value=[];selectedSnapshot.va
     <small>Assessment revisions {{selectedSnapshot.assessment_revisions.length}} · Evidence fingerprints {{selectedSnapshot.evidence_fingerprints.length}}</small>
     <small>Integrity verification proves stored hash consistency only; it is not a signature or source-authenticity attestation.</small>
     <p>Evaluation result: {{selectedSnapshot.evaluation_snapshot.evaluation?.status??selectedSnapshot.evaluation_status}}</p>
+   </article>
+   <article v-if="comparison&&comparisonDiff" class="assessment-row snapshot-comparison">
+    <div class="snapshot-heading">
+     <h4>Snapshot comparison</h4>
+     <button type="button" class="secondary-button" @click="comparison=null">Close comparison</button>
+    </div>
+    <p class="muted">Older snapshot {{comparison.older.id}} ({{new Date(comparison.older.created_at).toLocaleString()}}) → newer snapshot {{comparison.newer.id}} ({{new Date(comparison.newer.created_at).toLocaleString()}})</p>
+    <div class="snapshot-diff-grid">
+     <div class="snapshot-diff-cell"><small>Evaluation status</small><strong>{{comparison.older.evaluation_status}} → {{comparison.newer.evaluation_status}}</strong><span class="tag" :class="{enabled:!comparisonDiff.evaluationStatusChanged}">{{comparisonDiff.evaluationStatusChanged?"CHANGED":"UNCHANGED"}}</span></div>
+     <div class="snapshot-diff-cell"><small>Input fingerprint</small><strong>{{comparisonDiff.inputChanged?"Changed":"Unchanged"}}</strong><span class="tag" :class="{warning:comparisonDiff.inputChanged,enabled:!comparisonDiff.inputChanged}">{{comparisonDiff.inputChanged?"DIFFERENT":"SAME"}}</span></div>
+     <div class="snapshot-diff-cell"><small>Manifest / evaluator</small><strong>{{comparisonDiff.manifestChanged?"Manifest changed":"Manifest same"}} · {{comparisonDiff.evaluatorChanged?"Evaluator changed":"Evaluator same"}}</strong></div>
+     <div class="snapshot-diff-cell"><small>Reference changes</small><strong>{{comparisonDiff.checks.length}} checks · {{comparisonDiff.evidence.length}} evidence records</strong></div>
+    </div>
+    <div class="snapshot-diff-section">
+     <strong>Assessment changes · {{comparisonDiff.checks.length}}</strong>
+     <div v-for="item in comparisonDiff.checks" :key="item.checkID" class="snapshot-diff-row">
+      <code>{{item.checkID}}</code><span class="tag">{{item.change}}</span>
+      <small>{{item.older?("r"+item.older.revision_no+" "+item.older.status):"—"}} → {{item.newer?("r"+item.newer.revision_no+" "+item.newer.status):"—"}}</small>
+     </div>
+     <p v-if="!comparisonDiff.checks.length" class="muted">No assessment revision or status changes were recorded.</p>
+    </div>
+    <div class="snapshot-diff-section">
+     <strong>Evidence fingerprint changes · {{comparisonDiff.evidence.length}}</strong>
+     <div v-for="item in comparisonDiff.evidence" :key="item.evidenceID" class="snapshot-diff-row">
+      <code>{{item.evidenceID}}</code><span class="tag">{{item.change}}</span>
+      <small>{{item.older?((item.older.content_hash||"no hash")+" · "+item.older.lifecycle_status):"—"}} → {{item.newer?((item.newer.content_hash||"no hash")+" · "+item.newer.lifecycle_status):"—"}}</small>
+     </div>
+     <p v-if="!comparisonDiff.evidence.length" class="muted">No evidence fingerprint changes were recorded.</p>
+    </div>
+    <small>Comparison reports metadata differences only. It does not infer why a status or source changed, and hash integrity is not a digital signature or source-authenticity proof.</small>
    </article>
   </div>
  </section>
