@@ -26,6 +26,7 @@ type fakeGoldenSnapshotRepository struct {
 	item goldensnapshot.Snapshot
 	summaries []goldensnapshot.Summary
 	recordCalls int
+	reevaluations []goldensnapshot.Reevaluation
 }
 
 func (f *fakeGoldenSnapshotRepository) Record(_ context.Context, input goldensnapshot.CreateInput) (goldensnapshot.Snapshot, error) {
@@ -82,6 +83,36 @@ func (f *fakeGoldenSnapshotRepository) GetByID(_ context.Context, investigationI
 		return goldensnapshot.Snapshot{}, goldensnapshot.ErrNotFound
 	}
 	return f.item, nil
+}
+
+func (f *fakeGoldenSnapshotRepository) RecordReevaluation(_ context.Context, input goldensnapshot.ReevaluationCreateInput) (goldensnapshot.Reevaluation, error) {
+	item := goldensnapshot.Reevaluation{
+		ID: "f6f68888-122b-4c91-b2c5-7e4f2f4f6f66",
+		InvestigationID: input.InvestigationID,
+		ProjectID: input.ProjectID,
+		SnapshotID: input.SnapshotID,
+		SourceSnapshotSHA256: input.SourceSnapshotSHA256,
+		ManifestSHA256: input.ManifestSHA256,
+		EvaluatorVersion: input.EvaluatorVersion,
+		EvaluationStatus: input.EvaluationStatus,
+		EvaluationResult: append(json.RawMessage(nil), input.EvaluationResult...),
+		ResultSHA256: input.ResultSHA256,
+		Reason: input.Reason,
+		ActorSubject: input.ActorSubject,
+		RequestID: input.RequestID,
+		CreatedAt: time.Now().UTC().Format(time.RFC3339Nano),
+	}
+	f.reevaluations=append(f.reevaluations,item)
+	return item,nil
+}
+
+func (f *fakeGoldenSnapshotRepository) ListReevaluations(_ context.Context, investigationID,snapshotID string, limit int) ([]goldensnapshot.Reevaluation,error) {
+	items:=make([]goldensnapshot.Reevaluation,0)
+	for _,item:=range f.reevaluations {
+		if item.InvestigationID==investigationID&&item.SnapshotID==snapshotID { items=append(items,item) }
+	}
+	if len(items)>limit { items=items[:limit] }
+	return items,nil
 }
 
 func TestGoldenCaseSnapshotRoutesCreateListAndVerifyReadback(t *testing.T) {
@@ -177,6 +208,40 @@ func TestGoldenCaseSnapshotRoutesCreateListAndVerifyReadback(t *testing.T) {
 	if !json.Valid(detailPayload.InputSnapshot) || !json.Valid(detailPayload.EvaluationSnapshot) {
 		t.Fatal("snapshot did not preserve its JSON input/result documents")
 	}
+
+	reason := `Recheck the captured report with the evaluator pinned to the historical snapshot.`
+	replayed := httptest.NewRecorder()
+	replayRequest := httptest.NewRequest(http.MethodPost,
+		"/api/v1/investigations/"+goldenSnapshotTestInvestigationID+
+			"/golden-case-evaluation-snapshots/"+goldenSnapshotTestID+"/reevaluations",
+		strings.NewReader(`{"reason":`+mustJSONQuote(t,reason)+`, "evaluation_result":{"status":"READY_FOR_HUMAN_REVIEW"}}`))
+	replayRequest.Header.Set("X-Request-ID","reevaluation-http-test-1")
+	router.ServeHTTP(replayed,replayRequest)
+	if replayed.Code!=http.StatusCreated {
+		t.Fatalf("expected 201 for controlled re-evaluation, got %d: %s",replayed.Code,replayed.Body.String())
+	}
+	var reevaluation goldensnapshot.Reevaluation
+	if err:=json.Unmarshal(replayed.Body.Bytes(),&reevaluation);err!=nil { t.Fatal(err) }
+	if reevaluation.IntegrityStatus!="VERIFIED" || reevaluation.ActorSubject!="test-system-admin" ||
+		reevaluation.RequestID!="reevaluation-http-test-1" || reevaluation.SnapshotID!=goldenSnapshotTestID {
+		t.Fatalf("reevaluation must retain verified source linkage and authenticated attribution: %+v",reevaluation)
+	}
+	if reevaluation.EvaluationStatus=="READY_FOR_HUMAN_REVIEW" && snapshotRepository.item.EvaluationStatus!="READY_FOR_HUMAN_REVIEW" {
+		t.Fatal("client-supplied evaluation result must not replace the server re-evaluation result")
+	}
+	reevaluations:=httptest.NewRecorder()
+	treevaluationRequest:=httptest.NewRequest(http.MethodGet,
+		"/api/v1/investigations/"+goldenSnapshotTestInvestigationID+
+			"/golden-case-evaluation-snapshots/"+goldenSnapshotTestID+"/reevaluations?limit=20",nil)
+	router.ServeHTTP(reevaluations,treevaluationRequest)
+	if reevaluations.Code!=http.StatusOK || reevaluations.Header().Get("Cache-Control")!="no-store" {
+		t.Fatalf("expected uncached 200 re-evaluation history, got %d: %s",reevaluations.Code,reevaluations.Body.String())
+	}
+	var history struct { Items []goldensnapshot.Reevaluation `json:"items"` }
+	if err:=json.Unmarshal(reevaluations.Body.Bytes(),&history);err!=nil { t.Fatal(err) }
+	if len(history.Items)!=1 || history.Items[0].IntegrityStatus!="VERIFIED" {
+		t.Fatalf("re-evaluation history missing or failed integrity verification: %+v",history.Items)
+	}
 }
 
 func TestGoldenCaseSnapshotDetailReturnsNotFoundForOtherInvestigation(t *testing.T) {
@@ -187,4 +252,12 @@ func TestGoldenCaseSnapshotDetailReturnsNotFoundForOtherInvestigation(t *testing
 	if !errors.Is(err, goldensnapshot.ErrNotFound) {
 		t.Fatalf("empty repository must not resolve a snapshot, got %v", err)
 	}
+}
+
+
+func mustJSONQuote(t *testing.T,value string) string {
+	t.Helper()
+	encoded,err:=json.Marshal(value)
+	if err!=nil { t.Fatal(err) }
+	return string(encoded)
 }
