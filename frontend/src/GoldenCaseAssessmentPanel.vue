@@ -21,9 +21,12 @@ type SnapshotSummary = {
 };
 type SnapshotCheckRef = {assessment_id:string;check_id:string;revision_no:number;status:string};
 type SnapshotEvidenceRef = {evidence_id:string;content_hash:string;source_version?:string;lifecycle_status:string;taint_labels:string[]};
+type SnapshotInput = Record<string,unknown> & {
+ capture_started_at?:string; capture_completed_at?:string; consistency_model?:string;
+};
 type SnapshotDetail = SnapshotSummary & {
  investigation_id:string; project_id:string; schema_version:string; manifest_sha256:string;
- integrity_status:"VERIFIED"|"BROKEN"; input_snapshot:Record<string,unknown>;
+ integrity_status:"VERIFIED"|"BROKEN"; input_snapshot:SnapshotInput;
  evaluation_snapshot:{evaluation?:{status:string;passed_checks:number;required_checks:number;findings?:unknown[]}};
  assessment_revisions:SnapshotCheckRef[];
  evidence_fingerprints:SnapshotEvidenceRef[];
@@ -303,6 +306,8 @@ watch(caseID,async()=>{items.value=[];snapshotItems.value=[];selectedSnapshot.va
     <small>Evaluator {{selectedSnapshot.evaluator_version}} · Manifest SHA-256 {{selectedSnapshot.manifest_sha256}}</small>
     <small>Input SHA-256 {{selectedSnapshot.input_sha256}}</small>
     <small>Assessment revisions {{selectedSnapshot.assessment_revisions.length}} · Evidence fingerprints {{selectedSnapshot.evidence_fingerprints.length}}</small>
+    <small>Observed window · {{selectedSnapshot.input_snapshot.capture_started_at?new Date(selectedSnapshot.input_snapshot.capture_started_at).toLocaleString():"Unavailable"}} → {{selectedSnapshot.input_snapshot.capture_completed_at?new Date(selectedSnapshot.input_snapshot.capture_completed_at).toLocaleString():"Unavailable"}}</small>
+    <small>Consistency model · {{selectedSnapshot.input_snapshot.consistency_model??"Not recorded"}}</small>
     <small>Integrity verification proves stored hash consistency only; it is not a signature or source-authenticity attestation.</small>
     <p>Evaluation result: {{selectedSnapshot.evaluation_snapshot.evaluation?.status??selectedSnapshot.evaluation_status}}</p>
     <div v-if="reevaluationsEnabled" class="snapshot-reevaluation-controls">
