@@ -47,6 +47,7 @@ func (r *GoldenCaseEvaluationSnapshotRepository) Record(ctx context.Context, inp
 	item.SnapshotSHA256 = input.SnapshotHash
 	item.InputSnapshot = append(json.RawMessage(nil), input.InputSnapshot...)
 	item.EvaluationSnapshot = append(json.RawMessage(nil), input.EvaluationSnapshot...)
+	item.EvaluationStatus = input.EvaluationStatus
 	item.AssessmentRevisions = input.AssessmentRevisions
 	item.EvidenceFingerprints = input.EvidenceFingerprints
 	item.ActorSubject = input.ActorSubject
@@ -59,8 +60,8 @@ func (r *GoldenCaseEvaluationSnapshotRepository) Record(ctx context.Context, inp
 		"VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) "+
 		"RETURNING id::text, created_at::text",
 		input.InvestigationID, projectID, input.CaseID, item.SchemaVersion, input.ManifestVersion,
-		input.ManifestSHA256, input.EvaluatorVersion, input.InputHash, input.SnapshotHash,
-		[]byte(input.InputSnapshot), []byte(input.EvaluationSnapshot), assessmentJSON, evidenceJSON,
+		input.ManifestSHA256, input.EvaluatorVersion, input.InputHash, input.SnapshotHash, input.EvaluationStatus,
+		string(input.InputSnapshot), string(input.EvaluationSnapshot), assessmentJSON, evidenceJSON,
 		input.ActorSubject, input.RequestID,
 	).Scan(&item.ID, &item.CreatedAt)
 	if err != nil { return goldensnapshot.Snapshot{}, err }
@@ -74,6 +75,7 @@ func (r *GoldenCaseEvaluationSnapshotRepository) Record(ctx context.Context, inp
 		"evaluator_version": item.EvaluatorVersion,
 		"input_sha256": item.InputSHA256,
 		"snapshot_sha256": item.SnapshotSHA256,
+		"evaluation_status": item.EvaluationStatus,
 		"assessment_revision_count": len(item.AssessmentRevisions),
 		"evidence_fingerprint_count": len(item.EvidenceFingerprints),
 	})
@@ -92,7 +94,7 @@ func (r *GoldenCaseEvaluationSnapshotRepository) Record(ctx context.Context, inp
 func (r *GoldenCaseEvaluationSnapshotRepository) ListLatest(ctx context.Context, investigationID, caseID string, limit int) ([]goldensnapshot.Summary, error) {
 	rows, err := r.db.Query(ctx,
 		"SELECT id::text, investigation_id::text, case_id, schema_version, manifest_version, manifest_sha256, evaluator_version, "+
-		"input_sha256, snapshot_sha256, COALESCE(evaluation_snapshot->'evaluation'->>'status','UNKNOWN'), actor_subject, created_at::text "+
+		"input_sha256, snapshot_sha256, evaluation_status, actor_subject, created_at::text "+
 		"FROM golden_case_evaluation_snapshots WHERE investigation_id=$1 AND case_id=$2 "+
 		"ORDER BY created_at DESC, id DESC LIMIT $3",
 		investigationID, caseID, limit)
@@ -117,13 +119,13 @@ func (r *GoldenCaseEvaluationSnapshotRepository) GetByID(ctx context.Context, in
 	var assessmentJSON, evidenceJSON []byte
 	err := r.db.QueryRow(ctx,
 		"SELECT id::text, investigation_id::text, project_id::text, case_id, schema_version, manifest_version, manifest_sha256, "+
-		"evaluator_version, input_sha256, snapshot_sha256, input_snapshot, evaluation_snapshot, assessment_revisions, "+
+		"evaluator_version, input_sha256, snapshot_sha256, evaluation_status, input_snapshot, evaluation_snapshot, assessment_revisions, "+
 		"evidence_fingerprints, actor_subject, request_id, created_at::text "+
 		"FROM golden_case_evaluation_snapshots WHERE investigation_id=$1 AND id=$2",
 		investigationID, snapshotID,
 	).Scan(&item.ID, &item.InvestigationID, &item.ProjectID, &item.CaseID, &item.SchemaVersion,
 		&item.ManifestVersion, &item.ManifestSHA256, &item.EvaluatorVersion, &item.InputSHA256,
-		&item.SnapshotSHA256, &item.InputSnapshot, &item.EvaluationSnapshot, &assessmentJSON,
+		&item.SnapshotSHA256, &item.EvaluationStatus, &item.InputSnapshot, &item.EvaluationSnapshot, &assessmentJSON,
 		&evidenceJSON, &item.ActorSubject, &item.RequestID, &item.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) { return goldensnapshot.Snapshot{}, goldensnapshot.ErrNotFound }
 	if err != nil { return goldensnapshot.Snapshot{}, err }
