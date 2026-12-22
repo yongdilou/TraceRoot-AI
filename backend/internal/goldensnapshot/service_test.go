@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/goldencase"
 )
 
 const (
@@ -20,12 +22,13 @@ type fakeRepository struct {
 	recordCalls int
 	listItems []Summary
 	item Snapshot
+	reevaluations []Reevaluation
 }
 
 func (f *fakeRepository) Record(_ context.Context, input CreateInput) (Snapshot, error) {
 	f.recordCalls++
 	f.last = input
-	return Snapshot{
+	item := Snapshot{
 		ID: "d4d48888-122b-4c91-b2c5-7e4f2e7f4d44",
 		InvestigationID: input.InvestigationID,
 		ProjectID: "d9428888-122b-4c91-b2c5-7e4f2e7f4c11",
@@ -43,13 +46,48 @@ func (f *fakeRepository) Record(_ context.Context, input CreateInput) (Snapshot,
 		EvidenceFingerprints: input.EvidenceFingerprints,
 		ActorSubject: input.ActorSubject,
 		RequestID: input.RequestID,
-	}, nil
+	}
+	f.item = item
+	return item, nil
 }
 func (f *fakeRepository) ListLatest(context.Context, string, string, int) ([]Summary, error) {
 	return f.listItems, nil
 }
 func (f *fakeRepository) GetByID(context.Context, string, string) (Snapshot, error) {
 	return f.item, nil
+}
+
+
+func (f *fakeRepository) RecordReevaluation(_ context.Context, input ReevaluationCreateInput) (Reevaluation, error) {
+	item := Reevaluation{
+		ID: "f6f68888-122b-4c91-b2c5-7e4f2f4f6f66",
+		InvestigationID: input.InvestigationID,
+		ProjectID: input.ProjectID,
+		SnapshotID: input.SnapshotID,
+		SourceSnapshotSHA256: input.SourceSnapshotSHA256,
+		ManifestSHA256: input.ManifestSHA256,
+		EvaluatorVersion: input.EvaluatorVersion,
+		EvaluationStatus: input.EvaluationStatus,
+		EvaluationResult: append(json.RawMessage(nil), input.EvaluationResult...),
+		ResultSHA256: input.ResultSHA256,
+		Reason: input.Reason,
+		ActorSubject: input.ActorSubject,
+		RequestID: input.RequestID,
+		CreatedAt: "2026-12-22T00:00:00Z",
+	}
+	f.reevaluations = append(f.reevaluations, item)
+	return item, nil
+}
+
+func (f *fakeRepository) ListReevaluations(_ context.Context, investigationID, snapshotID string, limit int) ([]Reevaluation, error) {
+	items := make([]Reevaluation, 0)
+	for _, item := range f.reevaluations {
+		if item.InvestigationID == investigationID && item.SnapshotID == snapshotID {
+			items = append(items, item)
+		}
+	}
+	if len(items) > limit { items = items[:limit] }
+	return items, nil
 }
 
 func validCreateInput() CreateInput {
@@ -187,4 +225,134 @@ func TestCreatePreservesEmptyReferenceCollectionsAsArrays(t *testing.T) {
 		!strings.Contains(string(encoded), `"evidence_fingerprints":[]`) {
 		t.Fatalf("expected canonical empty JSON arrays, got %s", encoded)
 	}
+}
+
+func validReevaluableCreateInput(t *testing.T, caseID string) CreateInput {
+	t.Helper()
+	manifest := goldencase.Manifest{
+		SchemaVersion: goldencase.ManifestSchemaVersion,
+		ID: caseID,
+		Title: "Archived evaluator fixture",
+		Description: "A minimal manifest retained in the immutable source snapshot.",
+		RequiredChecks: []goldencase.CheckRequirement{{
+			ID: "currency_minor_units",
+			Description: "Confirm the stored amount uses the expected minor-unit scale.",
+			RequiresEvidence: false,
+		}},
+		RequiredEvidence: []goldencase.EvidenceRequirement{},
+	}
+	manifestJSON, err := json.Marshal(manifest)
+	if err != nil { t.Fatal(err) }
+	manifestSum := sha256.Sum256(manifestJSON)
+	report := goldencase.Report{
+		CaseID: caseID,
+		Conclusion: goldencase.ConclusionInconclusive,
+		RuntimeIdentity: goldencase.RuntimeIdentity{Status:"UNRESOLVED", EvidenceIDs:[]string{}},
+		ObservabilityStatus: "UNKNOWN",
+		Checks: []goldencase.CheckResult{{ID:"currency_minor_units",Status:goldencase.CheckUnknown,EvidenceIDs:[]string{}}},
+		Evidence: []goldencase.Evidence{},
+		Claims: []goldencase.ClaimAssessment{},
+		AlternativesConsidered: []string{},
+		OpenConflicts: []string{},
+		UnknownCodes: []string{"VERSION_UNRESOLVED","OBSERVABILITY_INSUFFICIENT"},
+		InferenceFlags: []string{},
+	}
+	reportJSON, err := json.Marshal(report)
+	if err != nil { t.Fatal(err) }
+	inputJSON, err := json.Marshal(struct {
+		SchemaVersion string `json:"schema_version"`
+		Manifest json.RawMessage `json:"manifest"`
+		Report json.RawMessage `json:"report"`
+	}{SnapshotInputSchemaVersion,manifestJSON,reportJSON})
+	if err != nil { t.Fatal(err) }
+	return CreateInput{
+		InvestigationID:testInvestigationID,
+		CaseID:caseID,
+		ManifestVersion:goldencase.ManifestSchemaVersion,
+		ManifestSHA256:hex.EncodeToString(manifestSum[:]),
+		EvaluatorVersion:EvaluatorVersion,
+		InputSnapshot:inputJSON,
+		EvaluationSnapshot:json.RawMessage(`{"evaluation":{"status":"INCONCLUSIVE"}}`),
+		AssessmentRevisions:[]AssessmentRevision{},
+		EvidenceFingerprints:[]EvidenceFingerprint{},
+		ActorSubject:"https://issuer.example|reviewer-1",
+		RequestID:"snapshot-request-reevaluate",
+	}
+}
+
+func TestReevaluateUsesCapturedManifestAndReportAndAppendsHistory(t *testing.T) {
+	store := &fakeRepository{}
+	service := NewService(store)
+	input := validReevaluableCreateInput(t,"archived-case-01")
+	snapshot, err := service.Create(context.Background(),input)
+	if err != nil { t.Fatal(err) }
+	originalInput := append(json.RawMessage(nil),snapshot.InputSnapshot...)
+	originalHash := snapshot.SnapshotSHA256
+
+	result, err := service.Reevaluate(context.Background(),ReevaluateInput{
+		InvestigationID:testInvestigationID,
+		SnapshotID:snapshot.ID,
+		Reason:"Compare the archived report under the pinned evaluator version.",
+		ActorSubject:"https://issuer.example|reviewer-2",
+		RequestID:"reevaluate-request-1",
+	})
+	if err != nil { t.Fatal(err) }
+	if result.IntegrityStatus!="VERIFIED" || result.EvaluationStatus!="INCONCLUSIVE" {
+		t.Fatalf("unexpected reevaluation result: %+v",result)
+	}
+	if result.SourceSnapshotSHA256!=originalHash || result.ManifestSHA256!=snapshot.ManifestSHA256 {
+		t.Fatalf("reevaluation lost its source linkage: %+v",result)
+	}
+	if result.EvaluatorVersion!=EvaluatorVersion || result.ActorSubject!="https://issuer.example|reviewer-2" {
+		t.Fatalf("reevaluation version/actor attribution mismatch: %+v",result)
+	}
+	if string(store.item.InputSnapshot)!=string(originalInput) || store.item.SnapshotSHA256!=originalHash {
+		t.Fatal("reevaluation must never modify the original snapshot")
+	}
+	items,err:=service.ListReevaluations(context.Background(),testInvestigationID,snapshot.ID,20)
+	if err!=nil { t.Fatal(err) }
+	if len(items)!=1 || items[0].IntegrityStatus!="VERIFIED" {
+		t.Fatalf("reevaluation history was not returned with integrity metadata: %+v",items)
+	}
+}
+
+func TestReevaluateRejectsBrokenSnapshotAndUnsupportedInput(t *testing.T) {
+	t.Run("broken source digest",func(t *testing.T){
+		store:=&fakeRepository{}
+		service:=NewService(store)
+		snapshot,err:=service.Create(context.Background(),validReevaluableCreateInput(t,"archived-case-02"))
+		if err!=nil { t.Fatal(err) }
+		store.item.InputSnapshot=append(store.item.InputSnapshot,[]byte(" ")...)
+		_,err=service.Reevaluate(context.Background(),ReevaluateInput{
+			InvestigationID:testInvestigationID,SnapshotID:snapshot.ID,
+			Reason:"Verify the integrity failure is fail-closed.",ActorSubject:"reviewer",
+		})
+		if err!=ErrSnapshotIntegrity { t.Fatalf("expected ErrSnapshotIntegrity, got %v",err) }
+	})
+	t.Run("malformed historical schema",func(t *testing.T){
+		store:=&fakeRepository{}
+		service:=NewService(store)
+		input:=validReevaluableCreateInput(t,"archived-case-03")
+		input.InputSnapshot=json.RawMessage(`{"schema_version":"unknown","manifest":{},"report":{}}`)
+		input.ManifestSHA256=func()string{sum:=sha256.Sum256([]byte(`{}`));return hex.EncodeToString(sum[:])}()
+		snapshot,err:=service.Create(context.Background(),input)
+		if err!=nil { t.Fatal(err) }
+		_,err=service.Reevaluate(context.Background(),ReevaluateInput{
+			InvestigationID:testInvestigationID,SnapshotID:snapshot.ID,
+			Reason:"Reject a snapshot input with an unsupported schema.",ActorSubject:"reviewer",
+		})
+		if err!=ErrSnapshotInputInvalid { t.Fatalf("expected ErrSnapshotInputInvalid, got %v",err) }
+	})
+}
+
+func TestReevaluateRejectsMissingReasonAndInvalidActor(t *testing.T) {
+	store:=&fakeRepository{}
+	service:=NewService(store)
+	snapshot,err:=service.Create(context.Background(),validReevaluableCreateInput(t,"archived-case-04"))
+	if err!=nil { t.Fatal(err) }
+	_,err=service.Reevaluate(context.Background(),ReevaluateInput{
+		InvestigationID:testInvestigationID,SnapshotID:snapshot.ID,
+		Reason:"short",ActorSubject:"reviewer",
+	})
+	if err!=ErrInvalidInput { t.Fatalf("expected invalid short reason, got %v",err) }
 }
