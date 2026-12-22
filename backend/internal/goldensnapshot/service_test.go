@@ -333,8 +333,11 @@ func TestReevaluateRejectsBrokenSnapshotAndUnsupportedInput(t *testing.T) {
 		store:=&fakeRepository{}
 		service:=NewService(store)
 		input:=validReevaluableCreateInput(t,"archived-case-03")
-		input.InputSnapshot=json.RawMessage(`{"schema_version":"unknown","manifest":{},"report":{}}`)
-		input.ManifestSHA256=func()string{sum:=sha256.Sum256([]byte(`{}`));return hex.EncodeToString(sum[:])}()
+		var captured map[string]json.RawMessage
+		if err:=json.Unmarshal(input.InputSnapshot,&captured);err!=nil { t.Fatal(err) }
+		captured["schema_version"]=json.RawMessage(`"unknown"`)
+		input.InputSnapshot,err=json.Marshal(captured)
+		if err!=nil { t.Fatal(err) }
 		snapshot,err:=service.Create(context.Background(),input)
 		if err!=nil { t.Fatal(err) }
 		_,err=service.Reevaluate(context.Background(),ReevaluateInput{
