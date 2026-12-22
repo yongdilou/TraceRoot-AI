@@ -198,6 +198,7 @@ func (r *GoldenCaseEvaluationSnapshotRepository) GetByID(ctx context.Context, in
 }
 
 var _ goldensnapshot.Repository = (*GoldenCaseEvaluationSnapshotRepository)(nil)
+var _ goldensnapshot.EvaluatorContractRepository = (*GoldenCaseEvaluationSnapshotRepository)(nil)
 
 
 func (r *GoldenCaseEvaluationSnapshotRepository) RecordReevaluation(ctx context.Context, input goldensnapshot.ReevaluationCreateInput) (goldensnapshot.Reevaluation, error) {
@@ -254,7 +255,7 @@ func (r *GoldenCaseEvaluationSnapshotRepository) RecordReevaluation(ctx context.
 		"(investigation_id, project_id, snapshot_id, source_snapshot_sha256, manifest_sha256, evaluator_version, "+
 		"evaluator_contract_sha256, evaluator_implementation_revision, evaluator_manifest_catalog_sha256, evaluator_source_revision, evaluator_source_dirty, evaluator_go_version, evaluator_platform, "+
 		"evaluation_status, result_sha256, evaluation_result, reason, actor_subject, request_id) "+
-		"VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NULLIF($9,''),$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING id::text, created_at::text",
+		"VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,NULLIF($10,''),$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING id::text, created_at::text",
 		input.InvestigationID, input.ProjectID, input.SnapshotID, input.SourceSnapshotSHA256,
 		input.ManifestSHA256, input.EvaluatorVersion, input.EvaluatorContractSHA256,
 		input.EvaluatorImplementationRevision, input.EvaluatorManifestCatalogSHA256,
