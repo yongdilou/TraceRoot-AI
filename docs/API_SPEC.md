@@ -393,3 +393,55 @@ Investigation event of type `GOLDEN_CASE_CHECK_ASSESSED` is appended in the same
 Returns the latest revision for each recorded check in the selected manifest. Full revisions
 remain available in the append-only Investigation event timeline. The golden-case evaluation
 preview consumes these latest records, while unrecorded checks remain `UNKNOWN`.
+
+## Golden-case evaluation snapshots (Phase 1.4)
+
+Create an immutable, server-derived snapshot:
+
+`POST /api/v1/investigations/{id}/golden-case-evaluation-snapshots`
+
+Request:
+
+```json
+{
+  "case_id": "invoice-amount-recalculation"
+}
+```
+
+The server re-derives the preview from the investigation, dossier evidence, related Claims,
+conflicts and latest case-check assessments. The client cannot supply the report, evidence
+fingerprints, assessment revision IDs, manifest digest, evaluator version or actor identity.
+
+The persisted snapshot records:
+- the full input document (investigation, exact manifest, derived report and warnings);
+- manifest schema version and SHA-256 digest;
+- evaluator version and complete evaluation response;
+- input SHA-256 and snapshot-envelope SHA-256;
+- the exact latest assessment IDs/revision numbers/statuses used;
+- evidence IDs, types, content hashes, source versions, lifecycle states and taint labels;
+- authenticated principal subject, request ID and creation timestamp.
+
+The snapshot row and `GOLDEN_CASE_EVALUATION_SNAPSHOTTED` Investigation event are written in
+one PostgreSQL transaction. Snapshot UPDATE and DELETE are rejected by a database trigger.
+Input and evaluation JSON are stored as TEXT (with JSON object checks) so whitespace/key-order
+normalization cannot alter the exact bytes covered by the hashes. Assessment/evidence reference
+arrays remain structured JSONB.
+
+Read snapshot summaries:
+
+`GET /api/v1/investigations/{id}/golden-case-evaluation-snapshots?case_id={manifest_id}&limit=20`
+
+Read a complete snapshot:
+
+`GET /api/v1/investigations/{id}/golden-case-evaluation-snapshots/{snapshot_id}`
+
+The detail response includes `integrity_status` (`VERIFIED` or `BROKEN`). VERIFIED means
+the stored input bytes, embedded manifest digest and snapshot hash envelope are internally
+consistent. It is not a digital signature, authenticated source attestation, or proof that
+the captured source data was true.
+
+Snapshot inputs are collected through existing read services rather than one cross-service
+repeatable-read transaction. The stored input is an exact record of what the request observed,
+but it does not claim a globally atomic database point-in-time. The evaluation preview remains
+conservative: missing provenance/coverage stays UNKNOWN and READY_FOR_HUMAN_REVIEW is not a
+root-cause verdict.
