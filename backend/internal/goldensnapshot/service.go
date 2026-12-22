@@ -87,8 +87,7 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (Snapshot, erro
 		return Snapshot{}, ErrInvalidInput
 	}
 
-	if input.AssessmentRevisions == nil { input.AssessmentRevisions = []AssessmentRevision{} }
-	input.AssessmentRevisions = append([]AssessmentRevision(nil), input.AssessmentRevisions...)
+	input.AssessmentRevisions = append([]AssessmentRevision{}, input.AssessmentRevisions...)
 	sort.Slice(input.AssessmentRevisions, func(i, j int) bool {
 		if input.AssessmentRevisions[i].CheckID == input.AssessmentRevisions[j].CheckID {
 			return input.AssessmentRevisions[i].AssessmentID < input.AssessmentRevisions[j].AssessmentID
@@ -102,8 +101,7 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (Snapshot, erro
 		}
 	}
 
-	if input.EvidenceFingerprints == nil { input.EvidenceFingerprints = []EvidenceFingerprint{} }
-	input.EvidenceFingerprints = append([]EvidenceFingerprint(nil), input.EvidenceFingerprints...)
+	input.EvidenceFingerprints = append([]EvidenceFingerprint{}, input.EvidenceFingerprints...)
 	sort.Slice(input.EvidenceFingerprints, func(i, j int) bool {
 		return input.EvidenceFingerprints[i].EvidenceID < input.EvidenceFingerprints[j].EvidenceID
 	})
