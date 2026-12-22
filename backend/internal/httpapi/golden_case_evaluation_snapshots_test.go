@@ -132,6 +132,59 @@ func TestGoldenCaseSnapshotReadSetFingerprintDetectsDrift(t *testing.T) {
 	}
 }
 
+type goldenSnapshotDriftRepository struct {
+	*fakeLifecycleRepository
+	reads int
+}
+
+func (r *goldenSnapshotDriftRepository) GetByID(ctx context.Context, id string) (investigation.Investigation, error) {
+	item, err := r.fakeLifecycleRepository.GetByID(ctx, id)
+	if err != nil { return investigation.Investigation{}, err }
+	r.reads++
+	if r.reads >= 2 {
+		item.Title += " (changed during capture)"
+		item.UpdatedAt = item.UpdatedAt.Add(time.Second)
+	}
+	return item, nil
+}
+
+func TestGoldenCaseSnapshotRouteRejectsSourceDriftWithoutPersistence(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	base := &fakeLifecycleRepository{}
+	base.item = investigation.Investigation{
+		ID: goldenSnapshotTestInvestigationID,
+		ProjectID: goldenSnapshotTestProjectID,
+		Title: "Invoice amount mismatch",
+		ProblemStatement: "The submitted invoice amount differs from the persisted amount.",
+		Status: "CREATED",
+		CreatedAt: time.Now().UTC(),
+		UpdatedAt: time.Now().UTC(),
+	}
+	source := &goldenSnapshotDriftRepository{fakeLifecycleRepository: base}
+	snapshotRepository := &fakeGoldenSnapshotRepository{}
+	router := newTestRouter(Dependencies{
+		InvestigationService: investigation.NewServiceWithEvents(source, nil),
+		GoldenCaseSnapshotService: goldensnapshot.NewService(snapshotRepository),
+	})
+	request := httptest.NewRequest(http.MethodPost,
+		"/api/v1/investigations/"+goldenSnapshotTestInvestigationID+"/golden-case-evaluation-snapshots",
+		strings.NewReader(`{"case_id":"invoice-amount-recalculation"}`))
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+	if response.Code != http.StatusConflict {
+		t.Fatalf("expected 409 when source changes between read passes, got %d: %s", response.Code, response.Body.String())
+	}
+	if !strings.Contains(response.Body.String(), "GOLDEN_CASE_SNAPSHOT_SOURCE_CHANGED_DURING_CAPTURE") {
+		t.Fatalf("expected source-drift error code, got %s", response.Body.String())
+	}
+	if snapshotRepository.recordCalls != 0 {
+		t.Fatalf("a drifted read set must not be persisted, Record called %d times", snapshotRepository.recordCalls)
+	}
+	if source.reads < 2 {
+		t.Fatalf("expected two source reads, got %d", source.reads)
+	}
+}
+
 func TestGoldenCaseSnapshotRoutesCreateListAndVerifyReadback(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	investigations := &fakeLifecycleRepository{}
