@@ -101,7 +101,7 @@ func validCreateInput() CreateInput {
 		ManifestSHA256: hex.EncodeToString(manifestSum[:]),
 		EvaluatorVersion: EvaluatorVersion,
 		InputSnapshot: inputSnapshot,
-		EvaluationSnapshot: json.RawMessage(`{"evaluation":{"status":"INCONCLUSIVE"}}`),
+		EvaluationSnapshot: json.RawMessage(`{"schema_version":"traceroot.golden-case-preview.v1","case":{"id":"invoice-amount-recalculation","schema_version":"traceroot.golden-case.v1"},"evaluation":{"schema_version":"traceroot.golden-case-evaluation.v1","case_id":"invoice-amount-recalculation","status":"INCONCLUSIVE"}}`),
 		AssessmentRevisions: []AssessmentRevision{{
 			AssessmentID: testAssessmentID,
 			CaseID: "invoice-amount-recalculation",
@@ -272,7 +272,7 @@ func validReevaluableCreateInput(t *testing.T, caseID string) CreateInput {
 		ManifestSHA256:hex.EncodeToString(manifestSum[:]),
 		EvaluatorVersion:EvaluatorVersion,
 		InputSnapshot:inputJSON,
-		EvaluationSnapshot:json.RawMessage(`{"evaluation":{"status":"INCONCLUSIVE"}}`),
+		EvaluationSnapshot:json.RawMessage(`{"schema_version":"traceroot.golden-case-preview.v1","case":{"id":"` + caseID + `","schema_version":"traceroot.golden-case.v1"},"evaluation":{"schema_version":"traceroot.golden-case-evaluation.v1","case_id":"` + caseID + `","status":"INCONCLUSIVE"}}`),
 		AssessmentRevisions:[]AssessmentRevision{},
 		EvidenceFingerprints:[]EvidenceFingerprint{},
 		ActorSubject:"https://issuer.example|reviewer-1",
