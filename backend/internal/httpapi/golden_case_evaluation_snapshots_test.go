@@ -30,6 +30,8 @@ type fakeGoldenSnapshotRepository struct {
 
 func (f *fakeGoldenSnapshotRepository) Record(_ context.Context, input goldensnapshot.CreateInput) (goldensnapshot.Snapshot, error) {
 	f.recordCalls++
+	assessmentRevisions := append([]goldensnapshot.AssessmentRevision{}, input.AssessmentRevisions...)
+	evidenceFingerprints := append([]goldensnapshot.EvidenceFingerprint{}, input.EvidenceFingerprints...)
 	f.item = goldensnapshot.Snapshot{
 		ID: goldenSnapshotTestID,
 		InvestigationID: input.InvestigationID,
@@ -44,8 +46,8 @@ func (f *fakeGoldenSnapshotRepository) Record(_ context.Context, input goldensna
 		EvaluationStatus: input.EvaluationStatus,
 		InputSnapshot: append(json.RawMessage(nil), input.InputSnapshot...),
 		EvaluationSnapshot: append(json.RawMessage(nil), input.EvaluationSnapshot...),
-		AssessmentRevisions: append([]goldensnapshot.AssessmentRevision(nil), input.AssessmentRevisions...),
-		EvidenceFingerprints: append([]goldensnapshot.EvidenceFingerprint(nil), input.EvidenceFingerprints...),
+		AssessmentRevisions: assessmentRevisions,
+		EvidenceFingerprints: evidenceFingerprints,
 		ActorSubject: input.ActorSubject,
 		RequestID: input.RequestID,
 		CreatedAt: time.Now().UTC().Format(time.RFC3339Nano),
