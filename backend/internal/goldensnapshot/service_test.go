@@ -163,3 +163,28 @@ func TestCreateRejectsMalformedOrUnboundedSnapshots(t *testing.T) {
 		})
 	}
 }
+
+func TestCreatePreservesEmptyReferenceCollectionsAsArrays(t *testing.T) {
+	store := &fakeRepository{}
+	input := validCreateInput()
+	input.AssessmentRevisions = nil
+	input.EvidenceFingerprints = nil
+
+	item, err := NewService(store).Create(context.Background(), input)
+	if err != nil { t.Fatal(err) }
+	if item.IntegrityStatus != "VERIFIED" {
+		t.Fatalf("empty reference collections must remain hash-stable, got %q", item.IntegrityStatus)
+	}
+	if store.last.AssessmentRevisions == nil || store.last.EvidenceFingerprints == nil {
+		t.Fatal("empty reference collections must be persisted as empty arrays, not JSON null")
+	}
+	encoded, err := json.Marshal(struct {
+		Assessments []AssessmentRevision `json:"assessment_revisions"`
+		Evidence []EvidenceFingerprint `json:"evidence_fingerprints"`
+	}{store.last.AssessmentRevisions, store.last.EvidenceFingerprints})
+	if err != nil { t.Fatal(err) }
+	if !strings.Contains(string(encoded), `"assessment_revisions":[]`) ||
+		!strings.Contains(string(encoded), `"evidence_fingerprints":[]`) {
+		t.Fatalf("expected canonical empty JSON arrays, got %s", encoded)
+	}
+}
