@@ -246,3 +246,29 @@ detects source changes that are visible between the two collected read sets, but
 a transaction, does not prove a globally atomic point-in-time, and cannot exclude a change
 that occurs and is reverted between observations. Earlier v2 snapshots remain eligible for
 historical re-evaluation under their explicitly weaker sequential-read contract.
+
+
+### Evaluator semantic-contract identity (Phase 1.5)
+
+Each runtime derives a deterministic evaluator contract descriptor from:
+- evaluator version;
+- a manually maintained implementation revision (must be bumped when evaluator semantics change without changing the schemas or embedded manifests);
+- manifest and evaluation schema versions; and
+- the SHA-256 digest of the sorted embedded manifest catalog.
+
+The descriptor is fingerprinted with SHA-256 and registered in the immutable
+`golden_case_evaluator_contracts` table. Snapshot and re-evaluation hash envelopes bind
+the contract fingerprint and associated metadata. The API startup path registers the
+active contract before serving requests; snapshots retain the evaluator implementation
+revision, manifest-catalog digest and best-effort Go VCS build information.
+
+Historical snapshots that predate a contract fingerprint remain readable and can pass
+their original internal hash verification, but controlled re-evaluation fails closed
+because the evaluator contract was not pinned. A different semantic contract is never
+silently substituted for the one recorded by a snapshot.
+
+The source revision and dirty flag are best-effort metadata supplied by Go build information.
+The semantic contract fingerprint is **not** a SHA-256 of the compiled executable, does not
+prove the source tree matches the running binary, and is not a signed build provenance
+attestation. Compiled artifact digests, signing identities, trust-root policy, revocation
+and independent deployment verification remain open acceptance items.
