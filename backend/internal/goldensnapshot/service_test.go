@@ -314,6 +314,37 @@ func TestReevaluateUsesCapturedManifestAndReportAndAppendsHistory(t *testing.T) 
 	if len(items)!=1 || items[0].IntegrityStatus!="VERIFIED" {
 		t.Fatalf("reevaluation history was not returned with integrity metadata: %+v",items)
 	}
+	tamperedResult:=items[0]
+	tamperedResult.EvaluationResult=json.RawMessage(`{"status":"READY_FOR_HUMAN_REVIEW"}`)
+	if VerifyReevaluationIntegrity(tamperedResult)!="BROKEN" {
+		t.Fatal("mutating a stored re-evaluation result must break its result hash")
+	}
+
+	// Even a self-consistent result hash cannot make a record belong to a
+	// different source snapshot: the reader binds it back to the selected source.
+	foreignSource:=store.reevaluations[0]
+	foreignSource.SourceSnapshotSHA256=strings.Repeat("e",64)
+	material,err:=json.Marshal(reevaluationHashMaterial{
+		InvestigationID:foreignSource.InvestigationID,
+		SnapshotID:foreignSource.SnapshotID,
+		SourceSnapshotSHA256:foreignSource.SourceSnapshotSHA256,
+		ManifestSHA256:foreignSource.ManifestSHA256,
+		EvaluatorVersion:foreignSource.EvaluatorVersion,
+		EvaluationStatus:foreignSource.EvaluationStatus,
+		EvaluationResult:foreignSource.EvaluationResult,
+		Reason:foreignSource.Reason,
+		ActorSubject:foreignSource.ActorSubject,
+		RequestID:foreignSource.RequestID,
+	})
+	if err!=nil { t.Fatal(err) }
+	foreignSum:=sha256.Sum256(material)
+	foreignSource.ResultSHA256=hex.EncodeToString(foreignSum[:])
+	store.reevaluations[0]=foreignSource
+	items,err=service.ListReevaluations(context.Background(),testInvestigationID,snapshot.ID,20)
+	if err!=nil { t.Fatal(err) }
+	if len(items)!=1 || items[0].IntegrityStatus!="BROKEN" {
+		t.Fatalf("re-evaluation history must remain bound to the exact selected source snapshot: %+v",items)
+	}
 }
 
 func TestReevaluateRejectsBrokenSnapshotAndUnsupportedInput(t *testing.T) {
