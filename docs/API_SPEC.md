@@ -541,13 +541,20 @@ tamper-evident consistency, not a digital signature or external source-authentic
 
 ### Snapshot observation window metadata
 
-Snapshot input schema `traceroot.golden-case-evaluation-input.v2` records
-`capture_started_at`, `capture_completed_at` and
-`consistency_model=SEQUENTIAL_READS_NOT_GLOBAL_REPEATABLE_READ`. The start time is taken
-immediately before the contributing reads; the completion time is recorded after derivation.
-The detail workspace displays this interval and consistency model.
+Snapshot input schema `traceroot.golden-case-evaluation-input.v3` records
+`capture_started_at`, `capture_completed_at`, the verification-pass start/end timestamps,
+`consistency_status=READ_SET_MATCHED_TWO_PASSES`, and both
+`read_set_sha256` / `verification_read_set_sha256` fingerprints. The writer runs two
+complete, read-only derivations across the Investigation, Manifest, Report, latest case-check
+assessments, related Claims, conflicts and warnings. If the two canonical fingerprints differ,
+snapshot creation returns HTTP 409 (`GOLDEN_CASE_SNAPSHOT_SOURCE_CHANGED_DURING_CAPTURE`)
+and persists nothing. The detail workspace displays the observation and verification windows
+and both fingerprints.
 
-This makes the observed time window explicit but does not create a database-wide MVCC
-snapshot. Contributing services still perform sequential reads; a future cross-service
-consistent-read boundary or source revision-token protocol is required before describing the
-capture as a globally atomic point-in-time.
+The model is
+`DOUBLE_COLLECT_EQUAL_READ_SET_NOT_GLOBAL_REPEATABLE_READ`. Matching fingerprints detect
+changes visible between the two passes, but the operation is not a database-wide MVCC
+transaction and cannot exclude a change that is reverted between observations. It must not
+be described as a globally atomic point-in-time. Existing v2 snapshots retain the older
+`SEQUENTIAL_READS_NOT_GLOBAL_REPEATABLE_READ` contract and remain eligible for historical
+re-evaluation.
