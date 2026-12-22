@@ -367,8 +367,9 @@ func TestReevaluateRejectsBrokenSnapshotAndUnsupportedInput(t *testing.T) {
 		var captured map[string]json.RawMessage
 		if err:=json.Unmarshal(input.InputSnapshot,&captured);err!=nil { t.Fatal(err) }
 		captured["schema_version"]=json.RawMessage(`"unknown"`)
-		input.InputSnapshot,err=json.Marshal(captured)
+		encodedInput,err:=json.Marshal(captured)
 		if err!=nil { t.Fatal(err) }
+		input.InputSnapshot=json.RawMessage(encodedInput)
 		snapshot,err:=service.Create(context.Background(),input)
 		if err!=nil { t.Fatal(err) }
 		_,err=service.Reevaluate(context.Background(),ReevaluateInput{
