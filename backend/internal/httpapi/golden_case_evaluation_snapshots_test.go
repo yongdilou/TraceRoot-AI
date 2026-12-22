@@ -226,8 +226,11 @@ func TestGoldenCaseSnapshotRoutesCreateListAndVerifyReadback(t *testing.T) {
 		reevaluation.RequestID!="reevaluation-http-test-1" || reevaluation.SnapshotID!=goldenSnapshotTestID {
 		t.Fatalf("reevaluation must retain verified source linkage and authenticated attribution: %+v",reevaluation)
 	}
-	if reevaluation.EvaluationStatus=="READY_FOR_HUMAN_REVIEW" && snapshotRepository.item.EvaluationStatus!="READY_FOR_HUMAN_REVIEW" {
-		t.Fatal("client-supplied evaluation result must not replace the server re-evaluation result")
+	if reevaluation.EvaluationStatus!=snapshotRepository.item.EvaluationStatus {
+		t.Fatalf("historical re-evaluation must derive its status from the captured report, got %q (source snapshot %q)",reevaluation.EvaluationStatus,snapshotRepository.item.EvaluationStatus)
+	}
+	if reevaluation.EvaluationStatus=="READY_FOR_HUMAN_REVIEW" {
+		t.Fatal("the test's captured report is intentionally inconclusive; client result payload must be ignored")
 	}
 	reevaluations:=httptest.NewRecorder()
 	treevaluationRequest:=httptest.NewRequest(http.MethodGet,
