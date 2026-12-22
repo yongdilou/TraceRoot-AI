@@ -319,6 +319,11 @@ func TestReevaluateUsesCapturedManifestAndReportAndAppendsHistory(t *testing.T) 
 	if VerifyReevaluationIntegrity(tamperedResult)!="BROKEN" {
 		t.Fatal("mutating a stored re-evaluation result must break its result hash")
 	}
+	tamperedProject:=items[0]
+	tamperedProject.ProjectID="f7f78888-122b-4c91-b2c5-7e4f2f4f7f77"
+	if VerifyReevaluationIntegrity(tamperedProject)!="BROKEN" {
+		t.Fatal("mutating the project scope must break the re-evaluation result hash")
+	}
 
 	// Even a self-consistent result hash cannot make a record belong to a
 	// different source snapshot: the reader binds it back to the selected source.
@@ -326,6 +331,7 @@ func TestReevaluateUsesCapturedManifestAndReportAndAppendsHistory(t *testing.T) 
 	foreignSource.SourceSnapshotSHA256=strings.Repeat("e",64)
 	material,err:=json.Marshal(reevaluationHashMaterial{
 		InvestigationID:foreignSource.InvestigationID,
+		ProjectID:foreignSource.ProjectID,
 		SnapshotID:foreignSource.SnapshotID,
 		SourceSnapshotSHA256:foreignSource.SourceSnapshotSHA256,
 		ManifestSHA256:foreignSource.ManifestSHA256,
