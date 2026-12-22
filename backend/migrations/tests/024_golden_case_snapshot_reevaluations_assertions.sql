@@ -3,6 +3,7 @@ DO $traceroot_snapshot_reevaluations$
 DECLARE
   v_project_id UUID;
   v_investigation_id UUID;
+  v_other_investigation_id UUID;
   v_snapshot_id UUID;
   v_reevaluation_id UUID;
   rejected BOOLEAN;
@@ -14,6 +15,10 @@ BEGIN
   INSERT INTO investigations(project_id,title,problem_statement)
   VALUES (v_project_id,'Historical snapshot replay','Verify append-only historical re-evaluation records.')
   RETURNING id INTO v_investigation_id;
+
+  INSERT INTO investigations(project_id,title,problem_statement)
+  VALUES (v_project_id,'Other investigation','Ensure snapshot references cannot cross investigations.')
+  RETURNING id INTO v_other_investigation_id;
 
   INSERT INTO golden_case_evaluation_snapshots(
     investigation_id,project_id,case_id,schema_version,manifest_version,manifest_sha256,
@@ -46,6 +51,21 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'historical snapshot re-evaluation was not persisted';
   END IF;
+
+  rejected := FALSE;
+  BEGIN
+    INSERT INTO golden_case_evaluation_reevaluations(
+      investigation_id,project_id,snapshot_id,source_snapshot_sha256,manifest_sha256,
+      evaluator_version,evaluation_status,result_sha256,evaluation_result,reason,actor_subject,request_id
+    ) VALUES (
+      v_other_investigation_id,v_project_id,v_snapshot_id,repeat('c',64),repeat('a',64),
+      'traceroot.golden-case-evaluator.v1','INCONCLUSIVE',repeat('e',64),
+      '{"schema_version":"traceroot.golden-case-evaluation.v1","status":"INCONCLUSIVE"}',
+      'This cross-investigation reference must fail its composite foreign key.','issuer|reviewer-3','migration-024-cross-scope'
+    );
+  EXCEPTION WHEN foreign_key_violation THEN rejected := TRUE;
+  END;
+  IF NOT rejected THEN RAISE EXCEPTION 'reevaluation accepted a snapshot from another investigation'; END IF;
 
   rejected := FALSE;
   BEGIN
