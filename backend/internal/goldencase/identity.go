@@ -22,61 +22,37 @@ const (
 	EvaluationSchemaVersion = "traceroot.golden-case-evaluation.v1"
 )
 
-var fullRevisionPattern = regexp.MustCompile(`^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})package goldencase
-
-import (
-	"crypto/sha256"
-	"debug"
-	"encoding/hex"
-	"encoding/json"
-	"fmt"
-	"regexp"
-	"runtime"
-	"strings"
-)
-
-const (
-	EvaluatorVersion = "traceroot.golden-case-evaluator.v1"
-
-	// Bump this revision whenever evaluator behavior changes without a schema
-	// or manifest change. It is part of the evaluator contract fingerprint.
-	EvaluatorImplementationRevision = "1"
-
-	EvaluatorContractSchemaVersion = "traceroot.golden-case-evaluator-contract.v1"
-	EvaluationSchemaVersion = "traceroot.golden-case-evaluation.v1"
-)
-
-)
+var fullRevisionPattern = regexp.MustCompile("^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$")
 
 func IsFullRevision(value string) bool {
 	return fullRevisionPattern.MatchString(strings.TrimSpace(value))
 }
 
 type EvaluatorContract struct {
-	SHA256                    string          `json:"sha256"`
-	EvaluatorVersion          string          `json:"evaluator_version"`
-	ImplementationRevision    string          `json:"implementation_revision"`
-	ManifestSchemaVersion     string          `json:"manifest_schema_version"`
-	EvaluationSchemaVersion   string          `json:"evaluation_schema_version"`
-	ManifestCatalogSHA256     string          `json:"manifest_catalog_sha256"`
-	Descriptor                json.RawMessage `json:"descriptor"`
+	SHA256                  string          "json:\"sha256\""
+	EvaluatorVersion        string          "json:\"evaluator_version\""
+	ImplementationRevision  string          "json:\"implementation_revision\""
+	ManifestSchemaVersion   string          "json:\"manifest_schema_version\""
+	EvaluationSchemaVersion string          "json:\"evaluation_schema_version\""
+	ManifestCatalogSHA256   string          "json:\"manifest_catalog_sha256\""
+	Descriptor              json.RawMessage "json:\"descriptor\""
 }
 
 type EvaluatorIdentity struct {
-	Contract       EvaluatorContract `json:"contract"`
-	SourceRevision string            `json:"source_revision,omitempty"`
-	SourceDirty    string            `json:"source_dirty"`
-	GoVersion      string            `json:"go_version"`
-	Platform       string            `json:"platform"`
+	Contract       EvaluatorContract "json:\"contract\""
+	SourceRevision string            "json:\"source_revision,omitempty\""
+	SourceDirty    string            "json:\"source_dirty\""
+	GoVersion      string            "json:\"go_version\""
+	Platform       string            "json:\"platform\""
 }
 
 type evaluatorContractMaterial struct {
-	SchemaVersion             string `json:"schema_version"`
-	EvaluatorVersion          string `json:"evaluator_version"`
-	ImplementationRevision    string `json:"implementation_revision"`
-	ManifestSchemaVersion     string `json:"manifest_schema_version"`
-	EvaluationSchemaVersion   string `json:"evaluation_schema_version"`
-	ManifestCatalogSHA256     string `json:"manifest_catalog_sha256"`
+	SchemaVersion           string "json:\"schema_version\""
+	EvaluatorVersion        string "json:\"evaluator_version\""
+	ImplementationRevision  string "json:\"implementation_revision\""
+	ManifestSchemaVersion   string "json:\"manifest_schema_version\""
+	EvaluationSchemaVersion string "json:\"evaluation_schema_version\""
+	ManifestCatalogSHA256   string "json:\"manifest_catalog_sha256\""
 }
 
 // EvaluatorIdentity returns a deterministic evaluator-contract fingerprint
@@ -104,12 +80,12 @@ func (c *Catalog) EvaluatorIdentity() (EvaluatorIdentity, error) {
 	catalogDigest := hex.EncodeToString(catalogSum[:])
 
 	material := evaluatorContractMaterial{
-		SchemaVersion:          EvaluatorContractSchemaVersion,
-		EvaluatorVersion:       EvaluatorVersion,
-		ImplementationRevision: EvaluatorImplementationRevision,
-		ManifestSchemaVersion:  ManifestSchemaVersion,
+		SchemaVersion:           EvaluatorContractSchemaVersion,
+		EvaluatorVersion:        EvaluatorVersion,
+		ImplementationRevision:  EvaluatorImplementationRevision,
+		ManifestSchemaVersion:   ManifestSchemaVersion,
 		EvaluationSchemaVersion: EvaluationSchemaVersion,
-		ManifestCatalogSHA256:  catalogDigest,
+		ManifestCatalogSHA256:   catalogDigest,
 	}
 	descriptor, err := json.Marshal(material)
 	if err != nil {
@@ -128,14 +104,14 @@ func (c *Catalog) EvaluatorIdentity() (EvaluatorIdentity, error) {
 			Descriptor:              descriptor,
 		},
 		SourceDirty: "UNKNOWN",
-		GoVersion: runtime.Version(),
-		Platform: runtime.GOOS + "/" + runtime.GOARCH,
+		GoVersion:   runtime.Version(),
+		Platform:    runtime.GOOS + "/" + runtime.GOARCH,
 	}
 	if buildInfo, ok := debug.ReadBuildInfo(); ok {
 		for _, setting := range buildInfo.Settings {
 			switch setting.Key {
 			case "vcs.revision":
-				if fullRevisionPattern.MatchString(strings.TrimSpace(setting.Value)) {
+				if IsFullRevision(setting.Value) {
 					identity.SourceRevision = strings.ToLower(strings.TrimSpace(setting.Value))
 				}
 			case "vcs.modified":
