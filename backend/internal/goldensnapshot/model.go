@@ -35,6 +35,7 @@ type CreateInput struct {
 	EvaluatorVersion     string
 	InputSnapshot        json.RawMessage
 	EvaluationSnapshot   json.RawMessage
+	EvaluationStatus     string
 	AssessmentRevisions  []AssessmentRevision
 	EvidenceFingerprints []EvidenceFingerprint
 	ActorSubject         string
