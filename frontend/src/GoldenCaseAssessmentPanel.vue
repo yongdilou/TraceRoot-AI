@@ -31,6 +31,13 @@ type SnapshotDetail = SnapshotSummary & {
 type SnapshotCheckDiff = {checkID:string;change:"ADDED"|"REMOVED"|"CHANGED";older?:SnapshotCheckRef;newer?:SnapshotCheckRef};
 type SnapshotEvidenceDiff = {evidenceID:string;change:"ADDED"|"REMOVED"|"CHANGED";older?:SnapshotEvidenceRef;newer?:SnapshotEvidenceRef};
 type SnapshotComparison = {older:SnapshotDetail;newer:SnapshotDetail};
+type SnapshotReevaluation = {
+ id:string; investigation_id:string; project_id:string; snapshot_id:string;
+ source_snapshot_sha256:string; manifest_sha256:string; evaluator_version:string;
+ evaluation_status:string; evaluation_result:{status:string;passed_checks:number;required_checks:number;generated_at:string;interpretation:string};
+ result_sha256:string; reason:string; actor_subject:string; request_id?:string;
+ integrity_status:"VERIFIED"|"BROKEN"; created_at:string;
+};
 
 const props=defineProps<{investigationId:string;request:APIRequest;snapshotsEnabled?:boolean}>();
 const caseID=ref("invoice-amount-recalculation");
@@ -49,6 +56,11 @@ const openingSnapshotID=ref("");
 const comparisonLoading=ref(false);
 const comparison=ref<SnapshotComparison|null>(null);
 const comparingSnapshotID=ref("");
+const reevaluationReason=ref("");
+const reevaluationSavingID=ref("");
+const reevaluationError=ref("");
+const reevaluationItems=ref<SnapshotReevaluation[]>([]);
+const reevaluationLoading=ref(false);
 const current=computed(()=>items.value.find(item=>item.check_id===checkID.value)??null);
 const statuses:AssessmentStatus[]=["PASS","FAIL","UNKNOWN","BLOCKED"];
 const relations:RelationType[]=["SUPPORTS","CONTRADICTS","QUALIFIES","CONTEXTUALIZES","DERIVED_FROM"];
@@ -137,6 +149,7 @@ async function openSnapshot(snapshotID:string){
    "/api/v1/investigations/"+encodeURIComponent(props.investigationId)+
    "/golden-case-evaluation-snapshots/"+encodeURIComponent(snapshotID)
   );
+  await loadReevaluations(snapshotID);
  }catch(e){snapshotError.value=e instanceof Error?e.message:"Snapshot details could not be loaded.";}
  finally{openingSnapshotID.value="";}
 }
@@ -164,6 +177,40 @@ async function compareWithLatest(snapshotID:string){
   comparingSnapshotID.value="";
  }
 }
+
+async function loadReevaluations(snapshotID:string){
+ if(!props.snapshotsEnabled||!props.investigationId)return;
+ reevaluationLoading.value=true;reevaluationError.value="";
+ try{
+  const result=await props.request<{items:SnapshotReevaluation[];snapshot_id:string}>(
+   "/api/v1/investigations/"+encodeURIComponent(props.investigationId)+
+   "/golden-case-evaluation-snapshots/"+encodeURIComponent(snapshotID)+"/reevaluations?limit=20"
+  );
+  reevaluationItems.value=result.items??[];
+ }catch(e){
+  reevaluationError.value=e instanceof Error?e.message:"Historical re-evaluation history could not be loaded.";
+ }finally{
+  reevaluationLoading.value=false;
+ }
+}
+async function reevaluateSnapshot(snapshotID:string){
+ if(!props.snapshotsEnabled||reevaluationReason.value.trim().length<10)return;
+ reevaluationSavingID.value=snapshotID;reevaluationError.value="";snapshotError.value="";
+ try{
+  await props.request<SnapshotReevaluation>(
+   "/api/v1/investigations/"+encodeURIComponent(props.investigationId)+
+   "/golden-case-evaluation-snapshots/"+encodeURIComponent(snapshotID)+"/reevaluations",
+   {method:"POST",body:JSON.stringify({reason:reevaluationReason.value.trim()})}
+  );
+  reevaluationReason.value="";
+  await loadReevaluations(snapshotID);
+  message.value="A new immutable historical re-evaluation was recorded.";
+ }catch(e){
+  reevaluationError.value=e instanceof Error?e.message:"Historical snapshot re-evaluation could not be completed.";
+ }finally{
+  reevaluationSavingID.value="";
+ }
+}
 async function record(){
  if(!caseID.value.trim()||!checkID.value.trim()||rationale.value.trim().length<10)return;
  saving.value=true;error.value="";message.value="";
@@ -187,8 +234,8 @@ async function record(){
  }catch(e){error.value=e instanceof Error?e.message:"Assessment could not be recorded.";}
  finally{saving.value=false;}
 }
-watch(()=>props.investigationId,async()=>{items.value=[];snapshotItems.value=[];selectedSnapshot.value=null;comparison.value=null;await load();await loadSnapshots();},{immediate:true});
-watch(caseID,async()=>{items.value=[];snapshotItems.value=[];selectedSnapshot.value=null;comparison.value=null;await load();await loadSnapshots();});
+watch(()=>props.investigationId,async()=>{items.value=[];snapshotItems.value=[];selectedSnapshot.value=null;comparison.value=null;reevaluationItems.value=[];await load();await loadSnapshots();},{immediate:true});
+watch(caseID,async()=>{items.value=[];snapshotItems.value=[];selectedSnapshot.value=null;comparison.value=null;reevaluationItems.value=[];await load();await loadSnapshots();});
 </script>
 
 <template>
@@ -258,6 +305,24 @@ watch(caseID,async()=>{items.value=[];snapshotItems.value=[];selectedSnapshot.va
     <small>Assessment revisions {{selectedSnapshot.assessment_revisions.length}} · Evidence fingerprints {{selectedSnapshot.evidence_fingerprints.length}}</small>
     <small>Integrity verification proves stored hash consistency only; it is not a signature or source-authenticity attestation.</small>
     <p>Evaluation result: {{selectedSnapshot.evaluation_snapshot.evaluation?.status??selectedSnapshot.evaluation_status}}</p>
+    <div class="snapshot-reevaluation-controls">
+     <label>Reason for historical re-evaluation (10–2000 characters)</label>
+     <textarea v-model="reevaluationReason" rows="2" minlength="10" maxlength="2000" placeholder="Explain what review question the pinned historical evaluator should re-check." />
+     <button type="button" class="secondary-button" :disabled="reevaluationSavingID===selectedSnapshot.id||reevaluationReason.trim().length<10" @click="reevaluateSnapshot(selectedSnapshot.id)">{{reevaluationSavingID===selectedSnapshot.id?"Re-evaluating…":"Re-evaluate this historical snapshot"}}</button>
+    </div>
+    <div class="snapshot-reevaluation-history">
+     <div class="snapshot-heading"><strong>Historical re-evaluations · {{reevaluationItems.length}}</strong><button type="button" class="secondary-button" :disabled="reevaluationLoading" @click="loadReevaluations(selectedSnapshot.id)">{{reevaluationLoading?"Loading…":"Refresh history"}}</button></div>
+     <p v-if="reevaluationError" class="message error" role="alert">{{reevaluationError}}</p>
+     <article v-for="item in reevaluationItems" :key="item.id" class="snapshot-reevaluation-row">
+      <div class="dossier-row"><strong>{{item.evaluation_status}}</strong><span class="tag" :class="{enabled:item.integrity_status==='VERIFIED',warning:item.integrity_status==='BROKEN'}">{{item.integrity_status}}</span></div>
+      <small>{{item.id}} · {{new Date(item.created_at).toLocaleString()}} · {{item.evaluator_version}}</small>
+      <small>Source snapshot SHA-256 · {{item.source_snapshot_sha256}}</small>
+      <small>Result SHA-256 · {{item.result_sha256}}</small>
+      <p>{{item.reason}}</p>
+      <small>Actor · {{item.actor_subject}}</small>
+     </article>
+     <p v-if="!reevaluationItems.length&&!reevaluationLoading" class="muted">No historical re-evaluations have been recorded for this snapshot.</p>
+    </div>
    </article>
    <article v-if="comparison&&comparisonDiff" class="assessment-row snapshot-comparison">
     <div class="snapshot-heading">
