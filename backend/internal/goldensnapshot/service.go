@@ -24,6 +24,7 @@ var (
 	ErrSnapshotIntegrity = errors.New("golden-case evaluation snapshot integrity verification failed")
 	ErrEvaluatorUnavailable = errors.New("the snapshot evaluator version is not available for re-evaluation")
 	ErrSnapshotInputInvalid = errors.New("golden-case evaluation snapshot does not contain a valid historical evaluator input")
+	ErrEvaluatorIdentityUnavailable = errors.New("the snapshot has no verifiable evaluator contract identity")
 	uuidPattern = regexp.MustCompile(`^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$`)
 	subjectPattern = regexp.MustCompile(`^[^\r\n\x00]{1,256}$`)
 	hashPattern = regexp.MustCompile(`^[a-fA-F0-9]{64}$`)
@@ -37,7 +38,15 @@ type Repository interface {
 	GetByID(context.Context, string, string) (Snapshot, error)
 }
 
-type Service struct { repository Repository }
+type EvaluatorContractRepository interface {
+	RegisterEvaluatorContract(context.Context, goldencase.EvaluatorContract) error
+}
+
+type Service struct {
+	repository Repository
+	evaluatorIdentity goldencase.EvaluatorIdentity
+	identityErr error
+}
 
 type snapshotHashMaterial struct {
 	SchemaVersion string `json:"schema_version"`
@@ -46,6 +55,13 @@ type snapshotHashMaterial struct {
 	ManifestVersion string `json:"manifest_version"`
 	ManifestSHA256 string `json:"manifest_sha256"`
 	EvaluatorVersion string `json:"evaluator_version"`
+	EvaluatorContractSHA256 string `json:"evaluator_contract_sha256,omitempty"`
+	EvaluatorImplementationRevision string `json:"evaluator_implementation_revision,omitempty"`
+	EvaluatorManifestCatalogSHA256 string `json:"evaluator_manifest_catalog_sha256,omitempty"`
+	EvaluatorSourceRevision string `json:"evaluator_source_revision,omitempty"`
+	EvaluatorSourceDirty string `json:"evaluator_source_dirty,omitempty"`
+	EvaluatorGoVersion string `json:"evaluator_go_version,omitempty"`
+	EvaluatorPlatform string `json:"evaluator_platform,omitempty"`
 	EvaluationStatus string `json:"evaluation_status"`
 	InputSHA256 string `json:"input_sha256"`
 	EvaluationSnapshot json.RawMessage `json:"evaluation_snapshot"`
@@ -55,7 +71,39 @@ type snapshotHashMaterial struct {
 	RequestID string `json:"request_id"`
 }
 
-func NewService(repository Repository) *Service { return &Service{repository: repository} }
+func NewService(repository Repository) *Service {
+	catalog, err := goldencase.LoadCatalog()
+	if err != nil { return &Service{repository: repository, identityErr: err} }
+	identity, err := catalog.EvaluatorIdentity()
+	return &Service{repository: repository, evaluatorIdentity: identity, identityErr: err}
+}
+
+func NewServiceWithIdentity(repository Repository, identity goldencase.EvaluatorIdentity) *Service {
+	return &Service{repository: repository, evaluatorIdentity: identity}
+}
+
+func (s *Service) EvaluatorIdentity() (goldencase.EvaluatorIdentity, error) {
+	if s == nil || s.identityErr != nil {
+		if s != nil && s.identityErr != nil { return goldencase.EvaluatorIdentity{}, s.identityErr }
+		return goldencase.EvaluatorIdentity{}, ErrEvaluatorIdentityUnavailable
+	}
+	if !hashPattern.MatchString(s.evaluatorIdentity.Contract.SHA256) ||
+		!hashPattern.MatchString(s.evaluatorIdentity.Contract.ManifestCatalogSHA256) ||
+		s.evaluatorIdentity.Contract.EvaluatorVersion != EvaluatorVersion ||
+		s.evaluatorIdentity.Contract.ImplementationRevision == "" ||
+		len(s.evaluatorIdentity.Contract.Descriptor) == 0 {
+		return goldencase.EvaluatorIdentity{}, ErrEvaluatorIdentityUnavailable
+	}
+	return s.evaluatorIdentity, nil
+}
+
+func (s *Service) RegisterEvaluatorContract(ctx context.Context) error {
+	identity, err := s.EvaluatorIdentity()
+	if err != nil { return fmt.Errorf("%w: %v", ErrEvaluatorIdentityUnavailable, err) }
+	repository, ok := s.repository.(EvaluatorContractRepository)
+	if !ok { return ErrUnavailable }
+	return repository.RegisterEvaluatorContract(ctx, identity.Contract)
+}
 
 func (s *Service) Enabled() bool { return s != nil && s.repository != nil }
 
@@ -74,6 +122,17 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (Snapshot, erro
 	input.EvaluatorVersion = strings.TrimSpace(input.EvaluatorVersion)
 	input.ActorSubject = strings.TrimSpace(input.ActorSubject)
 	input.RequestID = strings.TrimSpace(input.RequestID)
+
+	identity, identityErr := s.EvaluatorIdentity()
+	if identityErr != nil { return Snapshot{}, identityErr }
+	if input.EvaluatorVersion != identity.Contract.EvaluatorVersion { return Snapshot{}, ErrEvaluatorUnavailable }
+	input.EvaluatorContractSHA256 = identity.Contract.SHA256
+	input.EvaluatorImplementationRevision = identity.Contract.ImplementationRevision
+	input.EvaluatorManifestCatalogSHA256 = identity.Contract.ManifestCatalogSHA256
+	input.EvaluatorSourceRevision = identity.SourceRevision
+	input.EvaluatorSourceDirty = identity.SourceDirty
+	input.EvaluatorGoVersion = identity.GoVersion
+	input.EvaluatorPlatform = identity.Platform
 
 	if !uuidPattern.MatchString(input.InvestigationID) ||
 		len(input.CaseID) < 3 || len(input.CaseID) > 80 ||
@@ -145,6 +204,13 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (Snapshot, erro
 		ManifestVersion: input.ManifestVersion,
 		ManifestSHA256: input.ManifestSHA256,
 		EvaluatorVersion: input.EvaluatorVersion,
+		EvaluatorContractSHA256: input.EvaluatorContractSHA256,
+		EvaluatorImplementationRevision: input.EvaluatorImplementationRevision,
+		EvaluatorManifestCatalogSHA256: input.EvaluatorManifestCatalogSHA256,
+		EvaluatorSourceRevision: input.EvaluatorSourceRevision,
+		EvaluatorSourceDirty: input.EvaluatorSourceDirty,
+		EvaluatorGoVersion: input.EvaluatorGoVersion,
+		EvaluatorPlatform: input.EvaluatorPlatform,
 		EvaluationStatus: input.EvaluationStatus,
 		InputSHA256: inputHash,
 		EvaluationSnapshot: input.EvaluationSnapshot,
@@ -164,6 +230,13 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (Snapshot, erro
 		ManifestVersion: input.ManifestVersion,
 		ManifestSHA256: input.ManifestSHA256,
 		EvaluatorVersion: input.EvaluatorVersion,
+		EvaluatorContractSHA256: input.EvaluatorContractSHA256,
+		EvaluatorImplementationRevision: input.EvaluatorImplementationRevision,
+		EvaluatorManifestCatalogSHA256: input.EvaluatorManifestCatalogSHA256,
+		EvaluatorSourceRevision: input.EvaluatorSourceRevision,
+		EvaluatorSourceDirty: input.EvaluatorSourceDirty,
+		EvaluatorGoVersion: input.EvaluatorGoVersion,
+		EvaluatorPlatform: input.EvaluatorPlatform,
 		InputSHA256: inputHash,
 		SnapshotSHA256: snapshotHash,
 		EvaluationStatus: input.EvaluationStatus,
@@ -186,6 +259,13 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (Snapshot, erro
 		ManifestVersion: input.ManifestVersion,
 		ManifestSHA256: input.ManifestSHA256,
 		EvaluatorVersion: input.EvaluatorVersion,
+		EvaluatorContractSHA256: input.EvaluatorContractSHA256,
+		EvaluatorImplementationRevision: input.EvaluatorImplementationRevision,
+		EvaluatorManifestCatalogSHA256: input.EvaluatorManifestCatalogSHA256,
+		EvaluatorSourceRevision: input.EvaluatorSourceRevision,
+		EvaluatorSourceDirty: input.EvaluatorSourceDirty,
+		EvaluatorGoVersion: input.EvaluatorGoVersion,
+		EvaluatorPlatform: input.EvaluatorPlatform,
 		InputSnapshot: append(json.RawMessage(nil), input.InputSnapshot...),
 		EvaluationSnapshot: append(json.RawMessage(nil), input.EvaluationSnapshot...),
 		EvaluationStatus: input.EvaluationStatus,
@@ -205,6 +285,21 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (Snapshot, erro
 func VerifyIntegrity(item Snapshot) string {
 	if item.SchemaVersion != SnapshotSchemaVersion ||
 		strings.TrimSpace(item.EvaluatorVersion) == "" || len(item.EvaluatorVersion) > 80 {
+		return "BROKEN"
+	}
+	if item.EvaluatorContractSHA256 != "" {
+		if !hashPattern.MatchString(item.EvaluatorContractSHA256) ||
+			!hashPattern.MatchString(item.EvaluatorManifestCatalogSHA256) ||
+			strings.TrimSpace(item.EvaluatorImplementationRevision) == "" ||
+			len(item.EvaluatorImplementationRevision) > 40 ||
+			(item.EvaluatorSourceRevision != "" && !goldencase.IsFullRevision(item.EvaluatorSourceRevision)) ||
+			(item.EvaluatorSourceDirty != "true" && item.EvaluatorSourceDirty != "false" && item.EvaluatorSourceDirty != "UNKNOWN") ||
+			len(item.EvaluatorGoVersion) > 80 || len(item.EvaluatorPlatform) > 80 {
+			return "BROKEN"
+		}
+	} else if item.EvaluatorImplementationRevision != "" || item.EvaluatorManifestCatalogSHA256 != "" ||
+		item.EvaluatorSourceRevision != "" || item.EvaluatorSourceDirty != "" ||
+		item.EvaluatorGoVersion != "" || item.EvaluatorPlatform != "" {
 		return "BROKEN"
 	}
 	inputSum := sha256.Sum256(item.InputSnapshot)
@@ -254,6 +349,13 @@ func VerifyIntegrity(item Snapshot) string {
 		ManifestVersion: item.ManifestVersion,
 		ManifestSHA256: item.ManifestSHA256,
 		EvaluatorVersion: item.EvaluatorVersion,
+		EvaluatorContractSHA256: item.EvaluatorContractSHA256,
+		EvaluatorImplementationRevision: item.EvaluatorImplementationRevision,
+		EvaluatorManifestCatalogSHA256: item.EvaluatorManifestCatalogSHA256,
+		EvaluatorSourceRevision: item.EvaluatorSourceRevision,
+		EvaluatorSourceDirty: item.EvaluatorSourceDirty,
+		EvaluatorGoVersion: item.EvaluatorGoVersion,
+		EvaluatorPlatform: item.EvaluatorPlatform,
 		EvaluationStatus: item.EvaluationStatus,
 		InputSHA256: item.InputSHA256,
 		EvaluationSnapshot: item.EvaluationSnapshot,
@@ -318,6 +420,13 @@ type reevaluationHashMaterial struct {
 	SourceSnapshotSHA256 string `json:"source_snapshot_sha256"`
 	ManifestSHA256 string `json:"manifest_sha256"`
 	EvaluatorVersion string `json:"evaluator_version"`
+	EvaluatorContractSHA256 string `json:"evaluator_contract_sha256,omitempty"`
+	EvaluatorImplementationRevision string `json:"evaluator_implementation_revision,omitempty"`
+	EvaluatorManifestCatalogSHA256 string `json:"evaluator_manifest_catalog_sha256,omitempty"`
+	EvaluatorSourceRevision string `json:"evaluator_source_revision,omitempty"`
+	EvaluatorSourceDirty string `json:"evaluator_source_dirty,omitempty"`
+	EvaluatorGoVersion string `json:"evaluator_go_version,omitempty"`
+	EvaluatorPlatform string `json:"evaluator_platform,omitempty"`
 	EvaluationStatus string `json:"evaluation_status"`
 	EvaluationResult json.RawMessage `json:"evaluation_result"`
 	Reason string `json:"reason"`
@@ -388,6 +497,12 @@ func (s *Service) Reevaluate(ctx context.Context, input ReevaluateInput) (Reeval
 	if err != nil { return Reevaluation{}, err }
 	if snapshot.IntegrityStatus != "VERIFIED" { return Reevaluation{}, ErrSnapshotIntegrity }
 	if snapshot.EvaluatorVersion != EvaluatorVersion { return Reevaluation{}, ErrEvaluatorUnavailable }
+	identity, identityErr := s.EvaluatorIdentity()
+	if identityErr != nil { return Reevaluation{}, ErrEvaluatorIdentityUnavailable }
+	if snapshot.EvaluatorContractSHA256 == "" { return Reevaluation{}, ErrEvaluatorIdentityUnavailable }
+	if snapshot.EvaluatorContractSHA256 != identity.Contract.SHA256 {
+		return Reevaluation{}, ErrEvaluatorUnavailable
+	}
 
 	var capturedFields map[string]json.RawMessage
 	if err := json.Unmarshal(snapshot.InputSnapshot, &capturedFields); err != nil || capturedFields == nil {
@@ -440,6 +555,13 @@ func (s *Service) Reevaluate(ctx context.Context, input ReevaluateInput) (Reeval
 		SourceSnapshotSHA256: snapshot.SnapshotSHA256,
 		ManifestSHA256: snapshot.ManifestSHA256,
 		EvaluatorVersion: EvaluatorVersion,
+		EvaluatorContractSHA256: identity.Contract.SHA256,
+		EvaluatorImplementationRevision: identity.Contract.ImplementationRevision,
+		EvaluatorManifestCatalogSHA256: identity.Contract.ManifestCatalogSHA256,
+		EvaluatorSourceRevision: identity.SourceRevision,
+		EvaluatorSourceDirty: identity.SourceDirty,
+		EvaluatorGoVersion: identity.GoVersion,
+		EvaluatorPlatform: identity.Platform,
 		EvaluationStatus: string(evaluation.Status),
 		EvaluationResult: evaluationBytes,
 		Reason: input.Reason,
@@ -457,6 +579,13 @@ func (s *Service) Reevaluate(ctx context.Context, input ReevaluateInput) (Reeval
 		SourceSnapshotSHA256: snapshot.SnapshotSHA256,
 		ManifestSHA256: snapshot.ManifestSHA256,
 		EvaluatorVersion: EvaluatorVersion,
+		EvaluatorContractSHA256: identity.Contract.SHA256,
+		EvaluatorImplementationRevision: identity.Contract.ImplementationRevision,
+		EvaluatorManifestCatalogSHA256: identity.Contract.ManifestCatalogSHA256,
+		EvaluatorSourceRevision: identity.SourceRevision,
+		EvaluatorSourceDirty: identity.SourceDirty,
+		EvaluatorGoVersion: identity.GoVersion,
+		EvaluatorPlatform: identity.Platform,
 		EvaluationStatus: string(evaluation.Status),
 		EvaluationResult: evaluationBytes,
 		ResultSHA256: resultHash,
@@ -478,6 +607,19 @@ func VerifyReevaluationIntegrity(item Reevaluation) string {
 		!subjectPattern.MatchString(item.ActorSubject) || len(item.RequestID) > 128 {
 		return "BROKEN"
 	}
+	if item.EvaluatorContractSHA256 != "" {
+		if !hashPattern.MatchString(item.EvaluatorContractSHA256) ||
+			!hashPattern.MatchString(item.EvaluatorManifestCatalogSHA256) ||
+			strings.TrimSpace(item.EvaluatorImplementationRevision) == "" ||
+			(item.EvaluatorSourceRevision != "" && !goldencase.IsFullRevision(item.EvaluatorSourceRevision)) ||
+			(item.EvaluatorSourceDirty != "true" && item.EvaluatorSourceDirty != "false" && item.EvaluatorSourceDirty != "UNKNOWN") {
+			return "BROKEN"
+		}
+	} else if item.EvaluatorImplementationRevision != "" || item.EvaluatorManifestCatalogSHA256 != "" ||
+		item.EvaluatorSourceRevision != "" || item.EvaluatorSourceDirty != "" ||
+		item.EvaluatorGoVersion != "" || item.EvaluatorPlatform != "" {
+		return "BROKEN"
+	}
 	var evaluation struct { Status string `json:"status"` }
 	if json.Unmarshal(item.EvaluationResult, &evaluation) != nil || evaluation.Status != item.EvaluationStatus {
 		return "BROKEN"
@@ -489,6 +631,13 @@ func VerifyReevaluationIntegrity(item Reevaluation) string {
 		SourceSnapshotSHA256: item.SourceSnapshotSHA256,
 		ManifestSHA256: item.ManifestSHA256,
 		EvaluatorVersion: item.EvaluatorVersion,
+		EvaluatorContractSHA256: item.EvaluatorContractSHA256,
+		EvaluatorImplementationRevision: item.EvaluatorImplementationRevision,
+		EvaluatorManifestCatalogSHA256: item.EvaluatorManifestCatalogSHA256,
+		EvaluatorSourceRevision: item.EvaluatorSourceRevision,
+		EvaluatorSourceDirty: item.EvaluatorSourceDirty,
+		EvaluatorGoVersion: item.EvaluatorGoVersion,
+		EvaluatorPlatform: item.EvaluatorPlatform,
 		EvaluationStatus: item.EvaluationStatus,
 		EvaluationResult: item.EvaluationResult,
 		Reason: item.Reason,
@@ -524,7 +673,8 @@ func (s *Service) ListReevaluations(ctx context.Context, investigationID, snapsh
 			items[i].InvestigationID != snapshot.InvestigationID ||
 			items[i].ProjectID != snapshot.ProjectID ||
 			items[i].SourceSnapshotSHA256 != snapshot.SnapshotSHA256 ||
-			items[i].ManifestSHA256 != snapshot.ManifestSHA256 {
+			items[i].ManifestSHA256 != snapshot.ManifestSHA256 ||
+			items[i].EvaluatorContractSHA256 != snapshot.EvaluatorContractSHA256 {
 			items[i].IntegrityStatus = "BROKEN"
 		}
 	}
