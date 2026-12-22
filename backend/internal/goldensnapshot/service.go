@@ -31,6 +31,22 @@ type Repository interface {
 
 type Service struct { repository Repository }
 
+type snapshotHashMaterial struct {
+	SchemaVersion string `json:"schema_version"`
+	InvestigationID string `json:"investigation_id"`
+	CaseID string `json:"case_id"`
+	ManifestVersion string `json:"manifest_version"`
+	ManifestSHA256 string `json:"manifest_sha256"`
+	EvaluatorVersion string `json:"evaluator_version"`
+	EvaluationStatus string `json:"evaluation_status"`
+	InputSHA256 string `json:"input_sha256"`
+	EvaluationSnapshot json.RawMessage `json:"evaluation_snapshot"`
+	AssessmentRevisions []AssessmentRevision `json:"assessment_revisions"`
+	EvidenceFingerprints []EvidenceFingerprint `json:"evidence_fingerprints"`
+	ActorSubject string `json:"actor_subject"`
+	RequestID string `json:"request_id"`
+}
+
 func NewService(repository Repository) *Service { return &Service{repository: repository} }
 
 func (s *Service) Enabled() bool { return s != nil && s.repository != nil }
@@ -123,6 +139,7 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (Snapshot, erro
 		EvaluatorVersion: input.EvaluatorVersion,
 		InputSnapshot: append(json.RawMessage(nil), input.InputSnapshot...),
 		EvaluationSnapshot: append(json.RawMessage(nil), input.EvaluationSnapshot...),
+		EvaluationStatus: input.EvaluationStatus,
 		AssessmentRevisions: input.AssessmentRevisions,
 		EvidenceFingerprints: input.EvidenceFingerprints,
 		ActorSubject: input.ActorSubject,
@@ -132,6 +149,44 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (Snapshot, erro
 		InputHash: inputHash,
 		SnapshotHash: snapshotHash,
 	})
+	if err != nil { return Snapshot{}, err }
+	created.IntegrityStatus = VerifyIntegrity(created)
+	return created, nil
+}
+
+func VerifyIntegrity(item Snapshot) string {
+	if item.SchemaVersion != SnapshotSchemaVersion || item.EvaluatorVersion != EvaluatorVersion {
+		return "BROKEN"
+	}
+	inputSum := sha256.Sum256(item.InputSnapshot)
+	if hex.EncodeToString(inputSum[:]) != item.InputSHA256 { return "BROKEN" }
+
+	var inputHeader struct { Manifest json.RawMessage `json:"manifest"` }
+	if json.Unmarshal(item.InputSnapshot, &inputHeader) != nil || len(inputHeader.Manifest) == 0 {
+		return "BROKEN"
+	}
+	manifestSum := sha256.Sum256(inputHeader.Manifest)
+	if hex.EncodeToString(manifestSum[:]) != item.ManifestSHA256 { return "BROKEN" }
+
+	material, err := json.Marshal(snapshotHashMaterial{
+		SchemaVersion: item.SchemaVersion,
+		InvestigationID: item.InvestigationID,
+		CaseID: item.CaseID,
+		ManifestVersion: item.ManifestVersion,
+		ManifestSHA256: item.ManifestSHA256,
+		EvaluatorVersion: item.EvaluatorVersion,
+		EvaluationStatus: item.EvaluationStatus,
+		InputSHA256: item.InputSHA256,
+		EvaluationSnapshot: item.EvaluationSnapshot,
+		AssessmentRevisions: item.AssessmentRevisions,
+		EvidenceFingerprints: item.EvidenceFingerprints,
+		ActorSubject: item.ActorSubject,
+		RequestID: item.RequestID,
+	})
+	if err != nil { return "BROKEN" }
+	sum := sha256.Sum256(material)
+	if hex.EncodeToString(sum[:]) != item.SnapshotSHA256 { return "BROKEN" }
+	return "VERIFIED"
 }
 
 func (s *Service) ListLatest(ctx context.Context, investigationID, caseID string, limit int) ([]Summary, error) {
