@@ -228,3 +228,15 @@ inspect the re-evaluation history.
 This replays the captured report only. It does not query current Investigation state, collect
 new evidence, compare against live systems, or confirm root cause. Hashes are consistency
 metadata, not signatures or external source attestations.
+
+### Snapshot capture window and consistency label
+
+The immutable input schema is now versioned as
+`traceroot.golden-case-evaluation-input.v2` and records capture start/end timestamps plus
+the explicit consistency label `SEQUENTIAL_READS_NOT_GLOBAL_REPEATABLE_READ`. The start
+timestamp is recorded immediately before the contributing reads; the end timestamp is
+recorded after derivation. The review panel displays this observation window.
+
+This makes the non-atomic observation interval auditable. It does not solve cross-service
+consistency: the contributing service reads are still sequential and may observe different
+database revisions.
