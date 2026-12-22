@@ -87,6 +87,7 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (Snapshot, erro
 		return Snapshot{}, ErrInvalidInput
 	}
 
+	if input.AssessmentRevisions == nil { input.AssessmentRevisions = []AssessmentRevision{} }
 	input.AssessmentRevisions = append([]AssessmentRevision(nil), input.AssessmentRevisions...)
 	sort.Slice(input.AssessmentRevisions, func(i, j int) bool {
 		if input.AssessmentRevisions[i].CheckID == input.AssessmentRevisions[j].CheckID {
@@ -101,6 +102,7 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (Snapshot, erro
 		}
 	}
 
+	if input.EvidenceFingerprints == nil { input.EvidenceFingerprints = []EvidenceFingerprint{} }
 	input.EvidenceFingerprints = append([]EvidenceFingerprint(nil), input.EvidenceFingerprints...)
 	sort.Slice(input.EvidenceFingerprints, func(i, j int) bool {
 		return input.EvidenceFingerprints[i].EvidenceID < input.EvidenceFingerprints[j].EvidenceID
@@ -142,6 +144,27 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (Snapshot, erro
 	if err != nil { return Snapshot{}, fmt.Errorf("encode snapshot hash envelope: %w", err) }
 	snapshotSum := sha256.Sum256(material)
 	snapshotHash := hex.EncodeToString(snapshotSum[:])
+
+	candidate := Snapshot{
+		InvestigationID: input.InvestigationID,
+		CaseID: input.CaseID,
+		SchemaVersion: SnapshotSchemaVersion,
+		ManifestVersion: input.ManifestVersion,
+		ManifestSHA256: input.ManifestSHA256,
+		EvaluatorVersion: input.EvaluatorVersion,
+		InputSHA256: inputHash,
+		SnapshotSHA256: snapshotHash,
+		EvaluationStatus: input.EvaluationStatus,
+		InputSnapshot: input.InputSnapshot,
+		EvaluationSnapshot: input.EvaluationSnapshot,
+		AssessmentRevisions: input.AssessmentRevisions,
+		EvidenceFingerprints: input.EvidenceFingerprints,
+		ActorSubject: input.ActorSubject,
+		RequestID: input.RequestID,
+	}
+	if VerifyIntegrity(candidate) != "VERIFIED" {
+		return Snapshot{}, ErrInvalidInput
+	}
 
 	created, err := s.repository.Record(ctx, CreateInput{
 		InputHash: inputHash,
