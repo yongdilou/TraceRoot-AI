@@ -299,8 +299,11 @@ func jsonObject(raw json.RawMessage) bool {
 
 
 const (
-	SnapshotInputSchemaVersion = "traceroot.golden-case-evaluation-input.v2"
+	SnapshotInputSchemaVersionV2 = "traceroot.golden-case-evaluation-input.v2"
+	SnapshotInputSchemaVersion = "traceroot.golden-case-evaluation-input.v3"
 	SnapshotConsistencyModelSequentialReads = "SEQUENTIAL_READS_NOT_GLOBAL_REPEATABLE_READ"
+	SnapshotConsistencyModelDoubleCollect = "DOUBLE_COLLECT_EQUAL_READ_SET_NOT_GLOBAL_REPEATABLE_READ"
+	SnapshotConsistencyStatusMatchedTwoPasses = "READ_SET_MATCHED_TWO_PASSES"
 )
 
 type ReevaluationRepository interface {
@@ -326,9 +329,43 @@ type historicalSnapshotInput struct {
 	SchemaVersion string `json:"schema_version"`
 	CaptureStartedAt time.Time `json:"capture_started_at"`
 	CaptureCompletedAt time.Time `json:"capture_completed_at"`
+	VerificationPassStartedAt time.Time `json:"verification_pass_started_at"`
+	VerificationPassCompletedAt time.Time `json:"verification_pass_completed_at"`
 	ConsistencyModel string `json:"consistency_model"`
+	ConsistencyStatus string `json:"consistency_status"`
+	ReadSetSHA256 string `json:"read_set_sha256"`
+	VerificationReadSetSHA256 string `json:"verification_read_set_sha256"`
 	Manifest json.RawMessage `json:"manifest"`
 	Report json.RawMessage `json:"report"`
+}
+
+func validHistoricalSnapshotInput(captured historicalSnapshotInput) bool {
+	if captured.CaptureStartedAt.IsZero() || captured.CaptureCompletedAt.IsZero() ||
+		captured.CaptureCompletedAt.Before(captured.CaptureStartedAt) ||
+		len(captured.Manifest) == 0 || len(captured.Report) == 0 {
+		return false
+	}
+	switch captured.SchemaVersion {
+	case SnapshotInputSchemaVersionV2:
+		// Backward compatibility: historical v2 snapshots recorded a bounded
+		// sequential-read observation window but had no second-pass read-set hash.
+		return captured.ConsistencyModel == SnapshotConsistencyModelSequentialReads
+	case SnapshotInputSchemaVersion:
+		if captured.ConsistencyModel != SnapshotConsistencyModelDoubleCollect ||
+			captured.ConsistencyStatus != SnapshotConsistencyStatusMatchedTwoPasses ||
+			captured.VerificationPassStartedAt.IsZero() || captured.VerificationPassCompletedAt.IsZero() ||
+			captured.VerificationPassStartedAt.Before(captured.CaptureStartedAt) ||
+			captured.VerificationPassCompletedAt.Before(captured.VerificationPassStartedAt) ||
+			captured.CaptureCompletedAt.Before(captured.VerificationPassCompletedAt) ||
+			!hashPattern.MatchString(captured.ReadSetSHA256) ||
+			!hashPattern.MatchString(captured.VerificationReadSetSHA256) ||
+			!strings.EqualFold(captured.ReadSetSHA256, captured.VerificationReadSetSHA256) {
+			return false
+		}
+		return true
+	default:
+		return false
+	}
 }
 
 func (s *Service) Reevaluate(ctx context.Context, input ReevaluateInput) (Reevaluation, error) {
@@ -357,12 +394,7 @@ func (s *Service) Reevaluate(ctx context.Context, input ReevaluateInput) (Reeval
 		return Reevaluation{}, ErrSnapshotInputInvalid
 	}
 	var captured historicalSnapshotInput
-	if err := json.Unmarshal(snapshot.InputSnapshot, &captured); err != nil ||
-		captured.SchemaVersion != SnapshotInputSchemaVersion ||
-		captured.CaptureStartedAt.IsZero() || captured.CaptureCompletedAt.IsZero() ||
-		captured.CaptureCompletedAt.Before(captured.CaptureStartedAt) ||
-		captured.ConsistencyModel != SnapshotConsistencyModelSequentialReads ||
-		len(captured.Manifest) == 0 || len(captured.Report) == 0 {
+	if err := json.Unmarshal(snapshot.InputSnapshot, &captured); err != nil || !validHistoricalSnapshotInput(captured) {
 		return Reevaluation{}, ErrSnapshotInputInvalid
 	}
 
