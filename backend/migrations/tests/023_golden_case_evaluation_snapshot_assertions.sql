@@ -16,14 +16,14 @@ BEGIN
 
   INSERT INTO golden_case_evaluation_snapshots(
     investigation_id,project_id,case_id,schema_version,manifest_version,manifest_sha256,
-    evaluator_version,input_sha256,snapshot_sha256,input_snapshot,evaluation_snapshot,
+    evaluator_version,input_sha256,snapshot_sha256,evaluation_status,input_snapshot,evaluation_snapshot,
     assessment_revisions,evidence_fingerprints,actor_subject,request_id
   ) VALUES (
     v_investigation_id,v_project_id,'invoice-amount-recalculation',
     'traceroot.golden-case-evaluation-snapshot.v1','traceroot.golden-case.v1',repeat('a',64),
-    'traceroot.golden-case-evaluator.v1',repeat('b',64),repeat('c',64),
-    '{"report":{"case_id":"invoice-amount-recalculation"}}'::jsonb,
-    '{"evaluation":{"status":"INCONCLUSIVE"}}'::jsonb,
+    'traceroot.golden-case-evaluator.v1',repeat('b',64),repeat('c',64),'INCONCLUSIVE',
+    '{"report":{"case_id":"invoice-amount-recalculation"}}',
+    '{"evaluation":{"status":"INCONCLUSIVE"}}',
     '[{"assessment_id":"00000000-0000-4000-8000-000000000001","revision_no":2}]'::jsonb,
     '[{"evidence_id":"00000000-0000-4000-8000-000000000002","content_hash":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}]'::jsonb,
     'issuer|reviewer-1','migration-023-test'
