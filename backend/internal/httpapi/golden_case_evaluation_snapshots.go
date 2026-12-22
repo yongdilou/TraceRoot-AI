@@ -26,6 +26,10 @@ type createGoldenCaseSnapshotRequest struct {
 	CaseID string `json:"case_id" binding:"required"`
 }
 
+type reevaluateGoldenCaseSnapshotRequest struct {
+	Reason string `json:"reason" binding:"required"`
+}
+
 type goldenCaseSnapshotDerivation struct {
 	response goldenCasePreviewResponse
 	manifest goldencase.Manifest
@@ -163,6 +167,55 @@ func registerGoldenCaseEvaluationSnapshotRoutes(
 		c.Header("Cache-Control", "no-store")
 		c.Header("X-Content-Type-Options", "nosniff")
 		c.JSON(http.StatusOK, item)
+	})
+
+	api.POST("/investigations/:id/golden-case-evaluation-snapshots/:snapshotID/reevaluations", func(c *gin.Context) {
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 8<<10)
+		var request reevaluateGoldenCaseSnapshotRequest
+		if err := c.ShouldBindJSON(&request); err != nil || len(strings.TrimSpace(request.Reason)) < 10 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{
+				"code": "INVALID_GOLDEN_CASE_REEVALUATION_REQUEST",
+				"message": "A re-evaluation reason between 10 and 2000 characters is required.",
+			}})
+			return
+		}
+		principal := CurrentPrincipal(c)
+		item, err := snapshots.Reevaluate(c.Request.Context(), goldensnapshot.ReevaluateInput{
+			InvestigationID: c.Param("id"),
+			SnapshotID: c.Param("snapshotID"),
+			Reason: request.Reason,
+			ActorSubject: principal.Subject,
+			RequestID: c.GetString("request_id"),
+		})
+		if err != nil {
+			writeGoldenCaseSnapshotError(c, err)
+			return
+		}
+		c.Header("Cache-Control", "no-store")
+		c.Header("X-Content-Type-Options", "nosniff")
+		c.JSON(http.StatusCreated, item)
+	})
+
+	api.GET("/investigations/:id/golden-case-evaluation-snapshots/:snapshotID/reevaluations", func(c *gin.Context) {
+		limit := 20
+		if raw := c.Query("limit"); raw != "" {
+			parsed, parseErr := strconv.Atoi(raw)
+			if parseErr != nil || parsed < 1 || parsed > 50 {
+				c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{
+					"code": "INVALID_GOLDEN_CASE_REEVALUATION_LIMIT",
+					"message": "limit must be an integer between 1 and 50.",
+				}})
+				return
+			}
+			limit = parsed
+		}
+		items, err := snapshots.ListReevaluations(c.Request.Context(), c.Param("id"), c.Param("snapshotID"), limit)
+		if err != nil {
+			writeGoldenCaseSnapshotError(c, err)
+			return
+		}
+		c.Header("Cache-Control", "no-store")
+		c.JSON(http.StatusOK, gin.H{"snapshot_id": c.Param("snapshotID"), "items": items})
 	})
 }
 
@@ -354,6 +407,18 @@ func writeGoldenCaseSnapshotError(c *gin.Context, err error) {
 	case errors.Is(err, goldensnapshot.ErrInvalidInput):
 		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{
 			"code": "INVALID_GOLDEN_CASE_SNAPSHOT", "message": "The snapshot payload exceeded its schema or size constraints.",
+		}})
+	case errors.Is(err, goldensnapshot.ErrSnapshotIntegrity):
+		c.JSON(http.StatusConflict, gin.H{"error": gin.H{
+			"code": "GOLDEN_CASE_SNAPSHOT_INTEGRITY_FAILED", "message": "The source snapshot did not pass integrity verification.",
+		}})
+	case errors.Is(err, goldensnapshot.ErrEvaluatorUnavailable):
+		c.JSON(http.StatusConflict, gin.H{"error": gin.H{
+			"code": "GOLDEN_CASE_EVALUATOR_VERSION_UNAVAILABLE", "message": "The evaluator version pinned to this snapshot is not available for historical re-evaluation.",
+		}})
+	case errors.Is(err, goldensnapshot.ErrSnapshotInputInvalid):
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": gin.H{
+			"code": "GOLDEN_CASE_SNAPSHOT_INPUT_INVALID", "message": "The stored historical manifest or report does not match the snapshot's versioned input contract.",
 		}})
 	default:
 		c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{
