@@ -138,3 +138,7 @@ The Investigation workspace also exposes the human-review panel when the API cap
 is enabled. It records and reads latest check assessments through the authenticated API
 request helper; it does not store bearer tokens in the component or accept client-supplied
 actor identities. Reviewers can correct an assessment by creating a new superseding revision.
+
+## Immutable golden-case evaluation snapshots (Phase 1.4)
+
+The API can persist server-derived snapshots of a golden-case evaluation, including the manifest/evaluator versions, exact input and result documents, assessment revision references, evidence fingerprints and SHA-256 integrity metadata. Snapshot rows and Investigation events commit atomically and cannot be updated or deleted. Readback re-verifies internal hash consistency; it does not prove source authenticity or root cause. See [Phase 1 golden-case evaluation](docs/PHASE1_GOLDEN_CASE_EVALUATION.md) and [API specification](docs/API_SPEC.md).
