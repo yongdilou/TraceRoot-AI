@@ -18,6 +18,9 @@ type SnapshotSummary = {
  id:string; case_id:string; evaluation_status:string; snapshot_sha256:string;
  input_sha256:string; created_at:string; actor_subject:string; manifest_version:string;
  evaluator_version:string;
+ evaluator_contract_sha256?:string; evaluator_implementation_revision?:string;
+ evaluator_manifest_catalog_sha256?:string; evaluator_source_revision?:string;
+ evaluator_source_dirty?:string; evaluator_go_version?:string; evaluator_platform?:string;
 };
 type SnapshotCheckRef = {assessment_id:string;check_id:string;revision_no:number;status:string};
 type SnapshotEvidenceRef = {evidence_id:string;content_hash:string;source_version?:string;lifecycle_status:string;taint_labels:string[]};
@@ -39,6 +42,9 @@ type SnapshotComparison = {older:SnapshotDetail;newer:SnapshotDetail};
 type SnapshotReevaluation = {
  id:string; investigation_id:string; project_id:string; snapshot_id:string;
  source_snapshot_sha256:string; manifest_sha256:string; evaluator_version:string;
+ evaluator_contract_sha256?:string; evaluator_implementation_revision?:string;
+ evaluator_manifest_catalog_sha256?:string; evaluator_source_revision?:string;
+ evaluator_source_dirty?:string; evaluator_go_version?:string; evaluator_platform?:string;
  evaluation_status:string; evaluation_result:{status:string;passed_checks:number;required_checks:number;generated_at:string;interpretation:string};
  result_sha256:string; reason:string; actor_subject:string; request_id?:string;
  integrity_status:"VERIFIED"|"BROKEN"; created_at:string;
@@ -306,6 +312,11 @@ watch(caseID,async()=>{items.value=[];snapshotItems.value=[];selectedSnapshot.va
      <span class="tag" :class="{enabled:selectedSnapshot.integrity_status==='VERIFIED',warning:selectedSnapshot.integrity_status==='BROKEN'}">{{selectedSnapshot.integrity_status}}</span>
     </div>
     <small>Evaluator {{selectedSnapshot.evaluator_version}} · Manifest SHA-256 {{selectedSnapshot.manifest_sha256}}</small>
+    <small>Evaluator contract SHA-256 · {{selectedSnapshot.evaluator_contract_sha256??"LEGACY — no semantic contract fingerprint"}}</small>
+    <small>Evaluator implementation revision · {{selectedSnapshot.evaluator_implementation_revision??"Not pinned"}} · Manifest catalog SHA-256 · {{selectedSnapshot.evaluator_manifest_catalog_sha256??"Not pinned"}}</small>
+    <small>Build source revision · {{selectedSnapshot.evaluator_source_revision??"Unavailable"}} · Working tree dirty · {{selectedSnapshot.evaluator_source_dirty??"Unknown"}}</small>
+    <small>Build toolchain · {{selectedSnapshot.evaluator_go_version??"Unknown"}} · {{selectedSnapshot.evaluator_platform??"Unknown"}}</small>
+    <small>The contract fingerprint is not a compiled-binary hash or signed build attestation.</small>
     <small>Input SHA-256 {{selectedSnapshot.input_sha256}}</small>
     <small>Assessment revisions {{selectedSnapshot.assessment_revisions.length}} · Evidence fingerprints {{selectedSnapshot.evidence_fingerprints.length}}</small>
     <small>Observed window · {{selectedSnapshot.input_snapshot.capture_started_at?new Date(selectedSnapshot.input_snapshot.capture_started_at).toLocaleString():"Unavailable"}} → {{selectedSnapshot.input_snapshot.capture_completed_at?new Date(selectedSnapshot.input_snapshot.capture_completed_at).toLocaleString():"Unavailable"}}</small>
