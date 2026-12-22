@@ -21,6 +21,7 @@ import (
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/httpapi"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/investigation"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/goldenassessment"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/goldensnapshot"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/goldencase"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/negativeknowledge"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/evidencegraph"
@@ -123,6 +124,7 @@ func main() {
 	var auditCorrelationService *auditcorrelation.Service
 	var investigationService *investigation.Service
 	var goldenCaseAssessmentService *goldenassessment.Service
+	var goldenCaseSnapshotService *goldensnapshot.Service
 	var evidenceLifecycleService *evidencelifecycle.Service
 	var claimService *claimapp.Service
 	var runtimeTraceService *runtimetrace.Service
@@ -146,6 +148,7 @@ func main() {
 		goldenCaseAssessmentService = goldenassessment.NewService(
 			postgres.NewGoldenCaseAssessmentRepository(pool), investigationService, goldenCaseCatalog,
 		)
+		goldenCaseSnapshotService = goldensnapshot.NewService(postgres.NewGoldenCaseEvaluationSnapshotRepository(pool))
 		evidenceLifecycleService = evidencelifecycle.NewService(postgres.NewEvidenceLifecycleRepository(pool))
 		claimService = claimapp.NewService(postgres.NewClaimRepository(pool))
 		negativeKnowledgeService = negativeknowledge.NewService(postgres.NewNegativeKnowledgeRepository(pool))
@@ -247,6 +250,7 @@ func main() {
 		InvestigationService: investigationService,
 		InvestigationRunner: investigationRunService,
 		GoldenCaseAssessmentService: goldenCaseAssessmentService,
+		GoldenCaseSnapshotService: goldenCaseSnapshotService,
 		EvidenceLifecycleService: evidenceLifecycleService,
 		ClaimService: claimService,
 		NegativeKnowledgeService: negativeKnowledgeService,
