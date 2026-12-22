@@ -37,6 +37,15 @@ BEGIN
     RAISE EXCEPTION 'snapshot was not persisted with its fingerprints';
   END IF;
 
+  IF (SELECT input_snapshot FROM golden_case_evaluation_snapshots WHERE id=v_snapshot_id)
+      <> '{"report":{"case_id":"invoice-amount-recalculation"}}' THEN
+    RAISE EXCEPTION 'input snapshot bytes were not preserved exactly';
+  END IF;
+  IF (SELECT evaluation_snapshot FROM golden_case_evaluation_snapshots WHERE id=v_snapshot_id)
+      <> '{"evaluation":{"status":"INCONCLUSIVE"}}' THEN
+    RAISE EXCEPTION 'evaluation snapshot bytes were not preserved exactly';
+  END IF;
+
   rejected := FALSE;
   BEGIN
     UPDATE golden_case_evaluation_snapshots
