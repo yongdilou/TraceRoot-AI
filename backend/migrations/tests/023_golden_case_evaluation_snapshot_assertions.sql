@@ -52,4 +52,4 @@ BEGIN
   END;
   IF NOT rejected THEN RAISE EXCEPTION 'evaluation snapshot allowed DELETE'; END IF;
 END;
-$traceroot_golden_snapshot_assertions$;
+$traceroot_golden_case_snapshot_assertions$;
