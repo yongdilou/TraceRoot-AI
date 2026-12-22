@@ -511,9 +511,13 @@ func writeGoldenCaseSnapshotError(c *gin.Context, err error) {
 		c.JSON(http.StatusConflict, gin.H{"error": gin.H{
 			"code": "GOLDEN_CASE_SNAPSHOT_INTEGRITY_FAILED", "message": "The source snapshot did not pass integrity verification.",
 		}})
+	case errors.Is(err, goldensnapshot.ErrEvaluatorIdentityUnavailable):
+		c.JSON(http.StatusConflict, gin.H{"error": gin.H{
+			"code": "GOLDEN_CASE_EVALUATOR_IDENTITY_UNAVAILABLE", "message": "The source snapshot has no evaluator contract identity, or its registered contract is unavailable.",
+		}})
 	case errors.Is(err, goldensnapshot.ErrEvaluatorUnavailable):
 		c.JSON(http.StatusConflict, gin.H{"error": gin.H{
-			"code": "GOLDEN_CASE_EVALUATOR_VERSION_UNAVAILABLE", "message": "The evaluator version pinned to this snapshot is not available for historical re-evaluation.",
+			"code": "GOLDEN_CASE_EVALUATOR_VERSION_OR_CONTRACT_UNAVAILABLE", "message": "The evaluator version or semantic contract pinned to this snapshot is not available in this runtime.",
 		}})
 	case errors.Is(err, goldensnapshot.ErrSnapshotInputInvalid):
 		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": gin.H{
