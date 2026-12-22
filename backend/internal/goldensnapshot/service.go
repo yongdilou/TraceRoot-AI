@@ -58,6 +58,12 @@ func NewService(repository Repository) *Service { return &Service{repository: re
 
 func (s *Service) Enabled() bool { return s != nil && s.repository != nil }
 
+func (s *Service) ReevaluationEnabled() bool {
+	if !s.Enabled() { return false }
+	_, ok := s.repository.(ReevaluationRepository)
+	return ok
+}
+
 func (s *Service) Create(ctx context.Context, input CreateInput) (Snapshot, error) {
 	if !s.Enabled() { return Snapshot{}, ErrUnavailable }
 	input.InvestigationID = strings.TrimSpace(input.InvestigationID)
