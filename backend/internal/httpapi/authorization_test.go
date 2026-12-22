@@ -509,6 +509,18 @@ func TestGoldenCaseSnapshotRoutesEnforceProjectReadAndWriteRoles(t *testing.T) {
 
 	snapshotURL := "/api/v1/investigations/" + investigationID + "/golden-case-evaluation-snapshots"
 	createBody := `{"case_id":"invoice-amount-recalculation"}`
+
+	viewerCreate := httptest.NewRecorder()
+	viewerCreateReq := httptest.NewRequest(http.MethodPost, snapshotURL, strings.NewReader(createBody))
+	viewerCreateReq.Header.Set("Authorization", "Bearer valid-test-token")
+	newRouter("viewer-1").ServeHTTP(viewerCreate, viewerCreateReq)
+	if viewerCreate.Code != http.StatusForbidden {
+		t.Fatalf("project viewer must not create a snapshot, got %d: %s", viewerCreate.Code, viewerCreate.Body.String())
+	}
+	if snapshotStore.recordCalls != 0 {
+		t.Fatal("viewer snapshot creation must be denied before persistence")
+	}
+
 	create := httptest.NewRecorder()
 	createReq := httptest.NewRequest(http.MethodPost, snapshotURL, strings.NewReader(createBody))
 	createReq.Header.Set("Authorization", "Bearer valid-test-token")
@@ -527,6 +539,14 @@ func TestGoldenCaseSnapshotRoutesEnforceProjectReadAndWriteRoles(t *testing.T) {
 	newRouter("viewer-1").ServeHTTP(viewerList, viewerListReq)
 	if viewerList.Code != http.StatusOK {
 		t.Fatalf("project viewer should read snapshot history, got %d: %s", viewerList.Code, viewerList.Body.String())
+	}
+
+	nonMemberRead := httptest.NewRecorder()
+	nonMemberReadReq := httptest.NewRequest(http.MethodGet, snapshotURL+"?case_id=invoice-amount-recalculation", nil)
+	nonMemberReadReq.Header.Set("Authorization", "Bearer valid-test-token")
+	newRouter("non-member-1").ServeHTTP(nonMemberRead, nonMemberReadReq)
+	if nonMemberRead.Code != http.StatusForbidden {
+		t.Fatalf("non-project member must not read snapshot history, got %d: %s", nonMemberRead.Code, nonMemberRead.Body.String())
 	}
 
 	reevaluationURL := snapshotURL + "/" + snapshotStore.item.ID + "/reevaluations"
