@@ -74,6 +74,19 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (Snapshot, erro
 		return Snapshot{}, ErrInvalidInput
 	}
 
+	var evaluationHeader struct {
+		Evaluation struct { Status string `json:"status"` } `json:"evaluation"`
+	}
+	if err := json.Unmarshal(input.EvaluationSnapshot, &evaluationHeader); err != nil {
+		return Snapshot{}, ErrInvalidInput
+	}
+	input.EvaluationStatus = evaluationHeader.Evaluation.Status
+	switch input.EvaluationStatus {
+	case "READY_FOR_HUMAN_REVIEW", "INCONCLUSIVE", "REJECTED":
+	default:
+		return Snapshot{}, ErrInvalidInput
+	}
+
 	input.AssessmentRevisions = append([]AssessmentRevision(nil), input.AssessmentRevisions...)
 	sort.Slice(input.AssessmentRevisions, func(i, j int) bool {
 		if input.AssessmentRevisions[i].CheckID == input.AssessmentRevisions[j].CheckID {
@@ -96,7 +109,7 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (Snapshot, erro
 	for i := range input.EvidenceFingerprints {
 		item := &input.EvidenceFingerprints[i]
 		if !uuidPattern.MatchString(item.EvidenceID) || item.EvidenceID == lastEvidenceID ||
-			len(item.ContentHash) != 0 && !hashPattern.MatchString(item.ContentHash) ||
+			(item.ContentHash != "" && !hashPattern.MatchString(item.ContentHash)) ||
 			len(item.EvidenceType) > 80 || len(item.SourceVersion) > 256 ||
 			len(item.LifecycleStatus) > 40 || len(item.TaintLabels) > 100 {
 			return Snapshot{}, ErrInvalidInput
@@ -111,27 +124,28 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (Snapshot, erro
 
 	inputSum := sha256.Sum256(input.InputSnapshot)
 	inputHash := hex.EncodeToString(inputSum[:])
-	material, err := json.Marshal(struct {
-		SchemaVersion string                `json:"schema_version"`
-		InvestigationID string              `json:"investigation_id"`
-		CaseID string                       `json:"case_id"`
-		ManifestVersion string              `json:"manifest_version"`
-		ManifestSHA256 string               `json:"manifest_sha256"`
-		EvaluatorVersion string             `json:"evaluator_version"`
-		InputSHA256 string                  `json:"input_sha256"`
-		EvaluationSnapshot json.RawMessage  `json:"evaluation_snapshot"`
-		AssessmentRevisions []AssessmentRevision `json:"assessment_revisions"`
-		EvidenceFingerprints []EvidenceFingerprint `json:"evidence_fingerprints"`
-	}{
-		SnapshotSchemaVersion, input.InvestigationID, input.CaseID, input.ManifestVersion,
-		input.ManifestSHA256, input.EvaluatorVersion, inputHash, input.EvaluationSnapshot,
-		input.AssessmentRevisions, input.EvidenceFingerprints,
+	material, err := json.Marshal(snapshotHashMaterial{
+		SchemaVersion: SnapshotSchemaVersion,
+		InvestigationID: input.InvestigationID,
+		CaseID: input.CaseID,
+		ManifestVersion: input.ManifestVersion,
+		ManifestSHA256: input.ManifestSHA256,
+		EvaluatorVersion: input.EvaluatorVersion,
+		EvaluationStatus: input.EvaluationStatus,
+		InputSHA256: inputHash,
+		EvaluationSnapshot: input.EvaluationSnapshot,
+		AssessmentRevisions: input.AssessmentRevisions,
+		EvidenceFingerprints: input.EvidenceFingerprints,
+		ActorSubject: input.ActorSubject,
+		RequestID: input.RequestID,
 	})
 	if err != nil { return Snapshot{}, fmt.Errorf("encode snapshot hash envelope: %w", err) }
 	snapshotSum := sha256.Sum256(material)
 	snapshotHash := hex.EncodeToString(snapshotSum[:])
 
-	return s.repository.Record(ctx, CreateInput{
+	created, err := s.repository.Record(ctx, CreateInput{
+		InputHash: inputHash,
+		SnapshotHash: snapshotHash,
 		InvestigationID: input.InvestigationID,
 		CaseID: input.CaseID,
 		ManifestVersion: input.ManifestVersion,
@@ -144,16 +158,15 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (Snapshot, erro
 		EvidenceFingerprints: input.EvidenceFingerprints,
 		ActorSubject: input.ActorSubject,
 		RequestID: input.RequestID,
-		// Hashes are encoded in the canonical JSON envelope and recomputed by
-		// the repository from the exact same bytes before persistence.
-		InputHash: inputHash,
-		SnapshotHash: snapshotHash,
 	})
 	if err != nil { return Snapshot{}, err }
 	created.IntegrityStatus = VerifyIntegrity(created)
 	return created, nil
 }
 
+// VerifyIntegrity checks the exact persisted input bytes, embedded manifest,
+// evaluator result envelope, assessment references and evidence fingerprints.
+// VERIFIED means the stored hashes are internally consistent, not signed or trusted.
 func VerifyIntegrity(item Snapshot) string {
 	if item.SchemaVersion != SnapshotSchemaVersion || item.EvaluatorVersion != EvaluatorVersion {
 		return "BROKEN"
@@ -203,10 +216,14 @@ func (s *Service) ListLatest(ctx context.Context, investigationID, caseID string
 
 func (s *Service) GetByID(ctx context.Context, investigationID, snapshotID string) (Snapshot, error) {
 	if !s.Enabled() { return Snapshot{}, ErrUnavailable }
-	if !uuidPattern.MatchString(strings.TrimSpace(investigationID)) || !uuidPattern.MatchString(strings.TrimSpace(snapshotID)) {
+	investigationID, snapshotID = strings.TrimSpace(investigationID), strings.TrimSpace(snapshotID)
+	if !uuidPattern.MatchString(investigationID) || !uuidPattern.MatchString(snapshotID) {
 		return Snapshot{}, ErrNotFound
 	}
-	return s.repository.GetByID(ctx, strings.TrimSpace(investigationID), strings.TrimSpace(snapshotID))
+	item, err := s.repository.GetByID(ctx, investigationID, snapshotID)
+	if err != nil { return Snapshot{}, err }
+	item.IntegrityStatus = VerifyIntegrity(item)
+	return item, nil
 }
 
 func jsonObject(raw json.RawMessage) bool {
