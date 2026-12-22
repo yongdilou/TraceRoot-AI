@@ -70,3 +70,21 @@ Executive status; problem and anchors; environment/time/deployment; timeline and
 
 ## Evaluation and exclusions
 Use logistics bulk owner update and invoice amount recalculation as smoke tests, not proof of general accuracy. Build positive, benign-negative, hard-negative, unknown and version-conflict datasets. Initial release does not write business data, modify code, deploy, automatically remediate, run arbitrary shell, execute unsandboxed tests or claim all business rules can be inferred from source.
+
+## V5.0 delivery constraints
+
+The implementation sequence is deliberately vertical:
+1. Establish project/source boundaries, least-privilege connectors, audit, identity and
+   deterministic evidence anchors.
+2. Close the two historical defect investigation loops (logistics bulk owner update and
+   invoice amount recalculation) with independently reviewed evidence manifests.
+3. Expand commit-scoped Go and frontend structural indexing and conservative cross-layer
+   API mapping.
+4. Add requirement reverse engineering as atomic candidate Claims, with an explicit
+   business-owner approval gate.
+5. Add asynchronous reconciliation and scheduled patrol only after idempotency,
+   authorization, retention, checkpointing and shadow-mode evaluation are in place.
+
+No phase may bypass independent epistemic, approval, validation and evidence-lifecycle
+states. No automated workflow may mutate business databases, source repositories,
+deployment systems or Elasticsearch documents.

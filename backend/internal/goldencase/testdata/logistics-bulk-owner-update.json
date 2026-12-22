@@ -1,0 +1,24 @@
+{
+  "schema_version": "traceroot.golden-case.v1",
+  "id": "logistics-bulk-owner-update",
+  "title": "Logistics owner changed on unrelated records",
+  "description": "Redacted case pattern: an empty upstream identifier result may remove an intended repository predicate before a downstream bulk update. The evaluator checks investigation completeness; it does not assert that the historical incident is reproduced by this fixture.",
+  "requires_runtime_identity": true,
+  "minimum_alternatives": 2,
+  "required_checks": [
+    {"id":"change_trigger_identified","description":"Identify the initiating business change and anchor its source event.","requires_evidence":true},
+    {"id":"upstream_line_lookup","description":"Inspect the upstream picking-line lookup and its effective result.","requires_evidence":true},
+    {"id":"empty_identifier_set","description":"Verify whether the lookup returned an empty identifier set and under what conditions.","requires_evidence":true},
+    {"id":"effective_repository_predicate","description":"Inspect the actual repository predicate when the identifier set is empty, including every remaining filter.","requires_evidence":true},
+    {"id":"downstream_update_path","description":"Trace the downstream update path and its affected-record selection.","requires_evidence":true},
+    {"id":"sort_and_pagination","description":"Verify default ordering, pagination and batch boundaries.","requires_evidence":true},
+    {"id":"alternative_filters_and_guards","description":"Search for additional filters, guards, alternate callers and disconfirming evidence.","requires_evidence":true},
+    {"id":"event_request_boundaries","description":"Keep distinct requests/events separate; correlation labels alone do not merge them into one causal event.","requires_evidence":true},
+    {"id":"runtime_deployment_identity","description":"Verify which source revision was deployed to the affected runtime instance.","requires_evidence":true},
+    {"id":"impact_scope_reproducible","description":"Report affected scope/count only when reproducible query evidence supports it.","requires_evidence":true}
+  ],
+  "required_evidence": [
+    {"type":"ELASTICSEARCH_LOG","minimum_count":2,"requires_source_version":true},
+    {"type":"GIT_BLOB","minimum_count":1,"requires_source_version":true}
+  ]
+}

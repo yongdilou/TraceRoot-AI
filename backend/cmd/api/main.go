@@ -20,6 +20,9 @@ import (
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/gitreadonly"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/httpapi"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/investigation"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/goldenassessment"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/goldensnapshot"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/goldencase"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/negativeknowledge"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/evidencegraph"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/investigationrunner"
@@ -120,6 +123,8 @@ func main() {
 
 	var auditCorrelationService *auditcorrelation.Service
 	var investigationService *investigation.Service
+	var goldenCaseAssessmentService *goldenassessment.Service
+	var goldenCaseSnapshotService *goldensnapshot.Service
 	var evidenceLifecycleService *evidencelifecycle.Service
 	var claimService *claimapp.Service
 	var runtimeTraceService *runtimetrace.Service
@@ -135,6 +140,28 @@ func main() {
 		investigationStore := postgres.NewInvestigationRepository(pool)
 		investigationEventStore = postgres.NewInvestigationEventRepository(pool)
 		investigationService = investigation.NewServiceWithEvents(investigationStore, investigationEventStore)
+		goldenCaseCatalog, catalogErr := goldencase.LoadCatalog()
+		if catalogErr != nil {
+			logger.Error("load golden-case manifests", "error", catalogErr)
+			os.Exit(1)
+		}
+		goldenCaseAssessmentService = goldenassessment.NewService(
+			postgres.NewGoldenCaseAssessmentRepository(pool), investigationService, goldenCaseCatalog,
+		)
+		evaluatorIdentity, identityErr := goldenCaseCatalog.EvaluatorIdentity()
+		if identityErr != nil {
+			logger.Error("derive golden-case evaluator identity", "error", identityErr)
+			os.Exit(1)
+		}
+		goldenCaseSnapshotRepository := postgres.NewGoldenCaseEvaluationSnapshotRepository(pool)
+		goldenCaseSnapshotService = goldensnapshot.NewServiceWithIdentity(goldenCaseSnapshotRepository, evaluatorIdentity)
+		identityCtx, identityCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		if err := goldenCaseSnapshotService.RegisterEvaluatorContract(identityCtx); err != nil {
+			identityCancel()
+			logger.Error("register immutable golden-case evaluator contract", "error", err)
+			os.Exit(1)
+		}
+		identityCancel()
 		evidenceLifecycleService = evidencelifecycle.NewService(postgres.NewEvidenceLifecycleRepository(pool))
 		claimService = claimapp.NewService(postgres.NewClaimRepository(pool))
 		negativeKnowledgeService = negativeknowledge.NewService(postgres.NewNegativeKnowledgeRepository(pool))
@@ -235,6 +262,8 @@ func main() {
 		RuntimeTraces: runtimeTraceService,
 		InvestigationService: investigationService,
 		InvestigationRunner: investigationRunService,
+		GoldenCaseAssessmentService: goldenCaseAssessmentService,
+		GoldenCaseSnapshotService: goldenCaseSnapshotService,
 		EvidenceLifecycleService: evidenceLifecycleService,
 		ClaimService: claimService,
 		NegativeKnowledgeService: negativeKnowledgeService,

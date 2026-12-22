@@ -126,3 +126,58 @@ Autonomous root-cause analysis, complete project understanding, calibrated model
 - [x] Add a partial reverse-traversal index, migration assertion, backend service/HTTP tests, API documentation and baseline workbench visualization.
 - [ ] Add an authenticated reviewer decision workflow and append-only revalidation records. Actor identity and decision authority must remain explicit; unauthenticated actions cannot be labelled verified human review.
 - [ ] Implement trusted deployment/build attestations with issuer identity, verification policy, trust-root rotation, replay protection and revocation before upgrading baseline trust.
+
+## V5.0 engineering integration status
+
+The current repository branch already contains a working foundation and a substantial
+set of versioned implementation slices. The full V5.0 product is not complete. See
+[the V5.0 implementation baseline](docs/V5_IMPLEMENTATION_BASELINE.md) for verified
+implemented/partial/planned boundaries, phase gates and golden-case acceptance criteria.
+
+## Phase 1.1 Golden-case evaluation gate
+
+- [x] Add machine-readable redacted acceptance manifests for the logistics and invoice case patterns.
+- [x] Add a deterministic evaluator for required checks, typed evidence, hashes, lifecycle, taint, claim/evidence relations, alternatives, deployment identity and observability unknowns.
+- [x] Reject unsupported negative assertions, causal assertions based only on temporal ordering, and evidence relations that misuse DERIVED_FROM as SUPPORTS.
+- [x] Add an offline CLI and unit tests for ready-for-review, inconclusive and rejected outcomes.
+- [ ] Bind independently reviewed, production-derived redacted fixtures to the manifests and run both complete historical case replays.
+- [ ] Add verified deployment/build attestations and a real ES 7.7.1 integration environment before claiming end-to-end golden-case acceptance.
+
+The tests use synthetic metadata only to exercise evaluator behavior. They are not the
+historical incidents, not ground truth, and not evidence that either case is solved.
+
+
+### Phase 1.2 — Golden Case adapter
+
+- [x] Add authenticated, project-scoped read-only evaluation preview over an Investigation dossier.
+- [x] Link only Claims that share evidence IDs with the investigation dossier; preserve typed evidence relations and open conflicts.
+- [x] Keep case checks UNKNOWN until a persisted case-check assessment exists; never translate a hypothesis-test PASS into a case-check PASS.
+- [x] Preserve unresolved runtime identity and observability coverage; do not invent source locator/version metadata.
+- [x] Feed latest case-check assessments and current evidence lifecycle/provenance into the evaluator preview.
+- [x] Persist append-only, authenticated-principal-attributed case-check assessments with typed evidence references and latest-revision correction chains.
+- [ ] Extend evidence dossier records with canonical source locator and source version, then connect trusted runtime/build attestation and observability coverage providers.
+
+### Phase 1.4 — Golden Case evaluation snapshots
+
+- [x] Persist server-derived evaluation snapshots with manifest/evaluator identity and SHA-256 input/result fingerprints.
+- [x] Capture assessment revision IDs and evidence IDs/content hashes/source versions/lifecycle/taint metadata used by the evaluation.
+- [x] Commit snapshot rows and Investigation hash-chain events atomically; reject snapshot UPDATE/DELETE.
+- [x] Add bounded snapshot list/detail endpoints with integrity re-verification.
+- [x] Add a human-facing snapshot history/detail workspace and metadata comparison against the latest capture, including assessment and evidence fingerprint changes.
+- [x] Record and display snapshot capture start/end timestamps and an explicit sequential-read consistency label.
+- [x] Add controlled, version-pinned re-evaluation against the exact historical Manifest and Report captured in a selected snapshot; persist append-only result history and Investigation events.
+- [x] Reject tampered/mismatched source snapshots and unavailable historical evaluator versions without silently substituting a newer evaluator.
+- [ ] Provide a cross-service consistent read boundary or explicit source revision tokens before describing snapshots as a globally atomic point-in-time.
+
+Snapshot hashes are tamper-evident consistency metadata only. They are not signatures, source authenticity attestations or root-cause confirmation. The current adapter records exactly the data returned by its sequential reads and makes that limitation explicit.
+
+
+### Phase 1.5 — evaluator semantic-contract identity
+
+- [x] Derive a deterministic evaluator contract fingerprint from evaluator version, manually maintained implementation revision, schema versions and the embedded manifest-catalog digest.
+- [x] Register evaluator contract descriptors in an immutable PostgreSQL registry during API startup.
+- [x] Bind the evaluator contract fingerprint and best-effort Go VCS/build metadata into snapshot and historical re-evaluation hash envelopes.
+- [x] Expose evaluator identity through runtime capabilities and the snapshot review workspace.
+- [x] Reject historical re-evaluation when the source snapshot has no contract fingerprint or the active evaluator contract differs; retain read-only access and internal integrity verification for legacy snapshots.
+- [ ] Add compiled artifact SHA-256, signed build provenance, trusted issuer verification, trust-root rotation and revocation.
+- [ ] Verify that the deployed runtime binary corresponds to the attested build artifact before upgrading runtime identity to verified.

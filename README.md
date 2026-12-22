@@ -46,7 +46,7 @@ For an authenticated workspace, configure the public `VITE_OIDC_*` settings in `
 
 ## Optional read-only Git mirror
 
-Set `GIT_MIRROR_HOST_PATH` to a host directory containing one mirror folder per registered repository UUID. Mount it read-only through Compose. Set `GIT_MIRROR_ROOT=/var/lib/traceroot/git-mirrors` to enable the code reader. No clone/fetch endpoint is exposed; mirror ingestion remains a separate operator-controlled process. For an existing PostgreSQL volume, apply all migrations that were introduced after that volume was created, in filename order (including migrations 008 through 015 where not already applied). New Compose volumes load all migration SQL files during initialization. Migration 007 adds the event ledger, hypothesis/evidence relations and project-scoped composite foreign keys; investigation creation now depends on this migration being present.
+Set `GIT_MIRROR_HOST_PATH` to a host directory containing one mirror folder per registered repository UUID. Mount it read-only through Compose. Set `GIT_MIRROR_ROOT=/var/lib/traceroot/git-mirrors` to enable the code reader. No clone/fetch endpoint is exposed; mirror ingestion remains a separate operator-controlled process. For an existing PostgreSQL volume, apply all migrations that were introduced after that volume was created, in filename order (including migrations 008 through 015, Phase 1.2 migration 022 and Phase 1.4 migrations 023–024 where not already applied). New Compose volumes load all migration SQL files during initialization. Migration 007 adds the event ledger, hypothesis/evidence relations and project-scoped composite foreign keys; investigation creation now depends on this migration being present.
 
 ## Documentation
 
@@ -71,3 +71,84 @@ Business source systems are read-only. Initial versions do not modify business d
 ## Optional Elasticsearch setup
 
 Set `ES_BASE_URL`, `ES_ALLOWED_INDEX_PATTERNS`, and either a read-only `ES_API_KEY` or the `ES_USERNAME` / `ES_PASSWORD` pair in the local `.env`. The base URL must be an origin (no embedded credentials/path/query); use a least-privilege Elasticsearch account. The log search API remains disabled unless PostgreSQL evidence persistence is available.
+
+## V5.0 implementation baseline (2026-12-21)
+
+This repository has working, bounded implementation slices. The current code and the
+capability endpoint are authoritative for runtime availability; this document and the
+V5.0 blueprint do not convert planned functions into shipped behavior.
+
+- Project/repository registry and project-scoped membership RBAC are implemented.
+- Browser OIDC Authorization Code + PKCE and backend OAuth2 token introspection are
+  implemented; production IdP compatibility and deployment acceptance are still required.
+- ES search is an allowlisted, bounded, read-only connector. The credential itself must
+  also be restricted to read-only indices. Integration against a real ES 7.7.1 cluster
+  remains an acceptance item.
+- Git source access and indexing are pinned to registered repositories and full commit
+  SHAs. Mirror ingestion is operator-managed; no remote clone/fetch is performed by API.
+- The structural index includes bounded Go AST/go-types analysis, Gin route candidates,
+  conservative Vue/TS/JS scanning and typed unresolved edges. It is not a complete
+  TypeScript compiler or whole-system semantic graph.
+- Investigation intake, append-only event/step ledgers, hypotheses, evidence relations,
+  discriminating-test records, dossier, Claims, evidence lifecycle, negative knowledge,
+  conflict graph, deployment declarations and read-only reconciliation/impact previews
+  are available as bounded slices.
+- The V1.6 runner performs deterministic evidence collection only. It does not generate
+  causal conclusions, execute tests, choose a root cause or auto-promote Claims.
+- Scheduled patrol, automated Git mirror ingestion, full requirement reverse engineering,
+  LLM causal synthesis, authenticated reviewer decisions, signed deployment attestation,
+  asynchronous workers/scheduler and immutable whole-system knowledge snapshot publication
+  are not yet complete.
+
+See `docs/V5_IMPLEMENTATION_BASELINE.md` for the phase-by-phase acceptance matrix and
+the difference between shipped, partial and planned capabilities.
+
+## Phase 1 golden-case evaluation gate
+
+The backend now includes an offline, deterministic acceptance evaluator for the two redacted
+historical case patterns. It validates required investigation checks, evidence provenance
+and lifecycle, source taint, alternative explanations, runtime-version attestation, explicit
+unknowns and selected forbidden inference patterns. It does not read production data and
+does not determine whether a historical incident's root cause is true.
+
+Run the unit suite with `cd backend && go test ./internal/goldencase ./cmd/golden-case-eval`.
+To evaluate a locally prepared, redacted report, use
+`cd backend && go run ./cmd/golden-case-eval -report /path/to/report.json`.
+Exit codes: 0 = READY_FOR_HUMAN_REVIEW, 3 = INCONCLUSIVE, 1 = REJECTED, 2 = invalid
+input or evaluator setup failure. READY_FOR_HUMAN_REVIEW is not a root-cause verdict.
+See [Phase 1 golden-case evaluation](docs/PHASE1_GOLDEN_CASE_EVALUATION.md).
+
+
+## Read-only golden-case evaluation preview (Phase 1.2)
+
+When the investigation lifecycle and hypothesis-test stores are available, an authenticated,
+project-scoped caller can request a derived evaluation preview:
+
+`GET /api/v1/investigations/{investigation_id}/golden-case-evaluation?case_id=invoice-amount-recalculation`
+
+The endpoint maps existing investigation hypotheses, evidence references, related project Claims
+and unresolved conflicts into the deterministic evaluator. It never writes an evaluation or
+changes investigation/Claim state. Missing case-check observations remain UNKNOWN; a hypothesis
+test marked PASS is not promoted into a case-check PASS. Runtime anchors remain declarations,
+not verified deployment identity. Current dossier omissions (source locator/version and
+observability coverage) are surfaced as limitations rather than fabricated.
+
+
+The Investigation workspace also exposes the human-review panel when the API capability
+is enabled. It records and reads latest check assessments through the authenticated API
+request helper; it does not store bearer tokens in the component or accept client-supplied
+actor identities. Reviewers can correct an assessment by creating a new superseding revision.
+
+## Immutable golden-case evaluation snapshots (Phase 1.4)
+
+The API can persist server-derived snapshots of a golden-case evaluation, including the manifest/evaluator versions, exact input and result documents, assessment revision references, evidence fingerprints and SHA-256 integrity metadata. Snapshot rows and Investigation events commit atomically and cannot be updated or deleted. Readback re-verifies internal hash consistency; it does not prove source authenticity or root cause. See [Phase 1 golden-case evaluation](docs/PHASE1_GOLDEN_CASE_EVALUATION.md) and [API specification](docs/API_SPEC.md).
+
+### Historical snapshot re-evaluation (Phase 1.4)
+
+TraceRoot can re-run the evaluator against the exact Manifest and Report stored in a selected
+immutable evaluation snapshot. The request contains only an operator reason; results are
+stored as separate append-only records linked to the source snapshot and Investigation event
+ledger. The source snapshot is never changed, unavailable historical evaluator versions are
+not silently replaced, and the operation does not collect current evidence or confirm root cause.
+See [the Phase 1 golden-case evaluation design](docs/PHASE1_GOLDEN_CASE_EVALUATION.md)
+and [API specification](docs/API_SPEC.md).

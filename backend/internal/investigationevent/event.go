@@ -20,6 +20,7 @@ const (
 	ActorSystem    ActorType = "SYSTEM"
 	ActorConnector ActorType = "CONNECTOR"
 	ActorAnonymous ActorType = "ANONYMOUS"
+	ActorAuthenticatedPrincipal ActorType = "AUTHENTICATED_PRINCIPAL"
 )
 
 const (
@@ -48,6 +49,9 @@ const (
 	EventHypothesisTestCreated EventType = "HYPOTHESIS_TEST_CREATED"
 	EventHypothesisTestResultRecorded EventType = "HYPOTHESIS_TEST_RESULT_RECORDED"
 	EventHypothesisTestEvidenceAttached EventType = "HYPOTHESIS_TEST_EVIDENCE_ATTACHED"
+	EventGoldenCaseCheckAssessed EventType = "GOLDEN_CASE_CHECK_ASSESSED"
+	EventGoldenCaseEvaluationSnapshotted EventType = "GOLDEN_CASE_EVALUATION_SNAPSHOTTED"
+	EventGoldenCaseSnapshotReevaluated EventType = "GOLDEN_CASE_SNAPSHOT_REEVALUATED"
 )
 
 var (
@@ -198,7 +202,8 @@ func validEventType(v EventType) bool {
 		EventInvestigationBlocked, EventInvestigationRunStarted, EventInvestigationRunInconclusive,
 		EventInvestigationRunBlocked, EventToolStepSucceeded, EventToolStepSkipped, EventToolStepBlocked,
 		EventToolStepFailed, EventToolStepTimedOut, EventHypothesisTestCreated,
-		EventHypothesisTestResultRecorded, EventHypothesisTestEvidenceAttached:
+		EventHypothesisTestResultRecorded, EventHypothesisTestEvidenceAttached, EventGoldenCaseCheckAssessed,
+		EventGoldenCaseEvaluationSnapshotted, EventGoldenCaseSnapshotReevaluated:
 		return true
 	default:
 		return false
@@ -207,7 +212,7 @@ func validEventType(v EventType) bool {
 
 func validActor(v ActorType) bool {
 	switch v {
-	case ActorHuman, ActorAgent, ActorSystem, ActorConnector, ActorAnonymous:
+	case ActorHuman, ActorAgent, ActorSystem, ActorConnector, ActorAnonymous, ActorAuthenticatedPrincipal:
 		return true
 	default:
 		return false

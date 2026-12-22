@@ -42,3 +42,16 @@ Prefer build metadata, image digest, build ID, VCS revision and per-instance dep
 
 ## Reconciliation
 Reparse changed blobs, compute symbol hashes and dependency impact closure, reevaluate dependent claims/tests/reports, reanchor code evidence and publish a new immutable snapshot atomically. Parser upgrades trigger full reparse. Periodic full reconciliation detects incremental drift. On failure preserve previous active snapshot.
+
+## Implementation status and deferred components
+
+The current codebase is a Go modular monolith with a separate API and worker command,
+Vue 3 SPA, PostgreSQL migrations, Redis service wiring, read-only Git mirror and typed
+Elasticsearch connector. Current investigation orchestration is synchronous and bounded.
+The worker binary is still a scaffold; Redis is present in local Compose but does not yet
+provide an active production queue consumer. There is no implemented scheduler/outbox
+pipeline for recurring patrol or Git webhook reconciliation.
+
+The diagram above is the target architecture. Do not infer that each drawn component is
+already implemented. The API `/api/v1/capabilities` response and the acceptance matrix
+are the runtime/product status source.

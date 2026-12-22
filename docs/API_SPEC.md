@@ -337,3 +337,249 @@ Crucially, transitive reachability remains a code-structure observation. It does
 ### Trust and authentication boundary
 
 V2.3 does not accept user-supplied signature strings or unsigned attestations as trusted deployment proof. Existing manual declarations remain `ANONYMOUS_DECLARATION`; OTel observations remain `UNVERIFIED_TELEMETRY`. Authenticated deployment proof is still unimplemented until an issuer identity, signature verification, trust-root/identity policy, certificate or key rotation, replay protection, and auditable revocation/expiry model are established.
+
+## API capability governance
+
+The implemented endpoints are the routes registered by the current API process, as
+reported by `GET /api/v1/capabilities`. All other endpoints in the V5 target design are
+planned contracts until a handler, persistence implementation, authorization rule,
+migration and tests exist.
+
+A successful evidence collection run means evidence was collected, not that the cause
+was established. Hypothesis test results are recorded observations; they do not
+automatically transition hypotheses or Claims. Reconciliation and impact APIs are
+read-only previews and must not mutate knowledge state.
+
+
+## Golden-case check assessments (Phase 1.2)
+
+### Record a check assessment
+
+`POST /api/v1/investigations/{id}/golden-case-check-assessments`
+
+Request:
+
+```json
+{
+  "case_id": "invoice-amount-recalculation",
+  "check_id": "currency_minor_units",
+  "status": "PASS",
+  "rationale": "Currency scale and minor-unit conversion were independently checked.",
+  "evidence": [
+    {
+      "evidence_id": "00000000-0000-4000-8000-000000000001",
+      "relation_type": "SUPPORTS",
+      "rationale": "This pinned source snapshot supports the recorded check result."
+    }
+  ]
+}
+```
+
+Supported statuses: `PASS`, `FAIL`, `UNKNOWN`, `BLOCKED`. Evidence relation types:
+`SUPPORTS`, `CONTRADICTS`, `QUALIFIES`, `CONTEXTUALIZES`, `DERIVED_FROM`.
+A PASS requires at least one SUPPORTS evidence link; PASS and FAIL require evidence.
+Each evidence link must refer to an ACTIVE record in the same project and include a rationale.
+The actor subject is taken from the validated OIDC token introspection result, not request JSON.
+
+A correction must include `supersedes_assessment_id` equal to the latest assessment ID for
+that investigation/case/check stream. The database serializes revisions on the parent
+investigation row and rejects branching, out-of-order revisions, UPDATE or DELETE. A new
+Investigation event of type `GOLDEN_CASE_CHECK_ASSESSED` is appended in the same transaction.
+
+### Read latest check assessments
+
+`GET /api/v1/investigations/{id}/golden-case-check-assessments?case_id={manifest_id}`
+
+Returns the latest revision for each recorded check in the selected manifest. Full revisions
+remain available in the append-only Investigation event timeline. The golden-case evaluation
+preview consumes these latest records, while unrecorded checks remain `UNKNOWN`.
+
+## Golden-case evaluation snapshots (Phase 1.4)
+
+Create an immutable, server-derived snapshot:
+
+`POST /api/v1/investigations/{id}/golden-case-evaluation-snapshots`
+
+Request:
+
+```json
+{
+  "case_id": "invoice-amount-recalculation"
+}
+```
+
+The server re-derives the preview from the investigation, dossier evidence, related Claims,
+conflicts and latest case-check assessments. The client cannot supply the report, evidence
+fingerprints, assessment revision IDs, manifest digest, evaluator version or actor identity.
+
+The persisted snapshot records:
+- the full input document (investigation, exact manifest, derived report and warnings);
+- manifest schema version and SHA-256 digest;
+- evaluator version and complete evaluation response;
+- input SHA-256 and snapshot-envelope SHA-256;
+- the exact latest assessment IDs/revision numbers/statuses used;
+- evidence IDs, types, content hashes, source versions, lifecycle states and taint labels;
+- authenticated principal subject, request ID and creation timestamp.
+
+The snapshot row and `GOLDEN_CASE_EVALUATION_SNAPSHOTTED` Investigation event are written in
+one PostgreSQL transaction. Snapshot UPDATE and DELETE are rejected by a database trigger.
+Input and evaluation JSON are stored as TEXT (with JSON object checks) so whitespace/key-order
+normalization cannot alter the exact bytes covered by the hashes. Assessment/evidence reference
+arrays remain structured JSONB.
+
+Read snapshot summaries:
+
+`GET /api/v1/investigations/{id}/golden-case-evaluation-snapshots?case_id={manifest_id}&limit=20`
+
+Read a complete snapshot:
+
+`GET /api/v1/investigations/{id}/golden-case-evaluation-snapshots/{snapshot_id}`
+
+The detail response includes `integrity_status` (`VERIFIED` or `BROKEN`). VERIFIED means
+the stored input bytes, embedded manifest digest and snapshot hash envelope are internally
+consistent. It is not a digital signature, authenticated source attestation, or proof that
+the captured source data was true.
+
+Snapshot inputs are collected through existing read services rather than one cross-service
+repeatable-read transaction. The stored input is an exact record of what the request observed,
+but it does not claim a globally atomic database point-in-time. The evaluation preview remains
+conservative: missing provenance/coverage stays UNKNOWN and READY_FOR_HUMAN_REVIEW is not a
+root-cause verdict.
+
+### Snapshot comparison UI
+
+The Investigation workspace includes a snapshot history comparison action. It loads two
+snapshot detail records using the existing project-scoped detail endpoint and compares
+evaluation status, input hash, manifest/evaluator versions, assessment revision references
+and evidence fingerprints. The UI is read-only and does not re-run historical evaluations
+or infer causality from differences.
+
+### Controlled historical snapshot re-evaluation (Phase 1.4)
+
+Re-evaluate the exact input captured by one immutable source snapshot:
+
+`POST /api/v1/investigations/{id}/golden-case-evaluation-snapshots/{snapshot_id}/reevaluations`
+
+Request:
+
+```json
+{
+  "reason": "Recheck the captured report after reviewing the evaluator guardrails."
+}
+```
+
+The request accepts only a bounded reason. The client cannot supply or replace the source
+report, manifest, evaluator version, evaluation result, project ID or actor identity.
+
+The server:
+1. loads the source snapshot under the same investigation/project scope;
+2. verifies its exact input bytes, embedded manifest digest and snapshot hash envelope;
+3. checks the captured input schema, case ID and manifest version/digest;
+4. loads the exact manifest and report embedded in that snapshot (not the current investigation
+   state and not the latest embedded case manifest);
+5. runs the evaluator version pinned by the source snapshot.
+
+Historical evaluator availability is explicit. A snapshot may remain `VERIFIED` even when its
+pinned evaluator version is no longer installed; the re-evaluation request then returns HTTP 409
+with `GOLDEN_CASE_EVALUATOR_VERSION_OR_CONTRACT_UNAVAILABLE`. The server never silently substitutes a
+newer evaluator. A malformed or mismatched historical input returns HTTP 422.
+
+Each re-evaluation is a separate immutable record containing the source snapshot ID/hash,
+manifest digest, evaluator version, output/status/result hash, reason, authenticated principal,
+request ID and timestamp. The record and `GOLDEN_CASE_SNAPSHOT_REEVALUATED` Investigation event
+are inserted in one PostgreSQL transaction. UPDATE and DELETE are rejected.
+
+Read the re-evaluation history:
+
+`GET /api/v1/investigations/{id}/golden-case-evaluation-snapshots/{snapshot_id}/reevaluations?limit=20`
+
+Re-evaluation operates on the historical captured report. It is not a refresh of the present-day
+investigation, it does not collect new evidence, and it does not compare current database state
+with the historical source. Result hashes provide internal tamper-evident consistency, not a
+digital signature or external source authenticity proof.
+
+### Controlled historical snapshot re-evaluation (Phase 1.4)
+
+Re-evaluate the exact input captured by one immutable source snapshot:
+
+`POST /api/v1/investigations/{id}/golden-case-evaluation-snapshots/{snapshot_id}/reevaluations`
+
+Request:
+
+```json
+{
+  "reason": "Recheck the captured report after reviewing the evaluator guardrails."
+}
+```
+
+The request accepts only a bounded reason. The client cannot supply or replace the source report,
+manifest, evaluator version, evaluation result, project ID or actor identity.
+
+The server loads the source snapshot under the same investigation/project scope, verifies its
+input bytes and embedded manifest/snapshot hashes, validates the captured input schema and
+manifest identity, extracts the exact historical Manifest and Report from the snapshot, and runs
+the evaluator version pinned to that snapshot. It does not read current investigation state or
+substitute the latest embedded manifest.
+
+A snapshot may remain `VERIFIED` even when its pinned evaluator version is no longer installed.
+In that case the re-evaluation endpoint returns HTTP 409 with
+`GOLDEN_CASE_EVALUATOR_VERSION_OR_CONTRACT_UNAVAILABLE`; it never silently substitutes a newer evaluator.
+A malformed or mismatched historical input returns HTTP 422.
+
+Each re-evaluation is a separate immutable record containing the source snapshot ID/hash,
+manifest digest, evaluator version, output/status/result hash, reason, authenticated principal,
+request ID and timestamp. The row and `GOLDEN_CASE_SNAPSHOT_REEVALUATED` Investigation event are
+inserted in one PostgreSQL transaction. UPDATE and DELETE are rejected.
+
+Read history:
+
+`GET /api/v1/investigations/{id}/golden-case-evaluation-snapshots/{snapshot_id}/reevaluations?limit=20`
+
+Re-evaluation is a replay of the captured historical input, not a refresh of present-day evidence,
+a comparison against live system state, or root-cause confirmation. Result hashes provide internal
+tamper-evident consistency, not a digital signature or external source-authenticity proof.
+
+### Snapshot observation window metadata
+
+Snapshot input schema `traceroot.golden-case-evaluation-input.v3` records
+`capture_started_at`, `capture_completed_at`, the verification-pass start/end timestamps,
+`consistency_status=READ_SET_MATCHED_TWO_PASSES`, and both
+`read_set_sha256` / `verification_read_set_sha256` fingerprints. The writer runs two
+complete, read-only derivations across the Investigation, Manifest, Report, latest case-check
+assessments, related Claims, conflicts and warnings. If the two canonical fingerprints differ,
+snapshot creation returns HTTP 409 (`GOLDEN_CASE_SNAPSHOT_SOURCE_CHANGED_DURING_CAPTURE`)
+and persists nothing. The detail workspace displays the observation and verification windows
+and both fingerprints.
+
+The model is
+`DOUBLE_COLLECT_EQUAL_READ_SET_NOT_GLOBAL_REPEATABLE_READ`. Matching fingerprints detect
+changes visible between the two passes, but the operation is not a database-wide MVCC
+transaction and cannot exclude a change that is reverted between observations. It must not
+be described as a globally atomic point-in-time. Existing v2 snapshots retain the older
+`SEQUENTIAL_READS_NOT_GLOBAL_REPEATABLE_READ` contract and remain eligible for historical
+re-evaluation.
+
+
+### Evaluator contract identity and registry
+
+The API capability response includes `golden_case_evaluator_identity` when the snapshot
+service has a valid active identity. The object contains the deterministic semantic-contract
+descriptor and best-effort runtime build metadata.
+
+The contract fingerprint binds evaluator version, the manually maintained implementation
+revision, manifest/evaluation schema versions and the embedded manifest catalog SHA-256.
+The immutable registry is populated during API startup. A snapshot and its historical
+re-evaluation record persist the contract digest and build metadata; the digest is covered
+by the respective snapshot/result hash envelopes.
+
+A historical re-evaluation requires both the logical evaluator version and the exact
+semantic-contract digest to match the active runtime. Legacy snapshots without a contract
+digest remain readable but return HTTP 409
+(`GOLDEN_CASE_EVALUATOR_IDENTITY_UNAVAILABLE`) when re-evaluation is requested.
+A mismatch returns HTTP 409
+(`GOLDEN_CASE_EVALUATOR_VERSION_OR_CONTRACT_UNAVAILABLE`).
+
+This identity is a semantic-contract fingerprint, not a compiled executable hash or a
+cryptographically signed build attestation. Go VCS revision/dirty metadata is best effort.
+Compiled artifact hashing, signed provenance verification, trust-root rotation and revocation
+are not implemented by this phase.

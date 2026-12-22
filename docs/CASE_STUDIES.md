@@ -35,3 +35,11 @@ The UI amount and persisted amount differed. Logs shared a request correlation i
 
 ## Benchmark use
 These are smoke tests, not proof of production accuracy. Convert each into redacted, provenance-preserving fixtures plus independently reviewed expected claims, counter-evidence and UNKNOWN conditions.
+
+## Machine-readable evaluation contract
+
+The two case patterns now have machine-readable acceptance manifests under
+`backend/internal/goldencase/testdata/`. The offline evaluator checks coverage and
+provenance requirements but deliberately does not embed customer identifiers or alleged
+historical ground truth. Its synthetic tests validate the guardrails only; they do not
+reproduce either incident. See [Phase 1 golden-case evaluation](PHASE1_GOLDEN_CASE_EVALUATION.md).

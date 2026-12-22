@@ -27,3 +27,10 @@ Acceptance criteria, updated domain/API contract, migration if needed, unit/inte
 
 ## Coding-agent rules
 Read architecture and trust charter first. Inspect existing code. Do not add arbitrary shell or unrestricted HTTP tools. LLM output is candidate data; deterministic validators enforce schema and policy. Preserve unknown/conflicting/stale/tainted states. Characterization tests do not prove business correctness. Untrusted tests run only in an isolated sandbox. Use the smallest implementation that closes the current vertical slice.
+
+## V5.0 phase acceptance matrix
+
+The authoritative phase-by-phase matrix is `docs/V5_IMPLEMENTATION_BASELINE.md`.
+A sprint is not complete unless it includes executable implementation, migration (when
+needed), API contract, authorization, audit/observability, automated tests, deployment
+instructions and known limitations.

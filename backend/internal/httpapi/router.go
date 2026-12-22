@@ -10,6 +10,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/investigation"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/goldenassessment"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/goldensnapshot"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/auditcorrelation"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/authn"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/projectaccess"
@@ -44,6 +46,8 @@ type Dependencies struct {
 	RuntimeTraces        *runtimetrace.Service
 	InvestigationService *investigation.Service
 	InvestigationRunner *investigationrunner.Service
+	GoldenCaseAssessmentService *goldenassessment.Service
+	GoldenCaseSnapshotService *goldensnapshot.Service
 	EvidenceLifecycleService *evidencelifecycle.Service
 	ClaimService *claimapp.Service
 	NegativeKnowledgeService *negativeknowledge.Service
@@ -100,6 +104,9 @@ func NewRouter(deps Dependencies) *gin.Engine {
 	registerInvestigationLifecycleRoutes(api, deps.InvestigationService)
 	registerHypothesisTestRoutes(api, deps.InvestigationService)
 	registerInvestigationDossierRoutes(api, deps.InvestigationService, deps.InvestigationRunner)
+	registerGoldenCaseAssessmentRoutes(api, deps.GoldenCaseAssessmentService)
+	goldenCaseIDs := registerGoldenCaseEvaluationRoutes(api, deps.InvestigationService, deps.InvestigationRunner, deps.ClaimService, deps.GoldenCaseAssessmentService)
+	registerGoldenCaseEvaluationSnapshotRoutes(api, deps.InvestigationService, deps.InvestigationRunner, deps.ClaimService, deps.GoldenCaseAssessmentService, deps.GoldenCaseSnapshotService)
 	registerEvidenceLifecycleRoutes(api, deps.EvidenceLifecycleService)
 	registerClaimRoutes(api, deps.ClaimService)
 	registerNegativeKnowledgeRoutes(api, deps.NegativeKnowledgeService)
@@ -177,11 +184,30 @@ func NewRouter(deps Dependencies) *gin.Engine {
 				implemented = append(implemented, "hypothesis_test_lifecycle", "hypothesis_test_evidence_assessments", "immutable_hypothesis_test_results", "investigation_evidence_dossier_read")
 			}
 		}
+		if len(goldenCaseIDs) > 0 {
+			implemented = append(implemented, "golden_case_evaluation_preview")
+		}
+		if deps.GoldenCaseAssessmentService != nil && deps.GoldenCaseAssessmentService.Enabled() {
+			implemented = append(implemented, "append_only_golden_case_check_assessments", "golden_case_check_assessment_evidence_links", "authenticated_principal_assessment_attribution")
+		}
+		var evaluatorIdentity any
+		if deps.GoldenCaseSnapshotService != nil && deps.GoldenCaseSnapshotService.Enabled() {
+			implemented = append(implemented, "immutable_golden_case_evaluation_snapshots", "golden_case_evaluation_snapshot_hashes", "golden_case_snapshot_event_attribution")
+			if identity, identityErr := deps.GoldenCaseSnapshotService.EvaluatorIdentity(); identityErr == nil {
+				evaluatorIdentity = identity
+				implemented = append(implemented, "deterministic_evaluator_contract_fingerprint", "immutable_evaluator_contract_registry", "go_vcs_build_metadata_capture")
+			}
+			if deps.GoldenCaseSnapshotService.ReevaluationEnabled() {
+				implemented = append(implemented, "version_pinned_historical_golden_case_reevaluation", "append_only_golden_case_reevaluation_history")
+			}
+		}
 		if deps.InvestigationRunner != nil && deps.InvestigationRunner.Enabled() {
 			implemented = append(implemented, "bounded_investigation_evidence_collection_run", "append_only_investigation_tool_step_timeline")
 		}
 		c.JSON(http.StatusOK, gin.H{
 			"implemented": implemented,
+			"golden_case_cases": goldenCaseIDs,
+			"golden_case_evaluator_identity": evaluatorIdentity,
 			"planned": []string{
 				"git_mirror_ingestion", "cross_layer_semantic_code_graph", "requirement_reverse_engineering",
 				"autonomous_root_cause_reasoning", "scheduled_patrol", "authenticated_deployment_attestation", "scheduled_knowledge_revalidation",
