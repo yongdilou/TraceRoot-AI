@@ -1,10 +1,14 @@
 package goldensnapshot
 
-import "encoding/json"
+import (
+	"encoding/json"
+
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/goldencase"
+)
 
 const (
 	SnapshotSchemaVersion = "traceroot.golden-case-evaluation-snapshot.v1"
-	EvaluatorVersion      = "traceroot.golden-case-evaluator.v1"
+	EvaluatorVersion      = goldencase.EvaluatorVersion
 )
 
 type AssessmentRevision struct {
@@ -31,7 +35,14 @@ type CreateInput struct {
 	CaseID               string
 	ManifestVersion      string
 	ManifestSHA256       string
-	EvaluatorVersion     string
+	EvaluatorVersion                 string
+	EvaluatorContractSHA256         string
+	EvaluatorImplementationRevision string
+	EvaluatorManifestCatalogSHA256 string
+	EvaluatorSourceRevision         string
+	EvaluatorSourceDirty             string
+	EvaluatorGoVersion               string
+	EvaluatorPlatform                string
 	InputSnapshot        json.RawMessage
 	EvaluationSnapshot   json.RawMessage
 	EvaluationStatus     string
@@ -49,7 +60,14 @@ type Snapshot struct {
 	SchemaVersion        string                `json:"schema_version"`
 	ManifestVersion      string                `json:"manifest_version"`
 	ManifestSHA256       string                `json:"manifest_sha256"`
-	EvaluatorVersion     string                `json:"evaluator_version"`
+	EvaluatorVersion                 string                `json:"evaluator_version"`
+	EvaluatorContractSHA256         string                `json:"evaluator_contract_sha256,omitempty"`
+	EvaluatorImplementationRevision string                `json:"evaluator_implementation_revision,omitempty"`
+	EvaluatorManifestCatalogSHA256 string                `json:"evaluator_manifest_catalog_sha256,omitempty"`
+	EvaluatorSourceRevision         string                `json:"evaluator_source_revision,omitempty"`
+	EvaluatorSourceDirty             string                `json:"evaluator_source_dirty,omitempty"`
+	EvaluatorGoVersion               string                `json:"evaluator_go_version,omitempty"`
+	EvaluatorPlatform                string                `json:"evaluator_platform,omitempty"`
 	InputSHA256          string                `json:"input_sha256"`
 	SnapshotSHA256       string                `json:"snapshot_sha256"`
 	EvaluationStatus     string                `json:"evaluation_status"`
@@ -70,7 +88,14 @@ type Summary struct {
 	SchemaVersion    string `json:"schema_version"`
 	ManifestVersion  string `json:"manifest_version"`
 	ManifestSHA256   string `json:"manifest_sha256"`
-	EvaluatorVersion string `json:"evaluator_version"`
+	EvaluatorVersion                 string `json:"evaluator_version"`
+	EvaluatorContractSHA256         string `json:"evaluator_contract_sha256,omitempty"`
+	EvaluatorImplementationRevision string `json:"evaluator_implementation_revision,omitempty"`
+	EvaluatorManifestCatalogSHA256 string `json:"evaluator_manifest_catalog_sha256,omitempty"`
+	EvaluatorSourceRevision         string `json:"evaluator_source_revision,omitempty"`
+	EvaluatorSourceDirty             string `json:"evaluator_source_dirty,omitempty"`
+	EvaluatorGoVersion               string `json:"evaluator_go_version,omitempty"`
+	EvaluatorPlatform                string `json:"evaluator_platform,omitempty"`
 	InputSHA256      string `json:"input_sha256"`
 	SnapshotSHA256   string `json:"snapshot_sha256"`
 	EvaluationStatus string `json:"evaluation_status"`
@@ -92,7 +117,14 @@ type ReevaluationCreateInput struct {
 	SnapshotID string
 	SourceSnapshotSHA256 string
 	ManifestSHA256 string
-	EvaluatorVersion string
+	EvaluatorVersion                 string
+	EvaluatorContractSHA256         string
+	EvaluatorImplementationRevision string
+	EvaluatorManifestCatalogSHA256 string
+	EvaluatorSourceRevision         string
+	EvaluatorSourceDirty             string
+	EvaluatorGoVersion               string
+	EvaluatorPlatform                string
 	EvaluationStatus string
 	EvaluationResult json.RawMessage
 	ResultSHA256 string
@@ -108,7 +140,14 @@ type Reevaluation struct {
 	SnapshotID string `json:"snapshot_id"`
 	SourceSnapshotSHA256 string `json:"source_snapshot_sha256"`
 	ManifestSHA256 string `json:"manifest_sha256"`
-	EvaluatorVersion string `json:"evaluator_version"`
+	EvaluatorVersion                 string          `json:"evaluator_version"`
+	EvaluatorContractSHA256         string          `json:"evaluator_contract_sha256,omitempty"`
+	EvaluatorImplementationRevision string          `json:"evaluator_implementation_revision,omitempty"`
+	EvaluatorManifestCatalogSHA256 string          `json:"evaluator_manifest_catalog_sha256,omitempty"`
+	EvaluatorSourceRevision         string          `json:"evaluator_source_revision,omitempty"`
+	EvaluatorSourceDirty             string          `json:"evaluator_source_dirty,omitempty"`
+	EvaluatorGoVersion               string          `json:"evaluator_go_version,omitempty"`
+	EvaluatorPlatform                string          `json:"evaluator_platform,omitempty"`
 	EvaluationStatus string `json:"evaluation_status"`
 	EvaluationResult json.RawMessage `json:"evaluation_result"`
 	ResultSHA256 string `json:"result_sha256"`
