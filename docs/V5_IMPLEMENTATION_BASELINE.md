@@ -355,3 +355,21 @@ record's source version to match the claimed runtime Commit SHA. Independently r
 redacted incident fixtures, a trusted deployed version attestation path, a real
 Elasticsearch 7.7.1 integration and successful replay of both complete cases remain
 acceptance requirements.
+
+
+## Phase 1.5 — evaluator semantic identity boundary
+
+The evaluator now exposes a deterministic semantic-contract identity derived from its
+logical version, manually bumped implementation revision, schema versions and embedded
+manifest-catalog digest. The API registers that contract in an append-only PostgreSQL
+registry before serving snapshot operations. Snapshot/re-evaluation hash envelopes bind
+the contract fingerprint and available Go build metadata; the review workspace displays
+those fields.
+
+The identity is deliberately not called a binary artifact digest. Source revision and
+dirty metadata are best effort Go VCS build information, not proof that the running binary
+matches the recorded source revision. Compiled artifact SHA-256, signed provenance,
+trusted issuer verification, trust-root rotation, revocation and independent deployment
+attestation remain planned acceptance work. Legacy snapshots without a contract digest
+remain inspectable but cannot be historically re-evaluated under the stronger contract
+pinning rule.
