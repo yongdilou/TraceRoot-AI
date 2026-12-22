@@ -497,3 +497,44 @@ Re-evaluation operates on the historical captured report. It is not a refresh of
 investigation, it does not collect new evidence, and it does not compare current database state
 with the historical source. Result hashes provide internal tamper-evident consistency, not a
 digital signature or external source authenticity proof.
+
+### Controlled historical snapshot re-evaluation (Phase 1.4)
+
+Re-evaluate the exact input captured by one immutable source snapshot:
+
+`POST /api/v1/investigations/{id}/golden-case-evaluation-snapshots/{snapshot_id}/reevaluations`
+
+Request:
+
+```json
+{
+  "reason": "Recheck the captured report after reviewing the evaluator guardrails."
+}
+```
+
+The request accepts only a bounded reason. The client cannot supply or replace the source report,
+manifest, evaluator version, evaluation result, project ID or actor identity.
+
+The server loads the source snapshot under the same investigation/project scope, verifies its
+input bytes and embedded manifest/snapshot hashes, validates the captured input schema and
+manifest identity, extracts the exact historical Manifest and Report from the snapshot, and runs
+the evaluator version pinned to that snapshot. It does not read current investigation state or
+substitute the latest embedded manifest.
+
+A snapshot may remain `VERIFIED` even when its pinned evaluator version is no longer installed.
+In that case the re-evaluation endpoint returns HTTP 409 with
+`GOLDEN_CASE_EVALUATOR_VERSION_UNAVAILABLE`; it never silently substitutes a newer evaluator.
+A malformed or mismatched historical input returns HTTP 422.
+
+Each re-evaluation is a separate immutable record containing the source snapshot ID/hash,
+manifest digest, evaluator version, output/status/result hash, reason, authenticated principal,
+request ID and timestamp. The row and `GOLDEN_CASE_SNAPSHOT_REEVALUATED` Investigation event are
+inserted in one PostgreSQL transaction. UPDATE and DELETE are rejected.
+
+Read history:
+
+`GET /api/v1/investigations/{id}/golden-case-evaluation-snapshots/{snapshot_id}/reevaluations?limit=20`
+
+Re-evaluation is a replay of the captured historical input, not a refresh of present-day evidence,
+a comparison against live system state, or root-cause confirmation. Result hashes provide internal
+tamper-evident consistency, not a digital signature or external source-authenticity proof.
