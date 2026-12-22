@@ -14,6 +14,7 @@ import (
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/authn"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/goldenassessment"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/goldencase"
+	"github.com/yongdilou/TraceRoot-AI/backend/internal/goldensnapshot"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/investigation"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/project"
 	"github.com/yongdilou/TraceRoot-AI/backend/internal/projectaccess"
@@ -469,5 +470,97 @@ func TestGoldenCaseAssessmentRoutesEnforceProjectReadAndWriteRoles(t *testing.T)
 	}
 	if assessmentStore.items[0].RequestID != "golden-case-authz-1" {
 		t.Fatalf("request correlation was not preserved: %q", assessmentStore.items[0].RequestID)
+	}
+}
+
+// TestGoldenCaseSnapshotRoutesEnforceProjectReadAndWriteRoles covers the
+// snapshot and historical re-evaluation endpoints through the shared API
+// authentication/authorization middleware.
+func TestGoldenCaseSnapshotRoutesEnforceProjectReadAndWriteRoles(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	const investigationID = "a1a18888-122b-4c91-b2c5-7e4f2e7f4c11"
+
+	investigationStore := &fakeLifecycleRepository{}
+	investigationStore.item = investigation.Investigation{
+		ID: investigationID,
+		ProjectID: authzTestProjectID,
+		Title: "Invoice mismatch",
+		ProblemStatement: "Persisted amount differs from submitted amount.",
+	}
+	snapshotStore := &fakeGoldenSnapshotRepository{}
+	snapshotService := goldensnapshot.NewService(snapshotStore)
+	access := &testProjectAccessStore{
+		roles: map[string]string{
+			authzTestProjectID + "|viewer-1": "VIEWER",
+			authzTestProjectID + "|investigator-1": "INVESTIGATOR",
+		},
+		resolved: map[string]string{
+			"investigation|" + investigationID: authzTestProjectID,
+		},
+	}
+	newRouter := func(subject string) *gin.Engine {
+		return NewRouter(Dependencies{
+			Authenticator: subjectTestAuthenticator{subject: subject},
+			ProjectAccess: access,
+			InvestigationService: investigation.NewServiceWithEvents(investigationStore, nil),
+			GoldenCaseSnapshotService: snapshotService,
+		})
+	}
+
+	snapshotURL := "/api/v1/investigations/" + investigationID + "/golden-case-evaluation-snapshots"
+	createBody := `{"case_id":"invoice-amount-recalculation"}`
+	create := httptest.NewRecorder()
+	createReq := httptest.NewRequest(http.MethodPost, snapshotURL, strings.NewReader(createBody))
+	createReq.Header.Set("Authorization", "Bearer valid-test-token")
+	createReq.Header.Set("X-Request-ID", "snapshot-role-check-1")
+	newRouter("investigator-1").ServeHTTP(create, createReq)
+	if create.Code != http.StatusCreated {
+		t.Fatalf("project investigator should create a snapshot, got %d: %s", create.Code, create.Body.String())
+	}
+	if snapshotStore.recordCalls != 1 || snapshotStore.item.ActorSubject != "investigator-1" {
+		t.Fatalf("investigator snapshot actor/persistence mismatch: calls=%d item=%+v", snapshotStore.recordCalls, snapshotStore.item)
+	}
+
+	viewerList := httptest.NewRecorder()
+	viewerListReq := httptest.NewRequest(http.MethodGet, snapshotURL+"?case_id=invoice-amount-recalculation", nil)
+	viewerListReq.Header.Set("Authorization", "Bearer valid-test-token")
+	newRouter("viewer-1").ServeHTTP(viewerList, viewerListReq)
+	if viewerList.Code != http.StatusOK {
+		t.Fatalf("project viewer should read snapshot history, got %d: %s", viewerList.Code, viewerList.Body.String())
+	}
+
+	reevaluationURL := snapshotURL + "/" + snapshotStore.item.ID + "/reevaluations"
+	viewerWrite := httptest.NewRecorder()
+	viewerWriteReq := httptest.NewRequest(http.MethodPost, reevaluationURL,
+		strings.NewReader(`{"reason":"Viewer must not write a historical re-evaluation."}`))
+	viewerWriteReq.Header.Set("Authorization", "Bearer valid-test-token")
+	newRouter("viewer-1").ServeHTTP(viewerWrite, viewerWriteReq)
+	if viewerWrite.Code != http.StatusForbidden {
+		t.Fatalf("project viewer must not re-evaluate a snapshot, got %d: %s", viewerWrite.Code, viewerWrite.Body.String())
+	}
+	if len(snapshotStore.reevaluations) != 0 {
+		t.Fatal("viewer re-evaluation must be denied before persistence")
+	}
+
+	investigatorWrite := httptest.NewRecorder()
+	investigatorWriteReq := httptest.NewRequest(http.MethodPost, reevaluationURL,
+		strings.NewReader(`{"reason":"Recheck the archived invoice calculation under its pinned evaluator."}`))
+	investigatorWriteReq.Header.Set("Authorization", "Bearer valid-test-token")
+	investigatorWriteReq.Header.Set("X-Request-ID", "reevaluation-role-check-1")
+	newRouter("investigator-1").ServeHTTP(investigatorWrite, investigatorWriteReq)
+	if investigatorWrite.Code != http.StatusCreated {
+		t.Fatalf("project investigator should re-evaluate a snapshot, got %d: %s", investigatorWrite.Code, investigatorWrite.Body.String())
+	}
+	if len(snapshotStore.reevaluations) != 1 || snapshotStore.reevaluations[0].ActorSubject != "investigator-1" ||
+		snapshotStore.reevaluations[0].RequestID != "reevaluation-role-check-1" {
+		t.Fatalf("investigator re-evaluation attribution mismatch: %+v", snapshotStore.reevaluations)
+	}
+
+	viewerHistory := httptest.NewRecorder()
+	viewerHistoryReq := httptest.NewRequest(http.MethodGet, reevaluationURL+"?limit=20", nil)
+	viewerHistoryReq.Header.Set("Authorization", "Bearer valid-test-token")
+	newRouter("viewer-1").ServeHTTP(viewerHistory, viewerHistoryReq)
+	if viewerHistory.Code != http.StatusOK {
+		t.Fatalf("project viewer should read re-evaluation history, got %d: %s", viewerHistory.Code, viewerHistory.Body.String())
 	}
 }
