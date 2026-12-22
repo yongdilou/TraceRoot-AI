@@ -29,30 +29,30 @@ func IsFullRevision(value string) bool {
 }
 
 type EvaluatorContract struct {
-	SHA256                  string          "json:\"sha256\""
-	EvaluatorVersion        string          "json:\"evaluator_version\""
-	ImplementationRevision  string          "json:\"implementation_revision\""
-	ManifestSchemaVersion   string          "json:\"manifest_schema_version\""
-	EvaluationSchemaVersion string          "json:\"evaluation_schema_version\""
-	ManifestCatalogSHA256   string          "json:\"manifest_catalog_sha256\""
-	Descriptor              json.RawMessage "json:\"descriptor\""
+	SHA256                  string          `json:"sha256"`
+	EvaluatorVersion        string          `json:"evaluator_version"`
+	ImplementationRevision  string          `json:"implementation_revision"`
+	ManifestSchemaVersion   string          `json:"manifest_schema_version"`
+	EvaluationSchemaVersion string          `json:"evaluation_schema_version"`
+	ManifestCatalogSHA256   string          `json:"manifest_catalog_sha256"`
+	Descriptor              json.RawMessage `json:"descriptor"`
 }
 
 type EvaluatorIdentity struct {
-	Contract       EvaluatorContract "json:\"contract\""
-	SourceRevision string            "json:\"source_revision,omitempty\""
-	SourceDirty    string            "json:\"source_dirty\""
-	GoVersion      string            "json:\"go_version\""
-	Platform       string            "json:\"platform\""
+	Contract       EvaluatorContract `json:"contract"`
+	SourceRevision string            `json:"source_revision,omitempty"`
+	SourceDirty    string            `json:"source_dirty"`
+	GoVersion      string            `json:"go_version"`
+	Platform       string            `json:"platform"`
 }
 
 type evaluatorContractMaterial struct {
-	SchemaVersion           string "json:\"schema_version\""
-	EvaluatorVersion        string "json:\"evaluator_version\""
-	ImplementationRevision  string "json:\"implementation_revision\""
-	ManifestSchemaVersion   string "json:\"manifest_schema_version\""
-	EvaluationSchemaVersion string "json:\"evaluation_schema_version\""
-	ManifestCatalogSHA256   string "json:\"manifest_catalog_sha256\""
+	SchemaVersion           string `json:"schema_version"`
+	EvaluatorVersion        string `json:"evaluator_version"`
+	ImplementationRevision  string `json:"implementation_revision"`
+	ManifestSchemaVersion   string `json:"manifest_schema_version"`
+	EvaluationSchemaVersion string `json:"evaluation_schema_version"`
+	ManifestCatalogSHA256   string `json:"manifest_catalog_sha256"`
 }
 
 // EvaluatorIdentity returns a deterministic evaluator-contract fingerprint
