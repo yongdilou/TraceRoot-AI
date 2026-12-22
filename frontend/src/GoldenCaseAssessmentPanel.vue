@@ -39,7 +39,7 @@ type SnapshotReevaluation = {
  integrity_status:"VERIFIED"|"BROKEN"; created_at:string;
 };
 
-const props=defineProps<{investigationId:string;request:APIRequest;snapshotsEnabled?:boolean}>();
+const props=defineProps<{investigationId:string;request:APIRequest;snapshotsEnabled?:boolean;reevaluationsEnabled?:boolean}>();
 const caseID=ref("invoice-amount-recalculation");
 const checkID=ref("currency_minor_units");
 const status=ref<AssessmentStatus>("UNKNOWN");
@@ -179,7 +179,7 @@ async function compareWithLatest(snapshotID:string){
 }
 
 async function loadReevaluations(snapshotID:string){
- if(!props.snapshotsEnabled||!props.investigationId)return;
+ if(!props.reevaluationsEnabled||!props.investigationId)return;
  reevaluationLoading.value=true;reevaluationError.value="";
  try{
   const result=await props.request<{items:SnapshotReevaluation[];snapshot_id:string}>(
@@ -194,7 +194,7 @@ async function loadReevaluations(snapshotID:string){
  }
 }
 async function reevaluateSnapshot(snapshotID:string){
- if(!props.snapshotsEnabled||reevaluationReason.value.trim().length<10)return;
+ if(!props.reevaluationsEnabled||reevaluationReason.value.trim().length<10)return;
  reevaluationSavingID.value=snapshotID;reevaluationError.value="";snapshotError.value="";
  try{
   await props.request<SnapshotReevaluation>(
@@ -305,12 +305,12 @@ watch(caseID,async()=>{items.value=[];snapshotItems.value=[];selectedSnapshot.va
     <small>Assessment revisions {{selectedSnapshot.assessment_revisions.length}} · Evidence fingerprints {{selectedSnapshot.evidence_fingerprints.length}}</small>
     <small>Integrity verification proves stored hash consistency only; it is not a signature or source-authenticity attestation.</small>
     <p>Evaluation result: {{selectedSnapshot.evaluation_snapshot.evaluation?.status??selectedSnapshot.evaluation_status}}</p>
-    <div class="snapshot-reevaluation-controls">
+    <div v-if="reevaluationsEnabled" class="snapshot-reevaluation-controls">
      <label>Reason for historical re-evaluation (10–2000 characters)</label>
      <textarea v-model="reevaluationReason" rows="2" minlength="10" maxlength="2000" placeholder="Explain what review question the pinned historical evaluator should re-check." />
      <button type="button" class="secondary-button" :disabled="reevaluationSavingID===selectedSnapshot.id||reevaluationReason.trim().length<10" @click="reevaluateSnapshot(selectedSnapshot.id)">{{reevaluationSavingID===selectedSnapshot.id?"Re-evaluating…":"Re-evaluate this historical snapshot"}}</button>
     </div>
-    <div class="snapshot-reevaluation-history">
+    <div v-if="reevaluationsEnabled" class="snapshot-reevaluation-history">
      <div class="snapshot-heading"><strong>Historical re-evaluations · {{reevaluationItems.length}}</strong><button type="button" class="secondary-button" :disabled="reevaluationLoading" @click="loadReevaluations(selectedSnapshot.id)">{{reevaluationLoading?"Loading…":"Refresh history"}}</button></div>
      <p v-if="reevaluationError" class="message error" role="alert">{{reevaluationError}}</p>
      <article v-for="item in reevaluationItems" :key="item.id" class="snapshot-reevaluation-row">
