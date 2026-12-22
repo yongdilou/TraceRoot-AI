@@ -185,3 +185,24 @@ with the latest snapshot for the same case. The comparison reports:
 The comparison is a metadata diff between two immutable captures. It does not re-run the
 evaluator, infer why a value changed, determine root cause or assert that the later snapshot
 is more correct. Both snapshots are loaded through the existing project-scoped detail API.
+
+### Controlled historical snapshot re-evaluation
+
+The review workspace can request a server-side re-evaluation of a selected immutable source
+snapshot. The caller provides only a reason. The server verifies the source snapshot's input,
+manifest and result hashes, extracts the exact historical Manifest and Report captured in that
+snapshot, and runs the evaluator version pinned to the source snapshot. It does not query the
+current Investigation to replace historical data.
+
+The evaluator is deliberately fail-closed on version availability. A snapshot can remain
+integrity-verified even when its historical evaluator is no longer installed; the API returns
+a conflict and does not silently run a newer evaluator. The source snapshot is never mutated.
+
+Each re-evaluation creates a separate append-only row with source snapshot hash, manifest
+digest, evaluator version, result/status/hash, operator reason, authenticated principal,
+request ID and timestamp. The row and `GOLDEN_CASE_SNAPSHOT_REEVALUATED` event are committed
+in one transaction; database triggers reject UPDATE/DELETE. Re-evaluation history is available
+under the selected snapshot.
+
+This is a historical replay of the captured evaluator input, not a fresh collection of current
+evidence, a comparison with live system state, or root-cause confirmation.
