@@ -91,7 +91,7 @@ func (c *Catalog) Evaluate(report Report) (Evaluation, error) {
 	})
 
 	return Evaluation{
-		SchemaVersion:       "traceroot.golden-case-evaluation.v1",
+		SchemaVersion:       EvaluationSchemaVersion,
 		CaseID:              manifest.ID,
 		Status:              status,
 		ReadyForHumanReview: status == StatusReadyForHumanReview,
