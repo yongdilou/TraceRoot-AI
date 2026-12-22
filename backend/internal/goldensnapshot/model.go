@@ -77,3 +77,44 @@ type Summary struct {
 	ActorSubject     string `json:"actor_subject"`
 	CreatedAt        string `json:"created_at"`
 }
+
+type ReevaluateInput struct {
+	InvestigationID string
+	SnapshotID string
+	Reason string
+	ActorSubject string
+	RequestID string
+}
+
+type ReevaluationCreateInput struct {
+	InvestigationID string
+	ProjectID string
+	SnapshotID string
+	SourceSnapshotSHA256 string
+	ManifestSHA256 string
+	EvaluatorVersion string
+	EvaluationStatus string
+	EvaluationResult json.RawMessage
+	ResultSHA256 string
+	Reason string
+	ActorSubject string
+	RequestID string
+}
+
+type Reevaluation struct {
+	ID string `json:"id"`
+	InvestigationID string `json:"investigation_id"`
+	ProjectID string `json:"project_id"`
+	SnapshotID string `json:"snapshot_id"`
+	SourceSnapshotSHA256 string `json:"source_snapshot_sha256"`
+	ManifestSHA256 string `json:"manifest_sha256"`
+	EvaluatorVersion string `json:"evaluator_version"`
+	EvaluationStatus string `json:"evaluation_status"`
+	EvaluationResult json.RawMessage `json:"evaluation_result"`
+	ResultSHA256 string `json:"result_sha256"`
+	Reason string `json:"reason"`
+	ActorSubject string `json:"actor_subject"`
+	RequestID string `json:"request_id,omitempty"`
+	IntegrityStatus string `json:"integrity_status,omitempty"`
+	CreatedAt string `json:"created_at"`
+}
