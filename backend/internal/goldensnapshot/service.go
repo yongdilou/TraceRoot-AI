@@ -397,7 +397,10 @@ func (s *Service) Reevaluate(ctx context.Context, input ReevaluateInput) (Reeval
 func VerifyReevaluationIntegrity(item Reevaluation) string {
 	if !uuidPattern.MatchString(item.InvestigationID) || !uuidPattern.MatchString(item.SnapshotID) ||
 		!hashPattern.MatchString(item.SourceSnapshotSHA256) || !hashPattern.MatchString(item.ManifestSHA256) ||
-		!hashPattern.MatchString(item.ResultSHA256) || !jsonObject(item.EvaluationResult) {
+		!hashPattern.MatchString(item.ResultSHA256) || !jsonObject(item.EvaluationResult) ||
+		len(item.EvaluatorVersion) == 0 || len(item.EvaluatorVersion) > 80 ||
+		len(item.Reason) < 10 || len(item.Reason) > 2000 ||
+		!subjectPattern.MatchString(item.ActorSubject) || len(item.RequestID) > 128 {
 		return "BROKEN"
 	}
 	var evaluation struct { Status string `json:"status"` }
@@ -436,6 +439,13 @@ func (s *Service) ListReevaluations(ctx context.Context, investigationID, snapsh
 	items, err := repository.ListReevaluations(ctx, investigationID, snapshotID, limit)
 	if err != nil { return nil, err }
 	if items == nil { items = []Reevaluation{} }
-	for i := range items { items[i].IntegrityStatus = VerifyReevaluationIntegrity(items[i]) }
+	for i := range items {
+		items[i].IntegrityStatus = VerifyReevaluationIntegrity(items[i])
+		if items[i].SnapshotID != snapshot.ID ||
+			items[i].InvestigationID != snapshot.InvestigationID ||
+			items[i].SourceSnapshotSHA256 != snapshot.SnapshotSHA256 {
+			items[i].IntegrityStatus = "BROKEN"
+		}
+	}
 	return items, nil
 }
