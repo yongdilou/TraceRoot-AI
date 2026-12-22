@@ -292,6 +292,7 @@ type ReevaluationRepository interface {
 
 type reevaluationHashMaterial struct {
 	InvestigationID string `json:"investigation_id"`
+	ProjectID string `json:"project_id"`
 	SnapshotID string `json:"snapshot_id"`
 	SourceSnapshotSHA256 string `json:"source_snapshot_sha256"`
 	ManifestSHA256 string `json:"manifest_sha256"`
@@ -383,6 +384,7 @@ func (s *Service) Reevaluate(ctx context.Context, input ReevaluateInput) (Reeval
 
 	material, err := json.Marshal(reevaluationHashMaterial{
 		InvestigationID: snapshot.InvestigationID,
+		ProjectID: snapshot.ProjectID,
 		SnapshotID: snapshot.ID,
 		SourceSnapshotSHA256: snapshot.SnapshotSHA256,
 		ManifestSHA256: snapshot.ManifestSHA256,
@@ -417,7 +419,7 @@ func (s *Service) Reevaluate(ctx context.Context, input ReevaluateInput) (Reeval
 }
 
 func VerifyReevaluationIntegrity(item Reevaluation) string {
-	if !uuidPattern.MatchString(item.InvestigationID) || !uuidPattern.MatchString(item.SnapshotID) ||
+	if !uuidPattern.MatchString(item.InvestigationID) || !uuidPattern.MatchString(item.ProjectID) || !uuidPattern.MatchString(item.SnapshotID) ||
 		!hashPattern.MatchString(item.SourceSnapshotSHA256) || !hashPattern.MatchString(item.ManifestSHA256) ||
 		!hashPattern.MatchString(item.ResultSHA256) || !jsonObject(item.EvaluationResult) ||
 		len(item.EvaluatorVersion) == 0 || len(item.EvaluatorVersion) > 80 ||
@@ -431,6 +433,7 @@ func VerifyReevaluationIntegrity(item Reevaluation) string {
 	}
 	material, err := json.Marshal(reevaluationHashMaterial{
 		InvestigationID: item.InvestigationID,
+		ProjectID: item.ProjectID,
 		SnapshotID: item.SnapshotID,
 		SourceSnapshotSHA256: item.SourceSnapshotSHA256,
 		ManifestSHA256: item.ManifestSHA256,
