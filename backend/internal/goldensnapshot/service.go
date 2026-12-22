@@ -225,9 +225,23 @@ func VerifyIntegrity(item Snapshot) string {
 	if hex.EncodeToString(manifestSum[:]) != item.ManifestSHA256 { return "BROKEN" }
 
 	var evaluationHeader struct {
-		Evaluation struct { Status string `json:"status"` } `json:"evaluation"`
+		SchemaVersion string `json:"schema_version"`
+		Case struct {
+			ID string `json:"id"`
+			SchemaVersion string `json:"schema_version"`
+		} `json:"case"`
+		Evaluation struct {
+			SchemaVersion string `json:"schema_version"`
+			CaseID string `json:"case_id"`
+			Status string `json:"status"`
+		} `json:"evaluation"`
 	}
 	if json.Unmarshal(item.EvaluationSnapshot, &evaluationHeader) != nil ||
+		evaluationHeader.SchemaVersion != "traceroot.golden-case-preview.v1" ||
+		evaluationHeader.Case.ID != item.CaseID ||
+		evaluationHeader.Case.SchemaVersion != item.ManifestVersion ||
+		evaluationHeader.Evaluation.SchemaVersion != "traceroot.golden-case-evaluation.v1" ||
+		evaluationHeader.Evaluation.CaseID != item.CaseID ||
 		evaluationHeader.Evaluation.Status != item.EvaluationStatus {
 		return "BROKEN"
 	}
@@ -466,9 +480,14 @@ func (s *Service) ListReevaluations(ctx context.Context, investigationID, snapsh
 	if items == nil { items = []Reevaluation{} }
 	for i := range items {
 		items[i].IntegrityStatus = VerifyReevaluationIntegrity(items[i])
-		if items[i].SnapshotID != snapshot.ID ||
+		var resultHeader struct { CaseID string `json:"case_id"` }
+		if json.Unmarshal(items[i].EvaluationResult, &resultHeader) != nil ||
+			resultHeader.CaseID != snapshot.CaseID ||
+			items[i].SnapshotID != snapshot.ID ||
 			items[i].InvestigationID != snapshot.InvestigationID ||
-			items[i].SourceSnapshotSHA256 != snapshot.SnapshotSHA256 {
+			items[i].ProjectID != snapshot.ProjectID ||
+			items[i].SourceSnapshotSHA256 != snapshot.SnapshotSHA256 ||
+			items[i].ManifestSHA256 != snapshot.ManifestSHA256 {
 			items[i].IntegrityStatus = "BROKEN"
 		}
 	}
