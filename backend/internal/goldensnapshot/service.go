@@ -196,7 +196,8 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (Snapshot, erro
 // evaluator result envelope, assessment references and evidence fingerprints.
 // VERIFIED means the stored hashes are internally consistent, not signed or trusted.
 func VerifyIntegrity(item Snapshot) string {
-	if item.SchemaVersion != SnapshotSchemaVersion || item.EvaluatorVersion != EvaluatorVersion {
+	if item.SchemaVersion != SnapshotSchemaVersion ||
+		strings.TrimSpace(item.EvaluatorVersion) == "" || len(item.EvaluatorVersion) > 80 {
 		return "BROKEN"
 	}
 	inputSum := sha256.Sum256(item.InputSnapshot)
