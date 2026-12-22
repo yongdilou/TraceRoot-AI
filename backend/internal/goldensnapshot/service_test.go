@@ -447,3 +447,44 @@ func TestReevaluateSeparatesSnapshotIntegrityFromEvaluatorAvailability(t *testin
 	})
 	if err!=ErrEvaluatorUnavailable { t.Fatalf("expected ErrEvaluatorUnavailable, got %v",err) }
 }
+
+func TestReevaluateRejectsInvalidCaptureWindowMetadata(t *testing.T) {
+	cases := []struct {
+		name string
+		mutate func(map[string]json.RawMessage)
+	}{
+		{
+			name: "invalid start timestamp",
+			mutate: func(fields map[string]json.RawMessage) { fields["capture_started_at"] = json.RawMessage(`"not-a-timestamp"`) },
+		},
+		{
+			name: "completion before start",
+			mutate: func(fields map[string]json.RawMessage) { fields["capture_completed_at"] = json.RawMessage(`"2026-12-21T23:59:59Z"`) },
+		},
+		{
+			name: "incorrect consistency declaration",
+			mutate: func(fields map[string]json.RawMessage) { fields["consistency_model"] = json.RawMessage(`"GLOBAL_REPEATABLE_READ"`) },
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name,func(t *testing.T){
+			store:=&fakeRepository{}
+			service:=NewService(store)
+			input:=validReevaluableCreateInput(t,"archived-case-capture-window")
+			var fields map[string]json.RawMessage
+			if err:=json.Unmarshal(input.InputSnapshot,&fields);err!=nil { t.Fatal(err) }
+			tc.mutate(fields)
+			encoded,err:=json.Marshal(fields)
+			if err!=nil { t.Fatal(err) }
+			input.InputSnapshot=json.RawMessage(encoded)
+			snapshot,err:=service.Create(context.Background(),input)
+			if err!=nil { t.Fatalf("integrity-valid source bytes should remain recordable: %v",err) }
+			_,err=service.Reevaluate(context.Background(),ReevaluateInput{
+				InvestigationID:testInvestigationID,SnapshotID:snapshot.ID,
+				Reason:"Reject a historical input with invalid capture-window metadata.",
+				ActorSubject:"reviewer",
+			})
+			if err!=ErrSnapshotInputInvalid { t.Fatalf("expected ErrSnapshotInputInvalid, got %v",err) }
+		})
+	}
+}
