@@ -25,36 +25,7 @@ CREATE TABLE IF NOT EXISTS golden_case_evaluation_snapshots (
     manifest_sha256 TEXT NOT NULL CHECK (manifest_sha256 ~ '^[a-f0-9]{64}$'),
     evaluator_version TEXT NOT NULL CHECK (length(evaluator_version) BETWEEN 1 AND 80),
     input_sha256 TEXT NOT NULL CHECK (input_sha256 ~ '^[a-f0-9]{64}$'),
-    snapshot_sha256 TEXT NOT NULL CHECK (snapshot_sha256 ~ '^[a-f0-9]{64}
-    assessment_revisions JSONB NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(assessment_revisions) = 'array'),
-    evidence_fingerprints JSONB NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(evidence_fingerprints) = 'array'),
-    actor_subject TEXT NOT NULL CHECK (length(actor_subject) BETWEEN 1 AND 256),
-    request_id TEXT NOT NULL DEFAULT '' CHECK (length(request_id) <= 128),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    FOREIGN KEY (investigation_id, project_id)
-      REFERENCES investigations(id, project_id)
-);
-
-CREATE INDEX IF NOT EXISTS idx_golden_case_snapshots_investigation_case_created
-  ON golden_case_evaluation_snapshots(investigation_id, case_id, created_at DESC, id DESC);
-
-CREATE OR REPLACE FUNCTION reject_golden_case_evaluation_snapshot_mutation()
-RETURNS trigger
-LANGUAGE plpgsql
-AS $$
-BEGIN
-  RAISE EXCEPTION 'golden-case evaluation snapshots are immutable';
-END;
-$$;
-
-DROP TRIGGER IF EXISTS trg_golden_case_evaluation_snapshots_no_update ON golden_case_evaluation_snapshots;
-CREATE TRIGGER trg_golden_case_evaluation_snapshots_no_update
-BEFORE UPDATE OR DELETE ON golden_case_evaluation_snapshots
-FOR EACH ROW EXECUTE FUNCTION reject_golden_case_evaluation_snapshot_mutation();
-
-COMMENT ON TABLE golden_case_evaluation_snapshots IS
-  'Immutable, hash-addressed record of one server-derived golden-case evaluation, including the manifest, evaluator identity, input material, evidence fingerprints and assessment revision references. Hashes provide tamper-evident integrity metadata, not a digital signature or source-authenticity proof.';
-),
+    snapshot_sha256 TEXT NOT NULL CHECK (snapshot_sha256 ~ '^[a-f0-9]{64}$'),
     evaluation_status TEXT NOT NULL CHECK (evaluation_status IN ('READY_FOR_HUMAN_REVIEW','INCONCLUSIVE','REJECTED')),
     -- TEXT preserves the exact bytes covered by input_sha256/snapshot_sha256;
     -- JSONB would normalize key order/whitespace and invalidate those digests.
