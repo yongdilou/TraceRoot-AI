@@ -481,7 +481,7 @@ The server:
 
 Historical evaluator availability is explicit. A snapshot may remain `VERIFIED` even when its
 pinned evaluator version is no longer installed; the re-evaluation request then returns HTTP 409
-with `GOLDEN_CASE_EVALUATOR_VERSION_UNAVAILABLE`. The server never silently substitutes a
+with `GOLDEN_CASE_EVALUATOR_VERSION_OR_CONTRACT_UNAVAILABLE`. The server never silently substitutes a
 newer evaluator. A malformed or mismatched historical input returns HTTP 422.
 
 Each re-evaluation is a separate immutable record containing the source snapshot ID/hash,
@@ -523,7 +523,7 @@ substitute the latest embedded manifest.
 
 A snapshot may remain `VERIFIED` even when its pinned evaluator version is no longer installed.
 In that case the re-evaluation endpoint returns HTTP 409 with
-`GOLDEN_CASE_EVALUATOR_VERSION_UNAVAILABLE`; it never silently substitutes a newer evaluator.
+`GOLDEN_CASE_EVALUATOR_VERSION_OR_CONTRACT_UNAVAILABLE`; it never silently substitutes a newer evaluator.
 A malformed or mismatched historical input returns HTTP 422.
 
 Each re-evaluation is a separate immutable record containing the source snapshot ID/hash,
@@ -558,3 +558,28 @@ transaction and cannot exclude a change that is reverted between observations. I
 be described as a globally atomic point-in-time. Existing v2 snapshots retain the older
 `SEQUENTIAL_READS_NOT_GLOBAL_REPEATABLE_READ` contract and remain eligible for historical
 re-evaluation.
+
+
+### Evaluator contract identity and registry
+
+The API capability response includes `golden_case_evaluator_identity` when the snapshot
+service has a valid active identity. The object contains the deterministic semantic-contract
+descriptor and best-effort runtime build metadata.
+
+The contract fingerprint binds evaluator version, the manually maintained implementation
+revision, manifest/evaluation schema versions and the embedded manifest catalog SHA-256.
+The immutable registry is populated during API startup. A snapshot and its historical
+re-evaluation record persist the contract digest and build metadata; the digest is covered
+by the respective snapshot/result hash envelopes.
+
+A historical re-evaluation requires both the logical evaluator version and the exact
+semantic-contract digest to match the active runtime. Legacy snapshots without a contract
+digest remain readable but return HTTP 409
+(`GOLDEN_CASE_EVALUATOR_IDENTITY_UNAVAILABLE`) when re-evaluation is requested.
+A mismatch returns HTTP 409
+(`GOLDEN_CASE_EVALUATOR_VERSION_OR_CONTRACT_UNAVAILABLE`).
+
+This identity is a semantic-contract fingerprint, not a compiled executable hash or a
+cryptographically signed build attestation. Go VCS revision/dirty metadata is best effort.
+Compiled artifact hashing, signed provenance verification, trust-root rotation and revocation
+are not implemented by this phase.
