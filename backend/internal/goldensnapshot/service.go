@@ -213,8 +213,24 @@ func VerifyIntegrity(item Snapshot) string {
 	if json.Unmarshal(item.InputSnapshot, &inputHeader) != nil || len(inputHeader.Manifest) == 0 {
 		return "BROKEN"
 	}
+	var manifestHeader struct {
+		ID string `json:"id"`
+		SchemaVersion string `json:"schema_version"`
+	}
+	if json.Unmarshal(inputHeader.Manifest, &manifestHeader) != nil ||
+		manifestHeader.ID != item.CaseID || manifestHeader.SchemaVersion != item.ManifestVersion {
+		return "BROKEN"
+	}
 	manifestSum := sha256.Sum256(inputHeader.Manifest)
 	if hex.EncodeToString(manifestSum[:]) != item.ManifestSHA256 { return "BROKEN" }
+
+	var evaluationHeader struct {
+		Evaluation struct { Status string `json:"status"` } `json:"evaluation"`
+	}
+	if json.Unmarshal(item.EvaluationSnapshot, &evaluationHeader) != nil ||
+		evaluationHeader.Evaluation.Status != item.EvaluationStatus {
+		return "BROKEN"
+	}
 
 	material, err := json.Marshal(snapshotHashMaterial{
 		SchemaVersion: item.SchemaVersion,
