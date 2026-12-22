@@ -163,7 +163,8 @@ historical incidents, not ground truth, and not evidence that either case is sol
 - [x] Capture assessment revision IDs and evidence IDs/content hashes/source versions/lifecycle/taint metadata used by the evaluation.
 - [x] Commit snapshot rows and Investigation hash-chain events atomically; reject snapshot UPDATE/DELETE.
 - [x] Add bounded snapshot list/detail endpoints with integrity re-verification.
-- [ ] Add a human-facing snapshot history/diff workspace and controlled re-evaluation against a selected historical snapshot.
+- [x] Add a human-facing snapshot history/detail workspace and metadata comparison against the latest capture, including assessment and evidence fingerprint changes.
+- [ ] Add controlled re-evaluation against a selected historical snapshot.
 - [ ] Provide a cross-service consistent read boundary or explicit source revision tokens before describing snapshots as a globally atomic point-in-time.
 
 Snapshot hashes are tamper-evident consistency metadata only. They are not signatures, source authenticity attestations or root-cause confirmation. The current adapter records exactly the data returned by its sequential reads and makes that limitation explicit.
