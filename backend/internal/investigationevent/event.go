@@ -51,6 +51,7 @@ const (
 	EventHypothesisTestEvidenceAttached EventType = "HYPOTHESIS_TEST_EVIDENCE_ATTACHED"
 	EventGoldenCaseCheckAssessed EventType = "GOLDEN_CASE_CHECK_ASSESSED"
 	EventGoldenCaseEvaluationSnapshotted EventType = "GOLDEN_CASE_EVALUATION_SNAPSHOTTED"
+	EventGoldenCaseSnapshotReevaluated EventType = "GOLDEN_CASE_SNAPSHOT_REEVALUATED"
 )
 
 var (
@@ -202,7 +203,7 @@ func validEventType(v EventType) bool {
 		EventInvestigationRunBlocked, EventToolStepSucceeded, EventToolStepSkipped, EventToolStepBlocked,
 		EventToolStepFailed, EventToolStepTimedOut, EventHypothesisTestCreated,
 		EventHypothesisTestResultRecorded, EventHypothesisTestEvidenceAttached, EventGoldenCaseCheckAssessed,
-		EventGoldenCaseEvaluationSnapshotted:
+		EventGoldenCaseEvaluationSnapshotted, EventGoldenCaseSnapshotReevaluated:
 		return true
 	default:
 		return false
