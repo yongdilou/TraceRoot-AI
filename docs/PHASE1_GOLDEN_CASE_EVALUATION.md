@@ -151,3 +151,22 @@ and optional typed evidence, inspect the latest revision and create a correction
 reuse the application's authenticated request helper; the panel never handles or persists
 the bearer token and never accepts an actor subject from the browser. The server remains the
 authority for manifest validation, evidence project scope, lifecycle and revision ordering.
+
+### Phase 1.4 — immutable evaluation snapshots
+
+The API now supports server-derived, append-only snapshots:
+
+- `POST /api/v1/investigations/{id}/golden-case-evaluation-snapshots` creates a snapshot from the current server-side preview; the client supplies only the manifest case ID.
+- `GET /api/v1/investigations/{id}/golden-case-evaluation-snapshots?case_id=...` returns bounded metadata summaries.
+- `GET /api/v1/investigations/{id}/golden-case-evaluation-snapshots/{snapshot_id}` returns the immutable input and evaluation documents and a recomputed integrity status.
+
+Each snapshot stores manifest version/digest, evaluator version, exact input and evaluation bytes,
+SHA-256 fingerprints, assessment revision references, evidence metadata fingerprints, the
+authenticated actor subject and request correlation. Snapshot creation and the Investigation
+hash-chain event are committed in one PostgreSQL transaction. Database triggers reject UPDATE
+and DELETE. Hash verification is tamper-evident internal consistency, not a digital signature
+or external source-authenticity guarantee.
+
+The snapshot adapter reads its contributing services sequentially; it does not claim a single
+cross-service repeatable-read point in time. Independently verified runtime/build provenance,
+explicit observability coverage and independently reviewed historical replay remain open.
