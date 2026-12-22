@@ -191,7 +191,7 @@ func NewRouter(deps Dependencies) *gin.Engine {
 			implemented = append(implemented, "append_only_golden_case_check_assessments", "golden_case_check_assessment_evidence_links", "authenticated_principal_assessment_attribution")
 		}
 		if deps.GoldenCaseSnapshotService != nil && deps.GoldenCaseSnapshotService.Enabled() {
-			implemented = append(implemented, "immutable_golden_case_evaluation_snapshots", "golden_case_evaluation_snapshot_hashes", "golden_case_snapshot_event_attribution")
+			implemented = append(implemented, "immutable_golden_case_evaluation_snapshots", "golden_case_evaluation_snapshot_hashes", "golden_case_snapshot_event_attribution", "version_pinned_historical_golden_case_reevaluation", "append_only_golden_case_reevaluation_history")
 		}
 		if deps.InvestigationRunner != nil && deps.InvestigationRunner.Enabled() {
 			implemented = append(implemented, "bounded_investigation_evidence_collection_run", "append_only_investigation_tool_step_timeline")
