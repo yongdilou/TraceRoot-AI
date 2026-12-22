@@ -261,17 +261,27 @@ func validReevaluableCreateInput(t *testing.T, caseID string) CreateInput {
 	reportJSON, err := json.Marshal(report)
 	if err != nil { t.Fatal(err) }
 	captureStartedAt := time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC)
+	verificationPassStartedAt := captureStartedAt.Add(500 * time.Millisecond)
+	verificationPassCompletedAt := captureStartedAt.Add(1 * time.Second)
 	captureCompletedAt := captureStartedAt.Add(1500 * time.Millisecond)
+	readSetDigest := strings.Repeat("a", 64)
 	inputJSON, err := json.Marshal(struct {
 		SchemaVersion string `json:"schema_version"`
 		CaptureStartedAt time.Time `json:"capture_started_at"`
 		CaptureCompletedAt time.Time `json:"capture_completed_at"`
+		VerificationPassStartedAt time.Time `json:"verification_pass_started_at"`
+		VerificationPassCompletedAt time.Time `json:"verification_pass_completed_at"`
 		ConsistencyModel string `json:"consistency_model"`
+		ConsistencyStatus string `json:"consistency_status"`
+		ReadSetSHA256 string `json:"read_set_sha256"`
+		VerificationReadSetSHA256 string `json:"verification_read_set_sha256"`
 		Manifest json.RawMessage `json:"manifest"`
 		Report json.RawMessage `json:"report"`
 	}{
 		SnapshotInputSchemaVersion,captureStartedAt,captureCompletedAt,
-		SnapshotConsistencyModelSequentialReads,manifestJSON,reportJSON,
+		verificationPassStartedAt,verificationPassCompletedAt,
+		SnapshotConsistencyModelDoubleCollect,SnapshotConsistencyStatusMatchedTwoPasses,
+		readSetDigest,readSetDigest,manifestJSON,reportJSON,
 	})
 	if err != nil { t.Fatal(err) }
 	return CreateInput{
@@ -448,6 +458,36 @@ func TestReevaluateSeparatesSnapshotIntegrityFromEvaluatorAvailability(t *testin
 	if err!=ErrEvaluatorUnavailable { t.Fatalf("expected ErrEvaluatorUnavailable, got %v",err) }
 }
 
+func TestReevaluateAcceptsLegacySequentialReadSnapshotV2(t *testing.T) {
+	store := &fakeRepository{}
+	service := NewService(store)
+	input := validReevaluableCreateInput(t, "archived-case-v2-compat")
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(input.InputSnapshot, &fields); err != nil { t.Fatal(err) }
+	fields["schema_version"] = json.RawMessage(`"traceroot.golden-case-evaluation-input.v2"`)
+	fields["consistency_model"] = json.RawMessage(`"SEQUENTIAL_READS_NOT_GLOBAL_REPEATABLE_READ"`)
+	delete(fields, "verification_pass_started_at")
+	delete(fields, "verification_pass_completed_at")
+	delete(fields, "consistency_status")
+	delete(fields, "read_set_sha256")
+	delete(fields, "verification_read_set_sha256")
+	encoded, err := json.Marshal(fields)
+	if err != nil { t.Fatal(err) }
+	input.InputSnapshot = json.RawMessage(encoded)
+	snapshot, err := service.Create(context.Background(), input)
+	if err != nil { t.Fatal(err) }
+	result, err := service.Reevaluate(context.Background(), ReevaluateInput{
+		InvestigationID: testInvestigationID,
+		SnapshotID: snapshot.ID,
+		Reason: "Confirm backwards-compatible re-evaluation of a v2 sequential snapshot.",
+		ActorSubject: "reviewer",
+	})
+	if err != nil { t.Fatalf("legacy v2 snapshot should remain re-evaluable: %v", err) }
+	if result.IntegrityStatus != "VERIFIED" || result.EvaluationStatus != "INCONCLUSIVE" {
+		t.Fatalf("unexpected v2 re-evaluation result: %+v", result)
+	}
+}
+
 func TestReevaluateRejectsInvalidCaptureWindowMetadata(t *testing.T) {
 	cases := []struct {
 		name string
@@ -464,6 +504,14 @@ func TestReevaluateRejectsInvalidCaptureWindowMetadata(t *testing.T) {
 		{
 			name: "incorrect consistency declaration",
 			mutate: func(fields map[string]json.RawMessage) { fields["consistency_model"] = json.RawMessage(`"GLOBAL_REPEATABLE_READ"`) },
+		},
+		{
+			name: "verification pass ends before it starts",
+			mutate: func(fields map[string]json.RawMessage) { fields["verification_pass_completed_at"] = json.RawMessage(`"2026-12-21T23:59:59Z"`) },
+		},
+		{
+			name: "read-set fingerprints do not match",
+			mutate: func(fields map[string]json.RawMessage) { fields["verification_read_set_sha256"] = json.RawMessage(`"` + strings.Repeat("b", 64) + `"`) },
 		},
 	}
 	for _, tc := range cases {
