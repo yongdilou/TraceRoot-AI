@@ -16,18 +16,17 @@ type AssessmentRevision struct {
 }
 
 type EvidenceFingerprint struct {
-	EvidenceID     string   `json:"evidence_id"`
-	EvidenceType   string   `json:"evidence_type"`
-	ContentHash    string   `json:"content_hash"`
-	SourceVersion  string   `json:"source_version,omitempty"`
-	LifecycleStatus string  `json:"lifecycle_status"`
-	TaintLabels    []string `json:"taint_labels"`
+	EvidenceID      string   `json:"evidence_id"`
+	EvidenceType    string   `json:"evidence_type"`
+	ContentHash     string   `json:"content_hash"`
+	SourceVersion   string   `json:"source_version,omitempty"`
+	LifecycleStatus string   `json:"lifecycle_status"`
+	TaintLabels     []string `json:"taint_labels"`
 }
 
 type CreateInput struct {
-	InputHash string
-	SnapshotHash string
-
+	InputHash            string
+	SnapshotHash         string
 	InvestigationID      string
 	CaseID               string
 	ManifestVersion      string
@@ -53,10 +52,12 @@ type Snapshot struct {
 	EvaluatorVersion     string                `json:"evaluator_version"`
 	InputSHA256          string                `json:"input_sha256"`
 	SnapshotSHA256       string                `json:"snapshot_sha256"`
+	EvaluationStatus     string                `json:"evaluation_status"`
 	InputSnapshot        json.RawMessage       `json:"input_snapshot"`
 	EvaluationSnapshot   json.RawMessage       `json:"evaluation_snapshot"`
 	AssessmentRevisions  []AssessmentRevision  `json:"assessment_revisions"`
 	EvidenceFingerprints []EvidenceFingerprint `json:"evidence_fingerprints"`
+	IntegrityStatus      string                `json:"integrity_status,omitempty"`
 	ActorSubject         string                `json:"actor_subject"`
 	RequestID            string                `json:"request_id,omitempty"`
 	CreatedAt            string                `json:"created_at"`
