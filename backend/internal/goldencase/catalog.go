@@ -61,6 +61,28 @@ func LoadCatalog() (*Catalog, error) {
 	return catalog, nil
 }
 
+// NewCatalogFromManifests constructs an isolated catalog from immutable manifest
+// material captured in a verified evaluation snapshot. It deliberately does not
+// substitute the latest embedded manifest for a historical version.
+func NewCatalogFromManifests(manifests ...Manifest) (*Catalog, error) {
+	if len(manifests) == 0 {
+		return nil, fmt.Errorf("at least one golden-case manifest is required")
+	}
+	catalog := &Catalog{byID: make(map[string]Manifest, len(manifests))}
+	for _, manifest := range manifests {
+		if err := validateManifest(manifest); err != nil {
+			return nil, fmt.Errorf("validate golden-case manifest %q: %w", manifest.ID, err)
+		}
+		if _, exists := catalog.byID[manifest.ID]; exists {
+			return nil, fmt.Errorf("duplicate golden-case ID %q", manifest.ID)
+		}
+		manifest.RequiredChecks = append([]CheckRequirement(nil), manifest.RequiredChecks...)
+		manifest.RequiredEvidence = append([]EvidenceRequirement(nil), manifest.RequiredEvidence...)
+		catalog.byID[manifest.ID] = manifest
+	}
+	return catalog, nil
+}
+
 func (c *Catalog) Get(caseID string) (Manifest, bool) {
 	if c == nil {
 		return Manifest{}, false
