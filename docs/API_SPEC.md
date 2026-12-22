@@ -538,3 +538,16 @@ Read history:
 Re-evaluation is a replay of the captured historical input, not a refresh of present-day evidence,
 a comparison against live system state, or root-cause confirmation. Result hashes provide internal
 tamper-evident consistency, not a digital signature or external source-authenticity proof.
+
+### Snapshot observation window metadata
+
+Snapshot input schema `traceroot.golden-case-evaluation-input.v2` records
+`capture_started_at`, `capture_completed_at` and
+`consistency_model=SEQUENTIAL_READS_NOT_GLOBAL_REPEATABLE_READ`. The start time is taken
+immediately before the contributing reads; the completion time is recorded after derivation.
+The detail workspace displays this interval and consistency model.
+
+This makes the observed time window explicit but does not create a database-wide MVCC
+snapshot. Contributing services still perform sequential reads; a future cross-service
+consistent-read boundary or source revision-token protocol is required before describing the
+capture as a globally atomic point-in-time.
