@@ -164,6 +164,7 @@ historical incidents, not ground truth, and not evidence that either case is sol
 - [x] Commit snapshot rows and Investigation hash-chain events atomically; reject snapshot UPDATE/DELETE.
 - [x] Add bounded snapshot list/detail endpoints with integrity re-verification.
 - [x] Add a human-facing snapshot history/detail workspace and metadata comparison against the latest capture, including assessment and evidence fingerprint changes.
+- [x] Record and display snapshot capture start/end timestamps and an explicit sequential-read consistency label.
 - [x] Add controlled, version-pinned re-evaluation against the exact historical Manifest and Report captured in a selected snapshot; persist append-only result history and Investigation events.
 - [x] Reject tampered/mismatched source snapshots and unavailable historical evaluator versions without silently substituting a newer evaluator.
 - [ ] Provide a cross-service consistent read boundary or explicit source revision tokens before describing snapshots as a globally atomic point-in-time.
