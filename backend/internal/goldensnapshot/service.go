@@ -126,7 +126,7 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (Snapshot, erro
 
 	identity, identityErr := s.EvaluatorIdentity()
 	if identityErr != nil { return Snapshot{}, identityErr }
-	if input.EvaluatorVersion != identity.Contract.EvaluatorVersion { return Snapshot{}, ErrEvaluatorUnavailable }
+	if input.EvaluatorVersion != identity.Contract.EvaluatorVersion { return Snapshot{}, ErrInvalidInput }
 	input.EvaluatorContractSHA256 = identity.Contract.SHA256
 	input.EvaluatorImplementationRevision = identity.Contract.ImplementationRevision
 	input.EvaluatorManifestCatalogSHA256 = identity.Contract.ManifestCatalogSHA256
