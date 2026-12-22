@@ -445,3 +445,11 @@ repeatable-read transaction. The stored input is an exact record of what the req
 but it does not claim a globally atomic database point-in-time. The evaluation preview remains
 conservative: missing provenance/coverage stays UNKNOWN and READY_FOR_HUMAN_REVIEW is not a
 root-cause verdict.
+
+### Snapshot comparison UI
+
+The Investigation workspace includes a snapshot history comparison action. It loads two
+snapshot detail records using the existing project-scoped detail endpoint and compares
+evaluation status, input hash, manifest/evaluator versions, assessment revision references
+and evidence fingerprints. The UI is read-only and does not re-run historical evaluations
+or infer causality from differences.
