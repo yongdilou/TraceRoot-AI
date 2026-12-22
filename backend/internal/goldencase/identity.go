@@ -22,7 +22,35 @@ const (
 	EvaluationSchemaVersion = "traceroot.golden-case-evaluation.v1"
 )
 
-var fullRevisionPattern = regexp.MustCompile(`^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$`)
+var fullRevisionPattern = regexp.MustCompile(`^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})package goldencase
+
+import (
+	"crypto/sha256"
+	"debug"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"regexp"
+	"runtime"
+	"strings"
+)
+
+const (
+	EvaluatorVersion = "traceroot.golden-case-evaluator.v1"
+
+	// Bump this revision whenever evaluator behavior changes without a schema
+	// or manifest change. It is part of the evaluator contract fingerprint.
+	EvaluatorImplementationRevision = "1"
+
+	EvaluatorContractSchemaVersion = "traceroot.golden-case-evaluator-contract.v1"
+	EvaluationSchemaVersion = "traceroot.golden-case-evaluation.v1"
+)
+
+)
+
+func IsFullRevision(value string) bool {
+	return fullRevisionPattern.MatchString(strings.TrimSpace(value))
+}
 
 type EvaluatorContract struct {
 	SHA256                    string          `json:"sha256"`
