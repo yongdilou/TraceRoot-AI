@@ -232,11 +232,17 @@ metadata, not signatures or external source attestations.
 ### Snapshot capture window and consistency label
 
 The immutable input schema is now versioned as
-`traceroot.golden-case-evaluation-input.v2` and records capture start/end timestamps plus
-the explicit consistency label `SEQUENTIAL_READS_NOT_GLOBAL_REPEATABLE_READ`. The start
-timestamp is recorded immediately before the contributing reads; the end timestamp is
-recorded after derivation. The review panel displays this observation window.
+`traceroot.golden-case-evaluation-input.v3`. It records the overall capture window,
+the verification-pass window, both SHA-256 read-set fingerprints, and the explicit status
+`READ_SET_MATCHED_TWO_PASSES`. Snapshot creation performs two complete read-only
+derivations of the Investigation, Manifest, Report, current assessment revisions,
+related Claims, conflicts and warnings. If the canonical read-set fingerprints differ,
+the API returns HTTP 409 and does not persist a snapshot. The review panel displays both
+pass windows and both fingerprints.
 
-This makes the non-atomic observation interval auditable. It does not solve cross-service
-consistency: the contributing service reads are still sequential and may observe different
-database revisions.
+The consistency model is labelled
+`DOUBLE_COLLECT_EQUAL_READ_SET_NOT_GLOBAL_REPEATABLE_READ`. A matching second read
+detects source changes that are visible between the two collected read sets, but it is not
+a transaction, does not prove a globally atomic point-in-time, and cannot exclude a change
+that occurs and is reverted between observations. Earlier v2 snapshots remain eligible for
+historical re-evaluation under their explicitly weaker sequential-read contract.
