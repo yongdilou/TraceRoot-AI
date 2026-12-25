@@ -234,10 +234,7 @@ func skipJSTypeArguments(content string, start int) (int, bool) {
 }
 
 func readJSString(content string, start int) (string, int, bool) {
-	for start < len(content) && (content[start] == ' ' || content[start] == '\t' ||
-		content[start] == '\r' || content[start] == '\n') {
-		start++
-	}
+	start = skipJSWhitespaceAndComments(content, start)
 	if start >= len(content) {
 		return "", start, false
 	}
