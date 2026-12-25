@@ -584,7 +584,18 @@ func resolveAPIRouteMatches(result *Result) {
 		matches := routesByKey[key]
 		switch len(matches) {
 		case 0:
-			// The absence of a match is retained as an API call, not guessed.
+			// Keep the unmatched endpoint visible as an explicit unresolved relation.
+			result.Edges = append(result.Edges, Edge{
+				SourceKey: apiCall.SourceKey,
+				RelationType: "MATCHES_ROUTE",
+				TargetRef: apiCall.TargetRef,
+				Resolution: "UNRESOLVED",
+				LineNumber: apiCall.LineNumber,
+				Metadata: map[string]any{
+					"match_basis": "http_method_and_normalized_path",
+					"candidate_route_count": 0,
+				},
+			})
 		case 1:
 			route := matches[0]
 			result.Edges = append(result.Edges, Edge{
