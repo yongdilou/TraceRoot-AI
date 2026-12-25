@@ -22,7 +22,13 @@ func extractFrontendAPICalls(filePath, content string, lineOffset int) []pending
 	_, edges := extractFrontendAPICallSymbols(
 		filePath, content, "TS", lineOffset, "file:"+filePath,
 	)
-	return edges
+	apiEdges := make([]pendingEdge, 0, len(edges)/2)
+	for _, item := range edges {
+		if item.edge.RelationType == "CALLS_API" {
+			apiEdges = append(apiEdges, item)
+		}
+	}
+	return apiEdges
 }
 
 // extractFrontendAPICallSymbols creates a source-anchored symbol for each literal API
