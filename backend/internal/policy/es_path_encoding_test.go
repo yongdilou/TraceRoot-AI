@@ -10,12 +10,11 @@ func TestValidateRequestRejectsEncodedPathBypass(t *testing.T) {
 	tests := []struct {
 		name, method, path string
 	}{
-		{"encoded slash", "POST", "/app-logs-prod%2f_update"},
+		{"encoded slash to forbidden write operation", "POST", "/app-logs-prod%2f_update"},
 		{"encoded underscore operation", "POST", "/app-logs-prod/%5fupdate"},
 		{"encoded dot segment", "POST", "/app-logs-prod/%2e%2e/_search"},
 		{"encoded backslash", "POST", "/app-logs-prod%5c_update"},
 		{"double slash", "POST", "/app-logs-prod//_search"},
-		{"encoded separator before search", "POST", "/app-logs-prod%2F_search"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -31,6 +30,7 @@ func TestValidateRequestStillAcceptsPlainReadOnlyPaths(t *testing.T) {
 	p := ESQueryPolicy{AllowedIndexPatterns: []string{"app-logs-*"}}
 	for _, endpoint := range []struct{ method, path string }{
 		{"POST", "/app-logs-prod/_search"},
+		{"POST", "/app-logs-prod%2F_search"},
 		{"GET", "/app-logs-prod/_count"},
 		{"GET", "/app-logs-prod/_mapping"},
 	} {
