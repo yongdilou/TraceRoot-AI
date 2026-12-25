@@ -80,3 +80,30 @@ func TestNewClientRequiresAnExplicitIndexAllowlist(t *testing.T) {
 		t.Fatal("empty index allowlist must fail closed")
 	}
 }
+
+func TestSearchRejectsEncodedIndexPathThatTargetsWriteOperationBeforeNetwork(t *testing.T) {
+	requests := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"took":0,"timed_out":false,"hits":{"total":{"value":0},"hits":[]}}`))
+	}))
+	defer server.Close()
+
+	client, err := NewClient(Config{
+		BaseURL: server.URL,
+		AllowedIndexPatterns: []string{"app-logs-*"},
+		Timeout: time.Second,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = client.Search(context.Background(), "app-logs-prod/_update", []byte(`{"query":{"match_all":{}}}`))
+	if err == nil {
+		t.Fatal("expected encoded index path targeting a write operation to be rejected")
+	}
+	if requests != 0 {
+		t.Fatalf("write-like path reached Elasticsearch: received %d requests", requests)
+	}
+}
