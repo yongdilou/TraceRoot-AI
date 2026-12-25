@@ -250,7 +250,7 @@ func routeComponentReference(value []frontendToken, imports map[string]string) (
 			if spec, ok := frontendString(value[i+2]); ok {
 				return spec, "", true, true
 			}
-			return "", "", true, false
+			return "", "dynamic import expression", true, false
 		}
 	}
 	if len(value) == 1 && value[0].kind == 'i' {
