@@ -24,8 +24,17 @@ func (p ESQueryPolicy) ValidateRequest(method, requestPath string) error {
 	if err != nil || u.RawQuery != "" || u.Fragment != "" {
 		return fmt.Errorf("%w: invalid path", ErrForbidden)
 	}
-	clean := path.Clean(u.Path)
-	if clean != u.Path || strings.Contains(clean, "..") {
+	// Decode the path before applying policy so percent-encoded separators,
+	// dot segments and operation names cannot bypass the allowlist.
+	decodedPath, err := url.PathUnescape(u.EscapedPath())
+	if err != nil || decodedPath == "" || strings.ContainsAny(decodedPath, "\\\x00\n\r") {
+		return fmt.Errorf("%w: invalid escaped path", ErrForbidden)
+	}
+	if strings.Contains(decodedPath, "//") {
+		return fmt.Errorf("%w: empty path segments are forbidden", ErrForbidden)
+	}
+	clean := path.Clean(decodedPath)
+	if clean != decodedPath || strings.Contains(clean, "..") {
 		return fmt.Errorf("%w: path traversal is forbidden", ErrForbidden)
 	}
 	parts := strings.Split(strings.Trim(clean, "/"), "/")
