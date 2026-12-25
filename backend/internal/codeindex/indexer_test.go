@@ -244,10 +244,18 @@ func TestAnalyzeDoesNotMatchRoutesWithDynamicGinGroupPrefix(t *testing.T) {
 			"func Register(r Router, prefix string) { api := r.Group(prefix); api.GET(\"/orders\", GetOrder) }\n")},
 	}
 	result := Analyze(files)
+	unresolved := false
 	for _, edge := range result.Edges {
-		if edge.RelationType == "MATCHES_ROUTE" {
-			t.Fatalf("dynamic group prefix must not produce a route match: %#v", edge)
+		if edge.RelationType != "MATCHES_ROUTE" {
+			continue
 		}
+		if edge.Resolution != "UNRESOLVED" || edge.TargetKey != "" {
+			t.Fatalf("dynamic group prefix must never be treated as a resolved route: %#v", edge)
+		}
+		unresolved = true
+	}
+	if !unresolved {
+		t.Fatal("dynamic group prefix should leave the API-to-route relation explicitly unresolved")
 	}
 }
 
@@ -263,10 +271,18 @@ func TestAnalyzeDoesNotAssumeUnknownRouteGroupIsRootEngine(t *testing.T) {
 			"func Register(group RouterGroup) { group.GET(\"/orders\", GetOrder) }\n")},
 	}
 	result := Analyze(files)
+	unresolved := false
 	for _, edge := range result.Edges {
-		if edge.RelationType == "MATCHES_ROUTE" {
-			t.Fatalf("an externally supplied route group must not be treated as a root engine: %#v", edge)
+		if edge.RelationType != "MATCHES_ROUTE" {
+			continue
 		}
+		if edge.Resolution != "UNRESOLVED" || edge.TargetKey != "" {
+			t.Fatalf("an externally supplied route group must never be treated as a root engine: %#v", edge)
+		}
+		unresolved = true
+	}
+	if !unresolved {
+		t.Fatal("unknown route receiver should leave the API-to-route relation explicitly unresolved")
 	}
 }
 
