@@ -140,7 +140,7 @@ func frontendObjectProperties(tokens []frontendToken, open, close int) map[strin
 	return properties
 }
 
-func parseFrontendImports(tokens []frontendToken) map[string]string {
+func parseFrontendImports(tokens []frontendToken, content string) map[string]string {
 	imports := make(map[string]string)
 	for i := 0; i < len(tokens); i++ {
 		if tokens[i].text != "import" || i+1 >= len(tokens) || tokens[i+1].text == "(" {
@@ -160,7 +160,7 @@ func parseFrontendImports(tokens []frontendToken) map[string]string {
 				j = len(tokens)
 			}
 			if from >= 0 { break }
-			if j > i+1 && braceDepth == 0 && strings.Contains(tokens[j-1].text, "\n") {
+			if j > i+1 && braceDepth == 0 && tokens[j].text != "from" && strings.Contains(content[tokens[j-1].end:tokens[j].start], "\n") {
 				break
 			}
 		}
@@ -234,6 +234,7 @@ func routeArrayOpeners(tokens []frontendToken) []int {
 }
 
 type parsedFrontendRoute struct {
+	ordinal   int
 	path      string
 	pathKnown bool
 	name      string
@@ -295,7 +296,8 @@ func parseFrontendRouteObjects(content, filePath string, tokens []frontendToken,
 		if prop, ok := properties["component"]; ok {
 			current.module, current.component, current.lazy, _ = routeComponentReference(prop.value, imports)
 		}
-		*ordinal++
+		*ordinal = *ordinal + 1
+		current.ordinal = *ordinal
 		routes = append(routes, current)
 
 		if children, ok := properties["children"]; ok && len(children.value) > 0 && children.value[0].text == "[" {
@@ -323,7 +325,7 @@ func firstFrontendToken(tokens []frontendToken) frontendToken {
 func extractFrontendRoutes(filePath, content string, lineOffset int) ([]Symbol, []pendingEdge) {
 	tokens := lexFrontend(content)
 	if len(tokens)==0 { return nil,nil }
-	imports := parseFrontendImports(tokens)
+	imports := parseFrontendImports(tokens, content)
 	var symbols []Symbol
 	var edges []pendingEdge
 	ordinal := 0
@@ -338,7 +340,7 @@ func extractFrontendRoutes(filePath, content string, lineOffset int) ([]Symbol, 
 			name := route.name
 			if name == "" { name = route.path }
 			if name == "" { name = "dynamic@" + strconv.Itoa(route.line) }
-			key := "frontend:" + filePath + ":FRONTEND_ROUTE:" + strconv.Itoa(route.line) + ":" + strconv.Itoa(ordinal)
+			key := "frontend:" + filePath + ":FRONTEND_ROUTE:" + strconv.Itoa(route.line) + ":" + strconv.Itoa(route.ordinal)
 			symbols = append(symbols,Symbol{
 				Key:key,FilePath:filePath,Kind:"FRONTEND_ROUTE",Name:name,
 				QualifiedName:filePath+"#"+name,Language:"VUE",LineStart:route.line,LineEnd:route.endLine,
