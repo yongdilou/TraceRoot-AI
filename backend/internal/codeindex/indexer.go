@@ -302,7 +302,8 @@ func analyzeScript(source SourceFile, language string) ([]Symbol, []pendingEdge,
 		if !ok {
 			return symbols, nil, "no script block found; component shell indexed only"
 		}
-		inner, edges, warning := analyzeTSLike(source.Path, script, language, lineOffset)
+		componentKey := "vue:" + source.Path + ":COMPONENT:" + componentName
+		inner, edges, warning := analyzeTSLike(source.Path, script, language, lineOffset, componentKey)
 		return append(symbols, inner...), edges, warning
 	}
 	return analyzeTSLike(source.Path, content, language, 0)
@@ -328,7 +329,7 @@ func extractVueScript(content string) (string, int, bool) {
 	return content[bodyStart:bodyEnd], lineOffset, true
 }
 
-func analyzeTSLike(filePath, content, language string, lineOffset int) ([]Symbol, []pendingEdge, string) {
+func analyzeTSLike(filePath, content, language string, lineOffset int, ownerKeys ...string) ([]Symbol, []pendingEdge, string) {
 	symbols := make([]Symbol, 0)
 	edges := make([]pendingEdge, 0)
 	fileKey := "file:" + filePath
@@ -376,7 +377,13 @@ func analyzeTSLike(filePath, content, language string, lineOffset int) ([]Symbol
 			Resolution: "UNRESOLVED", LineNumber: lineAt(content, match[0]) + lineOffset,
 		}})
 	}
-	edges = append(edges, extractFrontendAPICalls(filePath, content, lineOffset)...)
+	apiOwnerKey := fileKey
+	if len(ownerKeys) > 0 && ownerKeys[0] != "" {
+		apiOwnerKey = ownerKeys[0]
+	}
+	apiSymbols, apiEdges := extractFrontendAPICallSymbols(filePath, content, language, lineOffset, apiOwnerKey)
+	symbols = append(symbols, apiSymbols...)
+	edges = append(edges, apiEdges...)
 
 	routeSymbols, routeEdges := extractFrontendRoutes(filePath, content, language, lineOffset)
 	symbols = append(symbols, routeSymbols...)

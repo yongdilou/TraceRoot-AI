@@ -19,8 +19,24 @@ var (
 // code. Comments and quoted strings are skipped so examples and documentation do not
 // become false API edges. URL arguments must still be statically readable literals.
 func extractFrontendAPICalls(filePath, content string, lineOffset int) []pendingEdge {
-	fileKey := "file:" + filePath
+	_, edges := extractFrontendAPICallSymbols(
+		filePath, content, "TS", lineOffset, "file:"+filePath,
+	)
+	apiEdges := make([]pendingEdge, 0, len(edges)/2)
+	for _, item := range edges {
+		if item.edge.RelationType == "CALLS_API" {
+			apiEdges = append(apiEdges, item)
+		}
+	}
+	return apiEdges
+}
+
+// extractFrontendAPICallSymbols creates a source-anchored symbol for each literal API
+// call. The owner is a FILE for standalone TS/JS modules and a COMPONENT for Vue SFCs.
+func extractFrontendAPICallSymbols(filePath, content, language string, lineOffset int, ownerKey string) ([]Symbol, []pendingEdge) {
+	symbols := make([]Symbol, 0)
 	edges := make([]pendingEdge, 0)
+	ordinal := 0
 
 	appendCall := func(method, rawURL string, offset int) {
 		method = strings.ToUpper(strings.TrimSpace(method))
@@ -32,18 +48,54 @@ func extractFrontendAPICalls(filePath, content string, lineOffset int) []pending
 		if !strings.HasPrefix(endpoint, "/") {
 			return
 		}
-		edges = append(edges, pendingEdge{edge: Edge{
-			SourceKey: fileKey,
-			RelationType: "CALLS_API",
-			TargetRef: method + " " + endpoint,
-			Resolution: "UNRESOLVED",
-			LineNumber: lineAt(content, offset) + lineOffset,
+		line := lineAt(content, offset) + lineOffset
+		ordinal++
+		callKey := "frontend:" + filePath + ":API_CALL:" + strconv.Itoa(offset) + ":" + strconv.Itoa(ordinal)
+		signature := method + " " + endpoint
+		symbols = append(symbols, Symbol{
+			Key: callKey,
+			FilePath: filePath,
+			Kind: "API_CALL",
+			Name: signature,
+			QualifiedName: filePath + "#" + signature + "#" + strconv.Itoa(line) + ":" + strconv.Itoa(offset),
+			Language: language,
+			LineStart: line,
+			LineEnd: line,
+			Signature: signature,
 			Metadata: map[string]any{
 				"http_method": method,
 				"path_template": endpoint,
+				"call_offset": offset,
 				"extraction": "literal_fetch_or_named_client",
 			},
-		}})
+		})
+		edges = append(edges,
+			pendingEdge{edge: Edge{
+				SourceKey: ownerKey,
+				TargetKey: callKey,
+				RelationType: "DECLARES_API_CALL",
+				TargetRef: signature,
+				Resolution: "RESOLVED",
+				LineNumber: line,
+				Metadata: map[string]any{
+					"call_symbol": callKey,
+					"http_method": method,
+					"path_template": endpoint,
+				},
+			}},
+			pendingEdge{edge: Edge{
+				SourceKey: callKey,
+				RelationType: "CALLS_API",
+				TargetRef: signature,
+				Resolution: "UNRESOLVED",
+				LineNumber: line,
+				Metadata: map[string]any{
+					"http_method": method,
+					"path_template": endpoint,
+					"extraction": "literal_fetch_or_named_client",
+				},
+			}},
+		)
 	}
 
 	for i := 0; i < len(content); {
@@ -80,7 +132,7 @@ func extractFrontendAPICalls(filePath, content string, lineOffset int) []pending
 			i++
 		}
 	}
-	return edges
+	return symbols, edges
 }
 
 func frontendAPICallAt(content string, identStart, identEnd int) (string, int, bool) {
@@ -538,7 +590,18 @@ func resolveAPIRouteMatches(result *Result) {
 		matches := routesByKey[key]
 		switch len(matches) {
 		case 0:
-			// The absence of a match is retained as an API call, not guessed.
+			// Keep the unmatched endpoint visible as an explicit unresolved relation.
+			result.Edges = append(result.Edges, Edge{
+				SourceKey: apiCall.SourceKey,
+				RelationType: "MATCHES_ROUTE",
+				TargetRef: apiCall.TargetRef,
+				Resolution: "UNRESOLVED",
+				LineNumber: apiCall.LineNumber,
+				Metadata: map[string]any{
+					"match_basis": "http_method_and_normalized_path",
+					"candidate_route_count": 0,
+				},
+			})
 		case 1:
 			route := matches[0]
 			result.Edges = append(result.Edges, Edge{

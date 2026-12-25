@@ -65,7 +65,7 @@ func TestFindEdgesAllowsOnlyKnownRelationsAndResolutions(t *testing.T){
 	if _,err:=service.FindEdges(context.Background(),repoID,commitID,"executes_sql","",25,0);err!=nil{
 		t.Fatalf("expected EXECUTES_SQL relation to be queryable, got %v",err)
 	}
-	for _, relation := range []string{"declares_proto_rpc","rpc_request","rpc_response","imports_proto","declares_grpc_client_rpc","declares_grpc_server_rpc","routes_to_component"} {
+	for _, relation := range []string{"declares_proto_rpc","rpc_request","rpc_response","imports_proto","declares_grpc_client_rpc","declares_grpc_server_rpc","routes_to_component","declares_api_call"} {
 		if _, err := service.FindEdges(context.Background(),repoID,commitID,relation,"",25,0); err != nil {
 			t.Fatalf("expected %s relation to be queryable, got %v", relation, err)
 		}
