@@ -100,6 +100,7 @@ func Analyze(files []SourceFile) Result {
 	resolveProtoEdges(&result)
 	linkGRPCInterfaces(files, &result)
 	resolveAPIRouteMatches(&result)
+	resolveFrontendRouteComponents(&result, files)
 	return result
 }
 
@@ -376,6 +377,10 @@ func analyzeTSLike(filePath, content, language string, lineOffset int) ([]Symbol
 		}})
 	}
 	edges = append(edges, extractFrontendAPICalls(filePath, content, lineOffset)...)
+
+	routeSymbols, routeEdges := extractFrontendRoutes(filePath, content, language, lineOffset)
+	symbols = append(symbols, routeSymbols...)
+	edges = append(edges, routeEdges...)
 	if language == "VUE" && len(symbols) == 0 {
 		return symbols, edges, "script block found but no supported declarations were recognized"
 	}
