@@ -159,6 +159,7 @@ func parseFrontendImports(tokens []frontendToken, content string) map[string]str
 			case ";":
 				j = len(tokens)
 			}
+			if j >= len(tokens) { break }
 			if from >= 0 { break }
 			if j > i+1 && braceDepth == 0 && tokens[j].text != "from" && strings.Contains(content[tokens[j-1].end:tokens[j].start], "\n") {
 				break
@@ -217,9 +218,6 @@ func routeArrayOpeners(tokens []frontendToken) []int {
 		name := strings.ToLower(tokens[i+1].text)
 		if !strings.HasSuffix(name, "routes") && !strings.HasSuffix(name, "routerecords") {
 			continue
-		}
-		for j := i+2; j < len(tokens) && j < i+80 && tokens[j].text != ";" && tokens[j].text != "="; j++ {
-			// Type annotations are tolerated; the initializer is located below.
 		}
 		eq := -1
 		for j := i+2; j < len(tokens) && j < i+100; j++ {
