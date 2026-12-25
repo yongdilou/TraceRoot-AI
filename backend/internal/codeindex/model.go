@@ -1,6 +1,6 @@
 package codeindex
 
-const ParserVersion = "go-ast-go-types-v5+sql-operation-analysis-v1+protobuf-grpc-contract-v1"
+const ParserVersion = "go-ast-go-types-v5+sql-operation-analysis-v1+protobuf-grpc-contract-v1+frontend-api-lexical-scan-v2"
 
 type SourceFile struct {
 	Path          string

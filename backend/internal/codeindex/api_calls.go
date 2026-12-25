@@ -10,16 +10,14 @@ import (
 )
 
 var (
-	fetchCallPattern     = regexp.MustCompile("\\bfetch\\s*\\(")
-	requestCallPattern   = regexp.MustCompile("(?i)\\b(?:request|apiRequest)\\s*(?:<[^()\\n]*>)?\\s*\\(")
-	apiClientCallPattern = regexp.MustCompile("(?i)\\b(?:axios|api|http|client|apiClient)\\s*\\.\\s*(get|post|put|patch|delete)\\s*\\(")
 	fetchMethodPattern   = regexp.MustCompile("(?i)\\bmethod\\s*:\\s*['\"]\\s*(GET|POST|PUT|PATCH|DELETE)\\s*['\"]")
 	templateExpression   = regexp.MustCompile("\\x24\\{[^}]*\\}")
 	bracedRouteParameter = regexp.MustCompile("^\\{[^{}]+\\}$")
 )
 
-// extractFrontendAPICalls records calls whose URL is a literal string or template
-// literal. URL variables and arbitrary request wrappers are intentionally omitted.
+// extractFrontendAPICalls records only call expressions found in JavaScript/TypeScript
+// code. Comments and quoted strings are skipped so examples and documentation do not
+// become false API edges. URL arguments must still be statically readable literals.
 func extractFrontendAPICalls(filePath, content string, lineOffset int) []pendingEdge {
 	fileKey := "file:" + filePath
 	edges := make([]pendingEdge, 0)
@@ -48,57 +46,195 @@ func extractFrontendAPICalls(filePath, content string, lineOffset int) []pending
 		}})
 	}
 
-	for _, match := range fetchCallPattern.FindAllStringIndex(content, -1) {
-		openParen := match[1] - 1
-		rawURL, urlEnd, ok := readJSString(content, match[1])
-		if !ok {
+	for i := 0; i < len(content); {
+		switch {
+		case strings.HasPrefix(content[i:], "//"):
+			i = skipJSLineComment(content, i)
 			continue
-		}
-		method := "GET"
-		callEnd := findJSCallEnd(content, openParen)
-		if callEnd > urlEnd {
+		case strings.HasPrefix(content[i:], "/*"):
+			i = skipJSBlockComment(content, i)
+			continue
+		case content[i] == '\'' || content[i] == '"' || content[i] == 96:
+			i = skipJSQuoted(content, i)
+			continue
+		case isJSIdentifierStart(content[i]):
+			start := i
+			i = skipJSIdentifier(content, i)
+			method, openParen, ok := frontendAPICallAt(content, start, i)
+			if !ok {
+				continue
+			}
+			rawURL, urlEnd, ok := readJSString(content, openParen+1)
+			if !ok {
+				continue
+			}
+			callEnd := findJSCallEnd(content, openParen)
+			if callEnd < 0 {
+				continue
+			}
 			if option := fetchMethodPattern.FindStringSubmatch(content[urlEnd:callEnd]); len(option) > 1 {
 				method = strings.ToUpper(option[1])
 			}
+			appendCall(method, rawURL, start)
+		default:
+			i++
 		}
-		appendCall(method, rawURL, match[0])
-	}
-
-	for _, match := range requestCallPattern.FindAllStringIndex(content, -1) {
-		openParen := match[1] - 1
-		rawURL, urlEnd, ok := readJSString(content, match[1])
-		if !ok {
-			continue
-		}
-		method := "GET"
-		callEnd := findJSCallEnd(content, openParen)
-		if callEnd > urlEnd {
-			if option := fetchMethodPattern.FindStringSubmatch(content[urlEnd:callEnd]); len(option) > 1 {
-				method = strings.ToUpper(option[1])
-			}
-		}
-		appendCall(method, rawURL, match[0])
-	}
-
-	for _, match := range apiClientCallPattern.FindAllStringSubmatchIndex(content, -1) {
-		if len(match) < 4 {
-			continue
-		}
-		method := strings.ToUpper(content[match[2]:match[3]])
-		rawURL, _, ok := readJSString(content, match[1])
-		if !ok {
-			continue
-		}
-		appendCall(method, rawURL, match[0])
 	}
 	return edges
 }
 
-func readJSString(content string, start int) (string, int, bool) {
-	for start < len(content) && (content[start] == ' ' || content[start] == '\t' ||
-		content[start] == '\r' || content[start] == '\n') {
-		start++
+func frontendAPICallAt(content string, identStart, identEnd int) (string, int, bool) {
+	name := content[identStart:identEnd]
+	cursor := skipJSWhitespaceAndComments(content, identEnd)
+
+	switch {
+	case strings.EqualFold(name, "fetch"):
+		if cursor < len(content) && content[cursor] == '(' {
+			return "GET", cursor, true
+		}
+		return "", 0, false
+	case strings.EqualFold(name, "request") || strings.EqualFold(name, "apiRequest"):
+		if cursor < len(content) && content[cursor] == '<' {
+			next, ok := skipJSTypeArguments(content, cursor)
+			if !ok {
+				return "", 0, false
+			}
+			cursor = skipJSWhitespaceAndComments(content, next)
+		}
+		if cursor < len(content) && content[cursor] == '(' {
+			return "GET", cursor, true
+		}
+		return "", 0, false
+	case strings.EqualFold(name, "axios") || strings.EqualFold(name, "api") ||
+		strings.EqualFold(name, "http") || strings.EqualFold(name, "client") ||
+		strings.EqualFold(name, "apiClient"):
+		if cursor >= len(content) || content[cursor] != '.' {
+			return "", 0, false
+		}
+		cursor = skipJSWhitespaceAndComments(content, cursor+1)
+		methodStart := cursor
+		if cursor >= len(content) || !isJSIdentifierStart(content[cursor]) {
+			return "", 0, false
+		}
+		cursor = skipJSIdentifier(content, cursor)
+		method := strings.ToUpper(content[methodStart:cursor])
+		if method != "GET" && method != "POST" && method != "PUT" &&
+			method != "PATCH" && method != "DELETE" {
+			return "", 0, false
+		}
+		cursor = skipJSWhitespaceAndComments(content, cursor)
+		if cursor < len(content) && content[cursor] == '(' {
+			return method, cursor, true
+		}
 	}
+	return "", 0, false
+}
+
+func isJSIdentifierStart(value byte) bool {
+	return value == '_' || value == '$' ||
+		(value >= 'a' && value <= 'z') || (value >= 'A' && value <= 'Z')
+}
+
+func isJSIdentifierPart(value byte) bool {
+	return isJSIdentifierStart(value) || (value >= '0' && value <= '9')
+}
+
+func skipJSIdentifier(content string, start int) int {
+	i := start
+	for i < len(content) && isJSIdentifierPart(content[i]) {
+		i++
+	}
+	return i
+}
+
+func skipJSWhitespaceAndComments(content string, start int) int {
+	i := start
+	for i < len(content) {
+		switch {
+		case content[i] == ' ' || content[i] == '\t' || content[i] == '\r' || content[i] == '\n':
+			i++
+		case strings.HasPrefix(content[i:], "//"):
+			i = skipJSLineComment(content, i)
+		case strings.HasPrefix(content[i:], "/*"):
+			i = skipJSBlockComment(content, i)
+		default:
+			return i
+		}
+	}
+	return i
+}
+
+func skipJSLineComment(content string, start int) int {
+	i := start + 2
+	for i < len(content) && content[i] != '\n' {
+		i++
+	}
+	return i
+}
+
+func skipJSBlockComment(content string, start int) int {
+	i := start + 2
+	for i+1 < len(content) {
+		if content[i] == '*' && content[i+1] == '/' {
+			return i + 2
+		}
+		i++
+	}
+	return len(content)
+}
+
+func skipJSQuoted(content string, start int) int {
+	if start >= len(content) {
+		return len(content)
+	}
+	quote := content[start]
+	for i := start + 1; i < len(content); i++ {
+		if content[i] == '\\' {
+			i++
+			continue
+		}
+		if content[i] == quote {
+			return i + 1
+		}
+	}
+	return len(content)
+}
+
+// skipJSTypeArguments accepts a balanced, lexical type-argument section. Complex or
+// malformed generic syntax is intentionally left unresolved rather than guessed.
+func skipJSTypeArguments(content string, start int) (int, bool) {
+	if start >= len(content) || content[start] != '<' {
+		return start, false
+	}
+	depth := 0
+	for i := start; i < len(content); {
+		switch {
+		case strings.HasPrefix(content[i:], "//"):
+			i = skipJSLineComment(content, i)
+		case strings.HasPrefix(content[i:], "/*"):
+			i = skipJSBlockComment(content, i)
+		case content[i] == '\'' || content[i] == '"' || content[i] == 96:
+			i = skipJSQuoted(content, i)
+		case content[i] == '<':
+			depth++
+			i++
+		case content[i] == '>':
+			depth--
+			i++
+			if depth == 0 {
+				return i, true
+			}
+		case content[i] == '(' || content[i] == ';':
+			return start, false
+		default:
+			i++
+		}
+	}
+	return start, false
+}
+
+func readJSString(content string, start int) (string, int, bool) {
+	start = skipJSWhitespaceAndComments(content, start)
 	if start >= len(content) {
 		return "", start, false
 	}
