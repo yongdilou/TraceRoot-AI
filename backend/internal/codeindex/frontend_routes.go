@@ -322,7 +322,7 @@ func firstFrontendToken(tokens []frontendToken) frontendToken {
 	return tokens[0]
 }
 
-func extractFrontendRoutes(filePath, content string, lineOffset int) ([]Symbol, []pendingEdge) {
+func extractFrontendRoutes(filePath, content, language string, lineOffset int) ([]Symbol, []pendingEdge) {
 	tokens := lexFrontend(content)
 	if len(tokens)==0 { return nil,nil }
 	imports := parseFrontendImports(tokens, content)
@@ -343,7 +343,7 @@ func extractFrontendRoutes(filePath, content string, lineOffset int) ([]Symbol, 
 			key := "frontend:" + filePath + ":FRONTEND_ROUTE:" + strconv.Itoa(route.line) + ":" + strconv.Itoa(route.ordinal)
 			symbols = append(symbols,Symbol{
 				Key:key,FilePath:filePath,Kind:"FRONTEND_ROUTE",Name:name,
-				QualifiedName:filePath+"#"+name,Language:"VUE",LineStart:route.line,LineEnd:route.endLine,
+				QualifiedName:filePath+"#"+name,Language:language,LineStart:route.line,LineEnd:route.endLine,
 				Signature:"route "+route.path,
 				Metadata:map[string]any{"route_path":route.path,"route_path_resolved":route.pathKnown,"route_name":route.name},
 			})
