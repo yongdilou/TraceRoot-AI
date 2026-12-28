@@ -533,15 +533,15 @@ func TestAnalyzeKeepsPostNestedCallbackCallUnconfirmed(t *testing.T) {
 	files := []SourceFile{{
 		Path: "frontend/src/api/orders.ts",
 		Content: []byte(
-			"function fetchOrder() {}\\n" +
-				"export function loadOrders() {\\n" +
-					"  const normalizeOrder = () => {\\n" +
-						"    register(() => {\\n" +
-							"      register(() => fetchOrder())\\n" +
-						"    })\\n" +
-					"    return fetchOrder()\\n" +
-					"  }\\n" +
-				"}\\n",
+			"function fetchOrder() {}\n" +
+				"export function loadOrders() {\n" +
+					"  const normalizeOrder = () => {\n" +
+						"    register(() => {\n" +
+							"      register(() => fetchOrder())\n" +
+						"    })\n" +
+					"    return fetchOrder()\n" +
+					"  }\n" +
+				"}\n",
 		),
 	}}
 	result := Analyze(files)
