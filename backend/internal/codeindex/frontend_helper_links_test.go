@@ -23,7 +23,7 @@ func TestAnalyzeResolvesVueNamedAPIFunctionHelper(t *testing.T) {
 			if e.LineNumber!=3 {t.Fatalf("callsite line must be preserved, got %#v",e)}
 			resolved++
 		case "DECLARES_API_CALL":
-			if e.SourceKey!="file:frontend/src/api/orders.ts" {t.Fatalf("helper module API call should remain file-owned until function-scope parsing is proven: %#v",e)}
+			if e.SourceKey!=functionKey {t.Fatalf("helper API call should be owned by its uniquely parsed function: %#v",e)}
 			apiCalls++
 		case "MATCHES_ROUTE":
 			if e.Resolution=="RESOLVED" {routeMatches++}
