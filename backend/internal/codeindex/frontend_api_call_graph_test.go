@@ -50,7 +50,7 @@ func TestAnalyzeBuildsVueComponentAPICallToGoRouteGraph(t *testing.T) {
 		t.Fatalf("Vue component symbol missing: %#v", symbols[componentKey])
 	}
 
-	var routeLinks, ownershipLinks, apiCalls, routeMatches int
+	var routeLinks, functionLinks, ownershipLinks, apiCalls, routeMatches int
 	callKeys := map[string]bool{}
 	for _, edge := range result.Edges {
 		switch edge.RelationType {
@@ -59,12 +59,21 @@ func TestAnalyzeBuildsVueComponentAPICallToGoRouteGraph(t *testing.T) {
 				t.Fatalf("router must link to the exact Vue component: %#v", edge)
 			}
 			routeLinks++
-		case "DECLARES_API_CALL":
+		case "DECLARES_FUNCTION":
 			if edge.SourceKey != componentKey || edge.TargetKey == "" || edge.Resolution != "RESOLVED" {
-				t.Fatalf("component ownership edge is invalid: %#v", edge)
+				t.Fatalf("component function declaration edge is invalid: %#v", edge)
+			}
+			if symbols[edge.TargetKey].Kind != "FUNCTION" {
+				t.Fatalf("component declaration target must be FUNCTION: %#v", symbols[edge.TargetKey])
+			}
+			functionLinks++
+		case "DECLARES_API_CALL":
+			owner := symbols[edge.SourceKey]
+			if owner.Kind != "FUNCTION" || owner.FilePath != "frontend/src/views/Orders.vue" || edge.TargetKey == "" || edge.Resolution != "RESOLVED" {
+				t.Fatalf("API call must be owned by the recognized Vue function scope: %#v (owner=%#v)", edge, owner)
 			}
 			if symbols[edge.TargetKey].Kind != "API_CALL" {
-				t.Fatalf("component ownership target must be API_CALL: %#v", symbols[edge.TargetKey])
+				t.Fatalf("function ownership target must be API_CALL: %#v", symbols[edge.TargetKey])
 			}
 			callKeys[edge.TargetKey] = true
 			ownershipLinks++
@@ -83,9 +92,9 @@ func TestAnalyzeBuildsVueComponentAPICallToGoRouteGraph(t *testing.T) {
 			routeMatches++
 		}
 	}
-	if routeLinks != 1 || ownershipLinks != 2 || apiCalls != 2 || routeMatches != 2 {
-		t.Fatalf("unexpected frontend-to-backend graph counts: routeLinks=%d ownership=%d calls=%d matches=%d edges=%#v",
-			routeLinks, ownershipLinks, apiCalls, routeMatches, result.Edges)
+	if routeLinks != 1 || functionLinks != 2 || ownershipLinks != 2 || apiCalls != 2 || routeMatches != 2 {
+		t.Fatalf("unexpected frontend-to-backend graph counts: routeLinks=%d functions=%d ownership=%d calls=%d matches=%d edges=%#v",
+			routeLinks, functionLinks, ownershipLinks, apiCalls, routeMatches, result.Edges)
 	}
 	if len(callKeys) != 2 {
 		t.Fatalf("multiple call sites in one component must have unique symbols: %#v", callKeys)

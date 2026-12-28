@@ -3,6 +3,7 @@ package codeindex
 import (
 	"path"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -207,4 +208,231 @@ func frontendCodeOffset(content string, target int) bool {
 		}
 	}
 	return target == len(content)
+}
+
+type frontendFunctionScope struct {
+	key string
+	name string
+	declarationOffset int
+	boundaryOffset int
+	bodyStart int
+	bodyEnd int
+	bodyMode string
+	line int
+}
+
+func resolveFrontendAPICallOwners(filePath, content, language string, lineOffset int, ownerKey string, symbols, apiSymbols []Symbol, apiEdges []pendingEdge) []pendingEdge {
+	scopes := frontendFunctionScopes(filePath, content, language, lineOffset, symbols)
+	if len(scopes) == 0 { return nil }
+	recognizedBoundaries := make(map[int]bool, len(scopes))
+	for _, scope := range scopes { recognizedBoundaries[scope.boundaryOffset] = true }
+
+	functionEdges := make([]pendingEdge, 0, len(scopes))
+	seenFunctionEdges := make(map[string]bool)
+	for _, scope := range scopes {
+		if seenFunctionEdges[scope.key] { continue }
+		seenFunctionEdges[scope.key] = true
+		functionEdges = append(functionEdges, pendingEdge{edge: Edge{
+			SourceKey: ownerKey, TargetKey: scope.key, RelationType: "DECLARES_FUNCTION",
+			TargetRef: scope.name, Resolution: "RESOLVED", LineNumber: scope.line,
+			Metadata: map[string]any{
+				"body_mode": scope.bodyMode,
+				"scope_start_line": lineAt(content, scope.bodyStart)+lineOffset,
+				"scope_end_line": lineAt(content, scope.bodyEnd)+lineOffset,
+				"scope_basis": "named_function_lexical_body",
+			},
+		}})
+	}
+
+	for _, apiSymbol := range apiSymbols {
+		if apiSymbol.Kind != "API_CALL" { continue }
+		offset, ok := apiSymbol.Metadata["call_offset"].(int)
+		if !ok { continue }
+		bestSpan := len(content)+1
+		var best []frontendFunctionScope
+		for _, scope := range scopes {
+			if offset < scope.bodyStart || offset >= scope.bodyEnd { continue }
+			if frontendHasUnmodeledNestedCallable(content, scope.bodyStart, offset, recognizedBoundaries) { continue }
+			span := scope.bodyEnd-scope.bodyStart
+			if span < bestSpan {
+				bestSpan = span
+				best = []frontendFunctionScope{scope}
+			} else if span == bestSpan {
+				best = append(best, scope)
+			}
+		}
+		if len(best) != 1 { continue }
+		for i := range apiEdges {
+			if apiEdges[i].edge.RelationType == "DECLARES_API_CALL" && apiEdges[i].edge.TargetKey == apiSymbol.Key {
+				apiEdges[i].edge.SourceKey = best[0].key
+				apiEdges[i].edge.Metadata = cloneEdgeMetadata(apiEdges[i].edge.Metadata)
+				apiEdges[i].edge.Metadata["owner_scope"] = "FUNCTION"
+				apiEdges[i].edge.Metadata["owner_symbol"] = best[0].key
+				break
+			}
+		}
+	}
+	return functionEdges
+}
+
+func cloneEdgeMetadata(metadata map[string]any) map[string]any {
+	clone := make(map[string]any, len(metadata)+2)
+	for key, value := range metadata { clone[key] = value }
+	return clone
+}
+
+func frontendFunctionScopes(filePath, content, language string, lineOffset int, symbols []Symbol) []frontendFunctionScope {
+	symbolCounts := make(map[string]int)
+	for _, symbol := range symbols {
+		if symbol.Kind == "FUNCTION" && symbol.FilePath == filePath { symbolCounts[symbol.Key]++ }
+	}
+	scopes := make([]frontendFunctionScope, 0)
+	appendScope := func(name string, declarationOffset, boundaryOffset, bodyStart, bodyEnd int, bodyMode string) {
+		if bodyStart < 0 || bodyEnd <= bodyStart || boundaryOffset < 0 { return }
+		line := lineAt(content, declarationOffset)+lineOffset
+		key := strings.ToLower(language)+":"+filePath+":FUNCTION:"+name+":"+strconv.Itoa(line)
+		if symbolCounts[key] != 1 { return }
+		scopes = append(scopes, frontendFunctionScope{
+			key:key, name:name, declarationOffset:declarationOffset, boundaryOffset:boundaryOffset,
+			bodyStart:bodyStart, bodyEnd:bodyEnd, bodyMode:bodyMode, line:line,
+		})
+	}
+
+	for _, match := range tsFunctionPattern.FindAllStringSubmatchIndex(content, -1) {
+		if !frontendCodeOffset(content, match[0]) { continue }
+		name := content[match[2]:match[3]]
+		openParen := match[1]-1
+		if openParen < 0 || openParen >= len(content) || content[openParen] != '(' { continue }
+		closeParen := frontendMatchingDelimiter(content, openParen, '(', ')')
+		if closeParen < 0 { continue }
+		bodyOpen := frontendFunctionBodyOpen(content, closeParen+1)
+		if bodyOpen < 0 { continue }
+		bodyClose := frontendMatchingDelimiter(content, bodyOpen, '{', '}')
+		if bodyClose < 0 { continue }
+		keywordOffset := strings.Index(content[match[0]:match[1]], "function")
+		if keywordOffset < 0 { continue }
+		appendScope(name, match[0], match[0]+keywordOffset, bodyOpen+1, bodyClose, "BLOCK")
+	}
+
+	for _, match := range tsArrowPattern.FindAllStringSubmatchIndex(content, -1) {
+		if !frontendCodeOffset(content, match[0]) { continue }
+		name := content[match[2]:match[3]]
+		relativeArrow := strings.LastIndex(content[match[0]:match[1]], "=>")
+		if relativeArrow < 0 { continue }
+		arrowOffset := match[0]+relativeArrow
+		bodyStart := skipJSWhitespaceAndComments(content, arrowOffset+2)
+		if bodyStart >= len(content) { continue }
+		if content[bodyStart] == '{' {
+			bodyClose := frontendMatchingDelimiter(content, bodyStart, '{', '}')
+			if bodyClose >= 0 { appendScope(name, match[0], arrowOffset, bodyStart+1, bodyClose, "BLOCK") }
+			continue
+		}
+		bodyEnd := frontendArrowExpressionEnd(content, bodyStart)
+		if bodyEnd > bodyStart { appendScope(name, match[0], arrowOffset, bodyStart, bodyEnd, "EXPRESSION") }
+	}
+	return scopes
+}
+
+func frontendMatchingDelimiter(content string, open int, opening, closing byte) int {
+	if open < 0 || open >= len(content) || content[open] != opening { return -1 }
+	depth := 0
+	for i := open; i < len(content); {
+		switch {
+		case strings.HasPrefix(content[i:], "//"): i = skipJSLineComment(content, i)
+		case strings.HasPrefix(content[i:], "/*"): i = skipJSBlockComment(content, i)
+		case content[i] == '\'' || content[i] == '"' || content[i] == 96: i = skipJSQuoted(content, i)
+		case content[i] == opening: depth++; i++
+		case content[i] == closing:
+			depth--
+			if depth == 0 { return i }
+			i++
+		default: i++
+		}
+	}
+	return -1
+}
+
+func frontendFunctionBodyOpen(content string, start int) int {
+	cursor := skipJSWhitespaceAndComments(content, start)
+	if cursor >= len(content) { return -1 }
+	if content[cursor] == '{' { return cursor }
+	if content[cursor] != ':' { return -1 }
+	cursor = skipJSWhitespaceAndComments(content, cursor+1)
+	typeStart := cursor
+	angleDepth, parenDepth, bracketDepth := 0, 0, 0
+	for cursor < len(content) {
+		switch {
+		case strings.HasPrefix(content[cursor:], "//"): cursor = skipJSLineComment(content, cursor)
+		case strings.HasPrefix(content[cursor:], "/*"): cursor = skipJSBlockComment(content, cursor)
+		case content[cursor] == '\'' || content[cursor] == '"' || content[cursor] == 96: cursor = skipJSQuoted(content, cursor)
+		case strings.HasPrefix(content[cursor:], "=>") || content[cursor] == ';': return -1
+		case content[cursor] == '{':
+			if cursor == typeStart || angleDepth > 0 || parenDepth > 0 || bracketDepth > 0 { return -1 }
+			return cursor
+		case content[cursor] == '<': angleDepth++; cursor++
+		case content[cursor] == '>':
+			if angleDepth > 0 { angleDepth-- }
+			cursor++
+		case content[cursor] == '(': parenDepth++; cursor++
+		case content[cursor] == ')':
+			if parenDepth > 0 { parenDepth-- }
+			cursor++
+		case content[cursor] == '[': bracketDepth++; cursor++
+		case content[cursor] == ']':
+			if bracketDepth > 0 { bracketDepth-- }
+			cursor++
+		default: cursor++
+		}
+	}
+	return -1
+}
+
+func frontendArrowExpressionEnd(content string, start int) int {
+	parenDepth, bracketDepth, braceDepth := 0, 0, 0
+	for i := start; i < len(content); {
+		switch {
+		case strings.HasPrefix(content[i:], "//"): i = skipJSLineComment(content, i)
+		case strings.HasPrefix(content[i:], "/*"): i = skipJSBlockComment(content, i)
+		case content[i] == '\'' || content[i] == '"' || content[i] == 96: i = skipJSQuoted(content, i)
+		case content[i] == '(': parenDepth++; i++
+		case content[i] == ')':
+			if parenDepth == 0 && bracketDepth == 0 && braceDepth == 0 { return i }
+			if parenDepth > 0 { parenDepth-- }
+			i++
+		case content[i] == '[': bracketDepth++; i++
+		case content[i] == ']':
+			if bracketDepth == 0 && parenDepth == 0 && braceDepth == 0 { return i }
+			if bracketDepth > 0 { bracketDepth-- }
+			i++
+		case content[i] == '{': braceDepth++; i++
+		case content[i] == '}':
+			if braceDepth == 0 && parenDepth == 0 && bracketDepth == 0 { return i }
+			if braceDepth > 0 { braceDepth-- }
+			i++
+		case (content[i] == ';' || content[i] == ',' || content[i] == '\n' || content[i] == '\r') && parenDepth == 0 && bracketDepth == 0 && braceDepth == 0:
+			return i
+		default: i++
+		}
+	}
+	return len(content)
+}
+
+func frontendHasUnmodeledNestedCallable(content string, start, end int, recognized map[int]bool) bool {
+	if start < 0 || end > len(content) || start > end { return true }
+	for i := start; i < end; {
+		switch {
+		case strings.HasPrefix(content[i:], "//"): i = skipJSLineComment(content, i)
+		case strings.HasPrefix(content[i:], "/*"): i = skipJSBlockComment(content, i)
+		case content[i] == '\'' || content[i] == '"' || content[i] == 96: i = skipJSQuoted(content, i)
+		case strings.HasPrefix(content[i:], "=>"):
+			if !recognized[i] { return true }
+			i += 2
+		case isJSIdentifierStart(content[i]):
+			startIdent := i
+			i = skipJSIdentifier(content, i)
+			if content[startIdent:i] == "function" && !recognized[startIdent] { return true }
+		default: i++
+		}
+	}
+	return false
 }
