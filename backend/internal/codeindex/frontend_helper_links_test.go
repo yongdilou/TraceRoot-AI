@@ -1,0 +1,62 @@
+package codeindex
+
+import "testing"
+
+func TestAnalyzeResolvesVueNamedAPIFunctionHelper(t *testing.T) {
+	files := []SourceFile{
+		{Path:"frontend/src/views/Orders.vue",Content:[]byte("<script setup lang=\"ts\">\nimport { getOrders as loadOrders } from '../api/orders'\nconst refresh = () => loadOrders()\n</script>\n")},
+		{Path:"frontend/src/api/orders.ts",Content:[]byte("import axios from 'axios'\nexport function getOrders() {\n  return axios.get('/api/orders')\n}\n")},
+		{Path:"backend/routes.go",Content:[]byte("package backend\ntype Router struct{}\nfunc (Router) GET(string, func()) {}\nfunc ListOrders() {}\nfunc Register(r Router) { r.GET(\"/api/orders\", ListOrders) }\n")},
+	}
+	result:=Analyze(files)
+	var componentKey,functionKey string
+	for _,s:=range result.Symbols {
+		if s.Kind=="COMPONENT" {componentKey=s.Key}
+		if s.Kind=="FUNCTION"&&s.FilePath=="frontend/src/api/orders.ts"&&s.Name=="getOrders" {functionKey=s.Key}
+	}
+	if componentKey==""||functionKey=="" {t.Fatalf("expected component and exported helper symbols: %#v",result.Symbols)}
+	var resolved,apiCalls,routeMatches int
+	for _,e:=range result.Edges {
+		switch e.RelationType {
+		case "CALLS_FRONTEND_FUNCTION":
+			if e.SourceKey!=componentKey||e.TargetKey!=functionKey||e.Resolution!="RESOLVED" {t.Fatalf("expected exact component-to-helper edge: %#v",e)}
+			if e.LineNumber!=3 {t.Fatalf("callsite line must be preserved, got %#v",e)}
+			resolved++
+		case "DECLARES_API_CALL":
+			if e.SourceKey!="file:frontend/src/api/orders.ts" {t.Fatalf("helper module API call should remain file-owned until function-scope parsing is proven: %#v",e)}
+			apiCalls++
+		case "MATCHES_ROUTE":
+			if e.Resolution=="RESOLVED" {routeMatches++}
+		}
+	}
+	if resolved!=1||apiCalls!=1||routeMatches!=1 {t.Fatalf("unexpected graph counts resolved=%d apiCalls=%d routeMatches=%d edges=%#v",resolved,apiCalls,routeMatches,result.Edges)}
+}
+
+func TestAnalyzeKeepsAmbiguousAndUnsupportedFrontendHelperImportsExplicit(t *testing.T) {
+	files:=[]SourceFile{
+		{Path:"frontend/src/views/Orders.vue",Content:[]byte("<script>\nimport { getOrders } from '../api/orders'\ngetOrders()\n</script>")},
+		{Path:"frontend/src/api/orders.ts",Content:[]byte("export function getOrders() {}")},
+		{Path:"frontend/src/api/orders.js",Content:[]byte("export function getOrders() {}")},
+		{Path:"frontend/src/views/Other.vue",Content:[]byte("<script>\nimport { getOrders } from '@/api/orders'\ngetOrders()\n</script>")},
+	}
+	result:=Analyze(files)
+	var ambiguous,unresolved int
+	for _,e:=range result.Edges {
+		if e.RelationType!="CALLS_FRONTEND_FUNCTION" {continue}
+		switch e.Resolution {
+		case "AMBIGUOUS":
+			if e.TargetKey!="" {t.Fatalf("ambiguous helper must not select a target: %#v",e)}
+			ambiguous++
+		case "UNRESOLVED":
+			if e.TargetKey!="" {t.Fatalf("unsupported alias must not select a target: %#v",e)}
+			unresolved++
+		}
+	}
+	if ambiguous!=1||unresolved!=1 {t.Fatalf("expected one ambiguous and one unresolved helper edge, got ambiguous=%d unresolved=%d edges=%#v",ambiguous,unresolved,result.Edges)}
+}
+
+func TestFrontendIdentifierCallsIgnoreCommentsAndStrings(t *testing.T) {
+	content:="// loadOrders()\nconst example = \"loadOrders()\";\n/* loadOrders() */\nloadOrders()"
+	got:=frontendIdentifierCalls(content,"loadOrders")
+	if len(got)!=1 {t.Fatalf("expected only executable call expression, got %#v",got)}
+}
