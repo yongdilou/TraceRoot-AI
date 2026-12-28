@@ -267,3 +267,58 @@ func TestAnalyzeKeepsDuplicateEmptyArrowTargetsAmbiguous(t *testing.T) {
 		t.Fatalf("expected one ambiguous call to duplicate empty arrows, got %d edges=%#v", calls, result.Edges)
 	}
 }
+
+
+func TestAnalyzeAssignsThreeLevelNestedCallsToInnermostCallers(t *testing.T) {
+	files := []SourceFile{{
+		Path: "frontend/src/api/orders.ts",
+		Content: []byte(
+			"function fetchOrder() {}\n" +
+				"export function loadOrders() {\n" +
+					"  function normalizeOrders() {\n" +
+						"    function selectOrder() { return fetchOrder() }\n" +
+						"    return selectOrder()\n" +
+					"}\n" +
+				"  return normalizeOrders()\n" +
+				"}\n",
+		),
+	}}
+	result := Analyze(files)
+
+	functionsByName := make(map[string][]Symbol)
+	for _, symbol := range result.Symbols {
+		if symbol.Kind == "FUNCTION" && symbol.FilePath == "frontend/src/api/orders.ts" {
+			functionsByName[symbol.Name] = append(functionsByName[symbol.Name], symbol)
+		}
+	}
+	for _, name := range []string{"fetchOrder", "loadOrders", "normalizeOrders", "selectOrder"} {
+		if len(functionsByName[name]) != 1 {
+			t.Fatalf("expected one %s function symbol, got %#v", name, functionsByName[name])
+		}
+	}
+
+	expected := map[string]string{
+		"fetchOrder":     functionsByName["selectOrder"][0].Key,
+		"selectOrder":    functionsByName["normalizeOrders"][0].Key,
+		"normalizeOrders": functionsByName["loadOrders"][0].Key,
+	}
+	seen := make(map[string]int)
+	for _, edge := range result.Edges {
+		if edge.RelationType != "CALLS_FRONTEND_FUNCTION" {
+			continue
+		}
+		caller, ok := expected[edge.TargetRef]
+		if !ok {
+			t.Fatalf("unexpected local function call edge: %#v", edge)
+		}
+		if edge.SourceKey != caller || edge.TargetKey != functionsByName[edge.TargetRef][0].Key || edge.Resolution != "RESOLVED" {
+			t.Fatalf("three-level nested call must belong to its immediate named caller: %#v", edge)
+		}
+		seen[edge.TargetRef]++
+	}
+	for target := range expected {
+		if seen[target] != 1 {
+			t.Fatalf("expected exactly one call to %s, got %d edges=%#v", target, seen[target], result.Edges)
+		}
+	}
+}
