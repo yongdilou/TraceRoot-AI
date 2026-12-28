@@ -1,0 +1,178 @@
+# API Specification
+
+Base path: `/api/v1`. JSON over HTTP. Accept/generate a request ID and return `X-Request-ID`.
+
+## Implemented endpoints
+- `GET /healthz`: process liveness.
+- `GET /readyz`: database readiness.
+- `GET /api/v1/meta`: product/API version.
+- `GET /api/v1/capabilities`: implemented vs planned capability declaration.
+- `POST /api/v1/projects`: create a project (requires PostgreSQL).
+- `GET /api/v1/projects?limit=50&offset=0`: list projects with bounded pagination.
+- `GET /api/v1/projects/{id}`: get a project by UUID.
+- `POST /api/v1/projects/{projectId}/repositories`: register an HTTPS GitHub or GitLab repository; registration does not clone or fetch.
+- `GET /api/v1/projects/{projectId}/repositories?limit=50&offset=0`: list registered repositories.
+- `GET /api/v1/repositories/{id}`: get one registered repository.
+- `GET /api/v1/repositories/{id}/files?commit_sha={fullSHA}&path={relativePath}`: read a UTF-8 file from the pre-populated mirror at an exact commit and persist a redacted `GIT_BLOB` evidence snapshot. This route is enabled only when PostgreSQL and `GIT_MIRROR_ROOT` are configured.
+- `POST /api/v1/repositories/{id}/index`: build or refresh a bounded structural index for one exact commit; persists the source snapshot, source files, symbols and typed edges. Enabled only when PostgreSQL and `GIT_MIRROR_ROOT` are configured.
+- `GET /api/v1/repositories/{id}/index?commit_sha={fullSHA}`: retrieve one commit's index summary and counts.
+- `GET /api/v1/repositories/{id}/symbols?commit_sha={fullSHA}&q={text}&kind={kind}&limit=50&offset=0`: search indexed symbols by name/qualified name and optional kind.
+- `GET /api/v1/repositories/{id}/edges?commit_sha={fullSHA}&relation_type={type}&resolution_status={status}&limit=50&offset=0`: browse typed import/call/route/route-handler/SQL/Protobuf/gRPC relations, including unresolved and ambiguous references.
+- `POST /api/v1/logs/search`: typed anchor search (request/trace/business ID, service, deployed commit SHA, deployment ID or environment) with a maximum seven-day window and 100-hit limit; persists redacted evidence snapshots.
+- `POST /api/v1/otel/v1/traces`: bounded OTLP/HTTP JSON trace receiver. Requires `X-TraceRoot-Project-ID`, accepts at most 5 MiB / 500 spans, and persists sanitized runtime trace evidence with conservative snapshot / Proto RPC linkage.
+- `GET /api/v1/projects/{id}/runtime-spans?trace_id={traceId}&service_name={name}&limit=100`: query runtime span evidence by at least one exact Trace ID or service name; returns evidence ID plus snapshot and static RPC match statuses.
+- `POST /api/v1/projects/{projectId}/investigations`: create a bounded human-submitted investigation intake record.
+- `GET /api/v1/investigations/{id}`: retrieve an intake record.
+- `GET /api/v1/investigations/{id}/events?after=0&limit=50`: retrieve the append-only event timeline in sequence order. `after` is an exclusive sequence cursor; `limit` defaults to 50 and is capped at 100. Each event includes its SHA-256 digest and previous-event digest.
+
+## Planned contracts (not yet implemented)
+
+The following contracts remain planned until handlers, persistence, authorization and tests are present:
+- Sources: `POST /repositories/{id}/sync`, `POST /projects/{id}/connections`, `POST /connections/{id}/test`.
+- Code: cross-layer semantic graph joins, accurate callers/callees, impact analysis, go/types and TypeScript compiler-backed resolution.
+- Requirements: requirement-analysis, requirements, claims and review endpoints.
+- Logs: cross-service correlation, timeline aggregation and saved search endpoints.
+- Investigations: lifecycle actions, steps, hypotheses and report.
+- Governance: evidence, reanchor/invalidate, conflicts, negative knowledge and snapshots.
+- Patrol: schedule CRUD, manual run and run status.
+
+## Repository registration
+
+The initial registrar accepts only HTTPS URLs hosted on `github.com` or `gitlab.com`. Credentials, ports, query strings, fragments, local paths and arbitrary hosts are rejected. GitHub repository URLs use the `owner/repository` form; GitLab subgroup paths are supported. The remote URL is metadata only: the API never clones, fetches or executes code.
+
+Operators pre-populate the configured mirror root outside the API. Each mirror directory is named with its registered repository UUID and may be either a normal clone or bare mirror. The analysis reader accepts only a full commit SHA, a safe relative path and a bounded text blob. Source files are treated as untrusted data; common credential assignments, bearer tokens, GitHub tokens and PEM private-key blocks are redacted before the evidence payload is stored and returned. Evidence preserves the original content SHA-256 as its source anchor, while the payload hash covers the redacted snapshot.
+
+## Commit-scoped structural source index
+
+Request:
+
+```json
+{
+  "commit_sha": "40-or-64-character-full-commit-sha",
+  "max_files": 100
+}
+```
+
+`max_files` defaults to 100 and may not exceed 300. The reader lists at most 1,000 Git tree entries (tree output capped at 8 MiB), reads only supported source extensions (.go, .vue, .ts, .tsx, .js, .jsx, .proto), and caps aggregate source content at 32 MiB per run. Per-file blob size is also bounded by `GIT_MAX_BLOB_BYTES` (2 MiB by default). A truncated or partially parsed run is stored with status `PARTIAL`; warnings describe skipped files and parser limitations.
+
+The parser uses Go's standard AST parser for packages, functions/methods, types, struct fields, import paths, calls, literal HTTP route declarations and route-handler references. Protobuf files are parsed without protoc to index package/import declarations, messages, enums, services, RPC methods, stream flags and request/response references. Generated Go gRPC client/server interface methods are connected only when service, method, request and response message types match uniquely. With a root `go.mod`, the indexer uses `go/types` to check packages in dependency order when their required in-repository source packages are present in the bounded snapshot. It resolves package-qualified function calls and method selections to exact local declarations, including literal Gin-style `router.GET/POST/...` handler arguments recorded as `ROUTE_HANDLES` edges. A package with syntax/type errors, unavailable local dependencies, or ambiguous package layout is not used to assert call targets; affected edges remain unresolved and the index is marked `PARTIAL`. `type_checked_packages` reports how many Go packages completed type checking. This first implementation does not fetch modules or execute source. Vue single-file components expose the first `<script>` block; TypeScript/JavaScript declarations, imports and literal route patterns use a conservative structural scanner, not a TypeScript compiler or type checker.
+
+Each index is pinned to `repository_id + commit_sha + tree_sha + parser_version`. The tables `code_source_files`, `code_symbols` and `code_edges` store blob/content hashes, names, source line hints and typed relationships. They do not store full source text. Re-running an index for the same repository commit transactionally replaces derived rows while preserving the stable `source_snapshots` record.
+
+Example response:
+
+```json
+{
+  "snapshot_id": "uuid",
+  "repository_id": "uuid",
+  "commit_sha": "full-sha",
+  "tree_sha": "tree-sha",
+  "parser_version": "go-ast-go-types-v2+vue-sfc-structure-v1",
+  "type_checked_packages": 8,
+  "status": "INDEXED",
+  "files_found": 42,
+  "files_indexed": 42,
+  "symbols": 318,
+  "edges": 204,
+  "truncated": false,
+  "warnings": []
+}
+```
+## Error envelope
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "The request is invalid.",
+    "request_id": "req_...",
+    "details": []
+  }
+}
+```
+Never return credentials, raw stack traces or sensitive source data in error responses.
+
+## Log search request
+
+```json
+{
+  "project_id": "d9428888-122b-4c91-b2c5-7e4f2e7f4c11",
+  "index": "app-logs-2026",
+  "from": "2026-12-18T09:00:00Z",
+  "to": "2026-12-18T09:15:00Z",
+  "request_id": "req-example",
+  "limit": 50
+}
+```
+
+The caller supplies anchors, never Elasticsearch DSL. Operators may configure timestamp/request/trace/business/service field paths (for example `request.id.keyword`) to match the source index mappings. The server builds a bounded bool-filter query, validates the configured index allowlist, redacts sensitive source fields and persists each hit as an evidence record plus immutable payload. This endpoint is only registered when PostgreSQL and the Elasticsearch connector are both configured.
+
+## Investigation intake request
+
+```json
+{
+  "title": "Invoice amount mismatch",
+  "problem_statement": "The amount submitted by the UI differs from the amount persisted by the backend.",
+  "input_anchors": {
+    "request_id": "req-example",
+    "business_id": "invoice-example",
+    "service": "invoice-service",
+    "environment": "production",
+    "occurred_at": "2026-12-18T09:30:00Z",
+    "expected": "3579.84",
+    "actual": "3573.98"
+  },
+  "budget": {
+    "max_queries": 20,
+    "max_tokens": 30000,
+    "max_duration_seconds": 600
+  }
+}
+```
+
+The server defaults omitted budget values and enforces upper bounds. The response status is `CREATED`; it does not imply that an autonomous investigator has started.
+
+## Bounded call-chain query
+
+`GET /api/v1/repositories/{id}/call-chain?commit_sha={fullSHA}&symbol_key={exactKey}&max_depth=6&max_nodes=100`
+
+Starts from one exact symbol key and follows only `RESOLVED` local Go `CALLS` edges. For every reached function, resolved `EXECUTES_SQL` relations are included as terminal SQL-operation nodes. The response contains root, nodes, edges, depth/node limits and a `truncated` flag. `max_depth` is limited to 1–12 and `max_nodes` to 2–200. Missing snapshot or symbol keys return 404; invalid bounds or missing anchors return 400.
+
+SQL operation nodes contain summary metadata (SQL verb, access kind, table names and SHA-256) rather than raw SQL or parameter values. The call-chain result is a static, commit-pinned structural view; it does not establish runtime path execution, branch feasibility, dynamic dispatch or transaction semantics.
+
+
+## Protobuf and gRPC graph semantics
+
+The initial .proto parser emits service, RPC, message and enum symbols, plus service-to-RPC and RPC-to-request/response edges. Request/response targets resolve only to a unique indexed message. Generated Go client/server interface declarations in _grpc.pb.go files are linked only where service name, RPC name and both message types match. This is a signature-level link; it does not prove concrete server registration, interceptor policy, a client call site or runtime execution. The parser does not execute protoc or repository code.
+
+## Runtime log version filters
+
+The log search request accepts optional commit_sha, deployment_id and environment values. commit_sha must be a full 40- or 64-character hexadecimal value. Configure corresponding Elasticsearch field paths with ES_COMMIT_SHA_FIELD, ES_DEPLOYMENT_ID_FIELD and ES_ENVIRONMENT_FIELD; defaults are git_commit_sha.keyword, deployment_id.keyword and environment.keyword. These are exact-term filters over log metadata and do not independently attest deployment identity or the running binary.
+
+
+## OpenTelemetry trace ingestion
+
+The OTLP/HTTP JSON receiver is registered only when PostgreSQL is configured. Configure an SDK exporter using HTTP/JSON, for example:
+
+```sh
+OTEL_EXPORTER_OTLP_PROTOCOL=http/json
+OTEL_EXPORTER_OTLP_ENDPOINT=http://api:8080/api/v1/otel
+OTEL_EXPORTER_OTLP_HEADERS=X-TraceRoot-Project-ID=<project-uuid>
+OTEL_RESOURCE_ATTRIBUTES=service.name=orders,service.version=<full-commit-sha>,deployment.environment.name=staging,deployment.id=deploy-42
+```
+
+The SDK appends `/v1/traces` to the endpoint. This receiver currently accepts `application/json` only; OTLP protobuf payloads and OTLP/gRPC are not implemented. The project UUID header is mandatory. Requests are capped at 5 MiB and 500 spans per batch.
+
+Only normalized span identity, operation name, kind/status, timestamps, selected service/version/deployment/environment metadata, and an allowlist of RPC/HTTP/database/messaging attributes are stored. Arbitrary span attributes, event attributes, resource attributes outside the selected metadata, and the original raw OTLP request are not persisted. Export batches are saved as one `OTEL_TRACE` evidence record plus an indexed span set in one PostgreSQL transaction. Evidence is labelled as untrusted external runtime telemetry.
+
+Code linkage is intentionally conservative:
+- A reported full commit SHA may be taken from `vcs.ref.head.revision`, `git.commit.id`, or `service.version` only when it is a full 40- or 64-character hex SHA. Conflicting SHA values disable automatic linking.
+- Resource `service.name` must exactly equal the registered repository name in the same project, and that exact commit must have an indexed source snapshot.
+- gRPC spans link to a `PROTO_RPC` symbol only when `rpc.service` and `rpc.method` exactly match one symbol in that snapshot.
+- HTTP linkage is attempted only for OTLP `SERVER` spans that carry both `http.request.method` and `http.route`. The method must be one of GET/POST/PUT/PATCH/DELETE; the route template is canonicalized so Gin `:param` / `*wildcard` and OpenTelemetry `{param}` forms can be compared. It links to the source symbol that declares exactly one matching `DECLARES_ROUTE` edge with a statically resolved Gin group prefix. It does not use the span name, concrete URL, query string, or an inferred route. This is a route-registration symbol, not an assertion that middleware or the final handler was executed.
+- HTTP client spans, unresolved/dynamic group prefixes, invalid route templates, and duplicate route candidates stay `UNRESOLVED` or `AMBIGUOUS`.
+
+The Trace Explorer groups returned spans by Trace ID, reconstructs parent/child rows from `parent_span_id`, and draws a relative timing waterfall. A parent absent from the returned set is marked as missing from the result, not necessarily missing from the trace; the 200-span bound can truncate a large trace.
+
+Unmatched data is retained with `UNRESOLVED` status; multiple candidates are `AMBIGUOUS`. A matched snapshot, Proto RPC or Gin route declaration is a correlation based on telemetry declarations and the commit-pinned index, not independent proof of deployed binary identity, actual handler execution or business meaning. The query endpoint requires a Trace ID or service name and returns at most 200 spans.
+
+The receiver has no built-in authentication or per-project authorization in this foundation. Keep it on a private network or behind an authenticated collector gateway; do not expose this endpoint directly to the public internet.

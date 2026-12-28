@@ -1,0 +1,25 @@
+# Go
+/bin/
+/dist/
+/coverage.out
+*.test
+*.out
+
+# Node
+node_modules/
+frontend/dist/
+
+# Secrets and local data
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+var/
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
