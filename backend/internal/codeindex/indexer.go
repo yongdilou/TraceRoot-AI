@@ -385,6 +385,7 @@ func analyzeTSLike(filePath, content, language string, lineOffset int, ownerKeys
 	apiSymbols, apiEdges := extractFrontendAPICallSymbols(filePath, content, language, lineOffset, apiOwnerKey)
 	symbols = append(symbols, apiSymbols...)
 	functionEdges := resolveFrontendAPICallOwners(filePath, content, language, lineOffset, apiOwnerKey, symbols, apiSymbols, apiEdges)
+	functionEdges = append(functionEdges, resolveFrontendLocalFunctionCalls(filePath, content, language, lineOffset, symbols)...)
 	edges = append(edges, apiEdges...)
 	edges = append(edges, functionEdges...)
 
