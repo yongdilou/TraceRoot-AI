@@ -228,3 +228,42 @@ func TestAnalyzeRetainsEmptyNamedArrowFunctionAsCallTarget(t *testing.T) {
 		t.Fatalf("expected one resolved call to empty arrow function, got %d edges=%#v", calls, result.Edges)
 	}
 }
+
+
+func TestAnalyzeKeepsDuplicateEmptyArrowTargetsAmbiguous(t *testing.T) {
+	files := []SourceFile{{
+		Path: "frontend/src/api/orders.ts",
+		Content: []byte(
+			"const noop = () => {}\n" +
+				"const noop = () => {}\n" +
+				"export function loadOrders() { return noop() }\n",
+		),
+	}}
+	result := Analyze(files)
+
+	functionsByName := make(map[string][]Symbol)
+	for _, symbol := range result.Symbols {
+		if symbol.Kind == "FUNCTION" && symbol.FilePath == "frontend/src/api/orders.ts" {
+			functionsByName[symbol.Name] = append(functionsByName[symbol.Name], symbol)
+		}
+	}
+	if len(functionsByName["noop"]) != 2 || len(functionsByName["loadOrders"]) != 1 {
+		t.Fatalf("expected two empty arrow candidates and one caller: %#v", functionsByName)
+	}
+
+	var calls int
+	for _, edge := range result.Edges {
+		if edge.RelationType != "CALLS_FRONTEND_FUNCTION" || edge.TargetRef != "noop" {
+			continue
+		}
+		if edge.SourceKey != functionsByName["loadOrders"][0].Key ||
+			edge.TargetKey != "" || edge.Resolution != "AMBIGUOUS" ||
+			edge.Metadata["candidate_count"] != 2 {
+			t.Fatalf("duplicate empty arrow targets must remain ambiguous: %#v", edge)
+		}
+		calls++
+	}
+	if calls != 1 {
+		t.Fatalf("expected one ambiguous call to duplicate empty arrows, got %d edges=%#v", calls, result.Edges)
+	}
+}
