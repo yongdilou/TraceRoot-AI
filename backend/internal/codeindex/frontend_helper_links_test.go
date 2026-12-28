@@ -60,3 +60,16 @@ func TestFrontendIdentifierCallsIgnoreCommentsAndStrings(t *testing.T) {
 	got:=frontendIdentifierCalls(content,"loadOrders")
 	if len(got)!=1 {t.Fatalf("expected only executable call expression, got %#v",got)}
 }
+
+func TestAnalyzeIgnoresTypeOnlyNamedHelperImports(t *testing.T) {
+	files := []SourceFile{
+		{Path: "frontend/src/views/Orders.vue", Content: []byte("<script setup lang=\"ts\">\\nimport { type OrderHelper } from '../api/orders'\\nOrderHelper()\\n</script>\\n")},
+		{Path: "frontend/src/api/orders.ts", Content: []byte("export function OrderHelper() {}")},
+	}
+	result := Analyze(files)
+	for _, edge := range result.Edges {
+		if edge.RelationType == "CALLS_FRONTEND_FUNCTION" {
+			t.Fatalf("type-only import must not produce a runtime call edge: %#v", edge)
+		}
+	}
+}
