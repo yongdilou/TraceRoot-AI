@@ -76,7 +76,7 @@ func TestAnalyzeIgnoresTypeOnlyNamedHelperImports(t *testing.T) {
 
 func TestAnalyzeKeepsRuntimeHelperWhenInlineTypeImportIsPresent(t *testing.T) {
 	files := []SourceFile{
-		{Path: "frontend/src/views/Orders.vue", Content: []byte("<script setup lang=\\"ts\\">\\nimport { type OrderShape, getOrders as loadOrders } from '../api/orders'\\nloadOrders()\\n</script>\\n")},
+		{Path: "frontend/src/views/Orders.vue", Content: []byte("<script setup lang=\"ts\">\nimport { type OrderShape, getOrders as loadOrders } from '../api/orders'\nloadOrders()\n</script>\n")},
 		{Path: "frontend/src/api/orders.ts", Content: []byte("export function getOrders() {}")},
 	}
 	result := Analyze(files)
