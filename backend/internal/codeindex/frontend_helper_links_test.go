@@ -63,7 +63,7 @@ func TestFrontendIdentifierCallsIgnoreCommentsAndStrings(t *testing.T) {
 
 func TestAnalyzeIgnoresTypeOnlyNamedHelperImports(t *testing.T) {
 	files := []SourceFile{
-		{Path: "frontend/src/views/Orders.vue", Content: []byte("<script setup lang=\"ts\">\\nimport { type OrderHelper } from '../api/orders'\\nOrderHelper()\\n</script>\\n")},
+		{Path: "frontend/src/views/Orders.vue", Content: []byte("<script setup lang=\"ts\">\nimport { type OrderHelper } from '../api/orders'\nOrderHelper()\n</script>\n")},
 		{Path: "frontend/src/api/orders.ts", Content: []byte("export function OrderHelper() {}")},
 	}
 	result := Analyze(files)
