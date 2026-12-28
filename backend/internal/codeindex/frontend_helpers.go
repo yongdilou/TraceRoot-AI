@@ -418,7 +418,7 @@ func frontendArrowExpressionEnd(content string, start int) int {
 }
 
 func frontendHasUnmodeledNestedCallable(content string, start, end int, recognized map[int]bool) bool {
-	if start < 0 || end > len(content) || start >= end { return true }
+	if start < 0 || end > len(content) || start > end { return true }
 	for i := start; i < end; {
 		switch {
 		case strings.HasPrefix(content[i:], "//"): i = skipJSLineComment(content, i)
