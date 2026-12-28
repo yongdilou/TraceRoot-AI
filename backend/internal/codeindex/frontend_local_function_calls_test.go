@@ -327,12 +327,12 @@ func TestAnalyzeKeepsDirectCallBeforeUnknownCallbackBoundary(t *testing.T) {
 	files := []SourceFile{{
 		Path: "frontend/src/api/orders.ts",
 		Content: []byte(
-			"function fetchOrder() {}\\n" +
-				"export function loadOrders() {\\n" +
-					"  const order = fetchOrder()\\n" +
-					"  register(() => fetchOrder())\\n" +
-					"  return order\\n" +
-				"}\\n",
+			"function fetchOrder() {}\n" +
+				"export function loadOrders() {\n" +
+					"  const order = fetchOrder()\n" +
+					"  register(() => fetchOrder())\n" +
+					"  return order\n" +
+				"}\n",
 		),
 	}}
 	result := Analyze(files)
