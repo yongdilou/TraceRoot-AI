@@ -44,7 +44,7 @@ func resolveFrontendFunctionCalls(result *Result, files []SourceFile) {
 				binding = strings.TrimSpace(binding)
 				// Type-only imports do not create runtime bindings and therefore
 				// cannot establish a component-to-function call edge.
-				if strings.HasPrefix(binding, "type ") || strings.HasPrefix(binding, "type\\t") {
+				if strings.HasPrefix(binding, "type ") || strings.HasPrefix(binding, "type\t") {
 					continue
 				}
 				parts := namedFrontendBindingPattern.FindStringSubmatch(binding)
