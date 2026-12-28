@@ -156,3 +156,40 @@ func TestAnalyzeAssignsNestedNamedFunctionCallToInnermostCaller(t *testing.T) {
 		t.Fatalf("expected one nested and one outer call edge, got nested=%d outer=%d edges=%#v", fetchCall, normalizeCall, result.Edges)
 	}
 }
+
+
+func TestAnalyzeRetainsEmptyNamedFunctionAsCallTarget(t *testing.T) {
+	files := []SourceFile{{
+		Path: "frontend/src/api/orders.ts",
+		Content: []byte(
+			"function noop() {}\\n" +
+				"export function loadOrders() { return noop() }\\n",
+		),
+	}}
+	result := Analyze(files)
+
+	functionsByName := make(map[string][]Symbol)
+	for _, symbol := range result.Symbols {
+		if symbol.Kind == "FUNCTION" && symbol.FilePath == "frontend/src/api/orders.ts" {
+			functionsByName[symbol.Name] = append(functionsByName[symbol.Name], symbol)
+		}
+	}
+	if len(functionsByName["noop"]) != 1 || len(functionsByName["loadOrders"]) != 1 {
+		t.Fatalf("expected both empty target and non-empty caller symbols: %#v", functionsByName)
+	}
+
+	var calls int
+	for _, edge := range result.Edges {
+		if edge.RelationType != "CALLS_FRONTEND_FUNCTION" || edge.TargetRef != "noop" {
+			continue
+		}
+		if edge.SourceKey != functionsByName["loadOrders"][0].Key ||
+			edge.TargetKey != functionsByName["noop"][0].Key || edge.Resolution != "RESOLVED" {
+			t.Fatalf("empty named function must remain a resolved call target: %#v", edge)
+		}
+		calls++
+	}
+	if calls != 1 {
+		t.Fatalf("expected one resolved call to empty function, got %d edges=%#v", calls, result.Edges)
+	}
+}
