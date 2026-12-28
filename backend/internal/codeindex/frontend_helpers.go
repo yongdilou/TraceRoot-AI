@@ -254,10 +254,10 @@ func resolveFrontendAPICallOwners(filePath, content, language string, lineOffset
 		if !ok { continue }
 		for i := range apiEdges {
 			if apiEdges[i].edge.RelationType == "DECLARES_API_CALL" && apiEdges[i].edge.TargetKey == apiSymbol.Key {
-				apiEdges[i].edge.SourceKey = best[0].key
+				apiEdges[i].edge.SourceKey = best.key
 				apiEdges[i].edge.Metadata = cloneEdgeMetadata(apiEdges[i].edge.Metadata)
 				apiEdges[i].edge.Metadata["owner_scope"] = "FUNCTION"
-				apiEdges[i].edge.Metadata["owner_symbol"] = best[0].key
+				apiEdges[i].edge.Metadata["owner_symbol"] = best.key
 				break
 			}
 		}
