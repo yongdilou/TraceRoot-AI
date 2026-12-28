@@ -149,3 +149,43 @@ func TestAnalyzeAssignsAsyncFunctionAPICallsToFunctionScope(t *testing.T) {
 		t.Fatalf("async function must declare one function scope owning its API call: declarations=%d ownership=%d edges=%#v", functionDeclarations, apiCallOwnership, result.Edges)
 	}
 }
+
+
+func TestAnalyzeAssignsAsyncArrowAPICallsToFunctionScope(t *testing.T) {
+	files := []SourceFile{
+		{Path: "frontend/src/api/orders.ts", Content: []byte(
+			"import axios from 'axios'\n" +
+				"export const refreshOrders = async () => {\n" +
+				"  return axios.get('/api/orders/refresh')\n" +
+				"}\n",
+		)},
+	}
+	result := Analyze(files)
+
+	var functionKey string
+	for _, symbol := range result.Symbols {
+		if symbol.Kind == "FUNCTION" && symbol.FilePath == "frontend/src/api/orders.ts" && symbol.Name == "refreshOrders" {
+			functionKey = symbol.Key
+		}
+	}
+	if functionKey == "" {
+		t.Fatalf("expected async arrow function symbol, got %#v", result.Symbols)
+	}
+
+	var functionDeclarations, apiCallOwnership int
+	for _, edge := range result.Edges {
+		switch edge.RelationType {
+		case "DECLARES_FUNCTION":
+			if edge.TargetKey == functionKey && edge.SourceKey == "file:frontend/src/api/orders.ts" && edge.Resolution == "RESOLVED" {
+				functionDeclarations++
+			}
+		case "DECLARES_API_CALL":
+			if edge.TargetKey != "" && edge.SourceKey == functionKey && edge.Resolution == "RESOLVED" {
+				apiCallOwnership++
+			}
+		}
+	}
+	if functionDeclarations != 1 || apiCallOwnership != 1 {
+		t.Fatalf("async arrow must declare one function scope owning its API call: declarations=%d ownership=%d edges=%#v", functionDeclarations, apiCallOwnership, result.Edges)
+	}
+}
