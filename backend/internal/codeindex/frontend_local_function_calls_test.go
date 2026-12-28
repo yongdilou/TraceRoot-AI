@@ -412,3 +412,47 @@ func TestAnalyzeKeepsNamedNestedScopeAfterUnknownCallbackBoundary(t *testing.T) 
 		t.Fatalf("expected exactly one nested-scope call; outer and callback calls must remain unconfirmed, got %d edges=%#v", calls, result.Edges)
 	}
 }
+
+func TestAnalyzeKeepsNamedArrowScopeAfterUnknownCallbackBoundary(t *testing.T) {
+	files := []SourceFile{{
+		Path: "frontend/src/api/orders.ts",
+		Content: []byte(
+			"function fetchOrder() {}\n" +
+				"export function loadOrders() {\n" +
+					"  register(() => fetchOrder())\n" +
+					"  const normalizeOrder = () => {\n" +
+						"    return fetchOrder()\n" +
+					"}\n" +
+					"  return normalizeOrder()\n" +
+				"}\n",
+		),
+	}}
+	result := Analyze(files)
+
+	functionsByName := make(map[string][]Symbol)
+	for _, symbol := range result.Symbols {
+		if symbol.Kind == "FUNCTION" && symbol.FilePath == "frontend/src/api/orders.ts" {
+			functionsByName[symbol.Name] = append(functionsByName[symbol.Name], symbol)
+		}
+	}
+	if len(functionsByName["fetchOrder"]) != 1 || len(functionsByName["loadOrders"]) != 1 ||
+		len(functionsByName["normalizeOrder"]) != 1 {
+		t.Fatalf("expected unique outer, named arrow and target functions: %#v", functionsByName)
+	}
+
+	var calls int
+	for _, edge := range result.Edges {
+		if edge.RelationType != "CALLS_FRONTEND_FUNCTION" || edge.TargetRef != "fetchOrder" {
+			continue
+		}
+		if edge.SourceKey != functionsByName["normalizeOrder"][0].Key ||
+			edge.TargetKey != functionsByName["fetchOrder"][0].Key ||
+			edge.Resolution != "RESOLVED" {
+			t.Fatalf("recognized named arrow scope must retain its own proven call after an unknown outer callback: %#v", edge)
+		}
+		calls++
+	}
+	if calls != 1 {
+		t.Fatalf("expected exactly one call from the named arrow; outer and callback calls must remain unconfirmed, got %d edges=%#v", calls, result.Edges)
+	}
+}
