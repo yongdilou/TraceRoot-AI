@@ -162,8 +162,8 @@ func TestAnalyzeRetainsEmptyNamedFunctionAsCallTarget(t *testing.T) {
 	files := []SourceFile{{
 		Path: "frontend/src/api/orders.ts",
 		Content: []byte(
-			"function noop() {}\\n" +
-				"export function loadOrders() { return noop() }\\n",
+			"function noop() {}\n" +
+				"export function loadOrders() { return noop() }\n",
 		),
 	}}
 	result := Analyze(files)
