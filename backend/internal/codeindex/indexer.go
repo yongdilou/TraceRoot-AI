@@ -101,6 +101,7 @@ func Analyze(files []SourceFile) Result {
 	linkGRPCInterfaces(files, &result)
 	resolveAPIRouteMatches(&result)
 	resolveFrontendRouteComponents(&result, files)
+	resolveFrontendFunctionCalls(&result, files)
 	return result
 }
 
