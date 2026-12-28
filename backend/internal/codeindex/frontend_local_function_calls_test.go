@@ -99,3 +99,60 @@ func TestAnalyzeDoesNotCreateLocalFunctionEdgesForTopLevelOrUnknownCallbackCalls
 		t.Fatalf("unexpected local call edges: %d", localCalls)
 	}
 }
+
+func TestAnalyzeAssignsNestedNamedFunctionCallToInnermostCaller(t *testing.T) {
+	files := []SourceFile{
+		{
+			Path: "frontend/src/api/orders.ts",
+			Content: []byte(
+				"function fetchOrder() {}\n" +
+					"export function loadOrders() {\n" +
+					"  function normalizeOrder() {\n" +
+					"    return fetchOrder()\n" +
+					"  }\n" +
+					"  return normalizeOrder()\n" +
+					"}\n",
+			),
+		},
+	}
+	result := Analyze(files)
+
+	functionsByName := make(map[string][]Symbol)
+	for _, symbol := range result.Symbols {
+		if symbol.Kind == "FUNCTION" && symbol.FilePath == "frontend/src/api/orders.ts" {
+			functionsByName[symbol.Name] = append(functionsByName[symbol.Name], symbol)
+		}
+	}
+	if len(functionsByName["fetchOrder"]) != 1 || len(functionsByName["loadOrders"]) != 1 ||
+		len(functionsByName["normalizeOrder"]) != 1 {
+		t.Fatalf("expected three uniquely named function symbols: %#v", functionsByName)
+	}
+
+	fetchOrderKey := functionsByName["fetchOrder"][0].Key
+	loadOrdersKey := functionsByName["loadOrders"][0].Key
+	normalizeOrderKey := functionsByName["normalizeOrder"][0].Key
+
+	var fetchCall, normalizeCall int
+	for _, edge := range result.Edges {
+		if edge.RelationType != "CALLS_FRONTEND_FUNCTION" {
+			continue
+		}
+		switch edge.TargetRef {
+		case "fetchOrder":
+			if edge.SourceKey != normalizeOrderKey || edge.TargetKey != fetchOrderKey || edge.Resolution != "RESOLVED" {
+				t.Fatalf("nested call must belong to the innermost named caller: %#v", edge)
+			}
+			fetchCall++
+		case "normalizeOrder":
+			if edge.SourceKey != loadOrdersKey || edge.TargetKey != normalizeOrderKey || edge.Resolution != "RESOLVED" {
+				t.Fatalf("outer call must belong to the outer named caller: %#v", edge)
+			}
+			normalizeCall++
+		default:
+			t.Fatalf("unexpected local function call edge: %#v", edge)
+		}
+	}
+	if fetchCall != 1 || normalizeCall != 1 {
+		t.Fatalf("expected one nested and one outer call edge, got nested=%d outer=%d edges=%#v", fetchCall, normalizeCall, result.Edges)
+	}
+}
