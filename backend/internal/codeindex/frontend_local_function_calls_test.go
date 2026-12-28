@@ -234,9 +234,9 @@ func TestAnalyzeKeepsDuplicateEmptyArrowTargetsAmbiguous(t *testing.T) {
 	files := []SourceFile{{
 		Path: "frontend/src/api/orders.ts",
 		Content: []byte(
-			"const noop = () => {}\\n" +
-				"const noop = () => {}\\n" +
-				"export function loadOrders() { return noop() }\\n",
+			"const noop = () => {}\n" +
+				"const noop = () => {}\n" +
+				"export function loadOrders() { return noop() }\n",
 		),
 	}}
 	result := Analyze(files)
