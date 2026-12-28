@@ -278,7 +278,10 @@ func frontendFunctionScopes(filePath, content, language string, lineOffset int, 
 	}
 	scopes := make([]frontendFunctionScope, 0)
 	appendScope := func(name string, declarationOffset, nameOffset, boundaryOffset, bodyStart, bodyEnd int, bodyMode string) {
-		if bodyStart < 0 || bodyEnd <= bodyStart || boundaryOffset < 0 { return }
+		// Keep zero-width bodies as callable declarations (for example, `function noop() {}`).
+		// They can be valid call targets, but the half-open body range still prevents
+		// them from being selected as callers by frontendInnermostFunctionScope.
+		if bodyStart < 0 || bodyEnd < bodyStart || boundaryOffset < 0 { return }
 		line := lineAt(content, declarationOffset)+lineOffset
 		key := strings.ToLower(language)+":"+filePath+":FUNCTION:"+name+":"+strconv.Itoa(line)
 		if symbolCounts[key] != 1 { return }
