@@ -73,3 +73,39 @@ func TestAnalyzeIgnoresTypeOnlyNamedHelperImports(t *testing.T) {
 		}
 	}
 }
+
+func TestAnalyzeKeepsRuntimeHelperWhenInlineTypeImportIsPresent(t *testing.T) {
+	files := []SourceFile{
+		{Path: "frontend/src/views/Orders.vue", Content: []byte("<script setup lang=\\"ts\\">\\nimport { type OrderShape, getOrders as loadOrders } from '../api/orders'\\nloadOrders()\\n</script>\\n")},
+		{Path: "frontend/src/api/orders.ts", Content: []byte("export function getOrders() {}")},
+	}
+	result := Analyze(files)
+	var componentKey, helperKey string
+	for _, symbol := range result.Symbols {
+		if symbol.Kind == "COMPONENT" {
+			componentKey = symbol.Key
+		}
+		if symbol.Kind == "FUNCTION" && symbol.FilePath == "frontend/src/api/orders.ts" && symbol.Name == "getOrders" {
+			helperKey = symbol.Key
+		}
+	}
+	if componentKey == "" || helperKey == "" {
+		t.Fatalf("expected Vue component and exported runtime helper symbols: %#v", result.Symbols)
+	}
+	var calls int
+	for _, edge := range result.Edges {
+		if edge.RelationType != "CALLS_FRONTEND_FUNCTION" {
+			continue
+		}
+		if edge.SourceKey != componentKey || edge.TargetKey != helperKey || edge.Resolution != "RESOLVED" {
+			t.Fatalf("inline type import must not disturb the runtime helper edge: %#v", edge)
+		}
+		if edge.Metadata["export_name"] != "getOrders" || edge.Metadata["local_name"] != "loadOrders" {
+			t.Fatalf("expected aliased runtime import metadata, got %#v", edge.Metadata)
+		}
+		calls++
+	}
+	if calls != 1 {
+		t.Fatalf("expected exactly one runtime helper call edge, got %d (edges=%#v)", calls, result.Edges)
+	}
+}
