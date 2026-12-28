@@ -3,6 +3,7 @@ package codeindex
 import (
 	"path"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -214,6 +215,7 @@ type frontendFunctionScope struct {
 	key string
 	name string
 	declarationOffset int
+	nameOffset int
 	boundaryOffset int
 	bodyStart int
 	bodyEnd int
@@ -248,26 +250,14 @@ func resolveFrontendAPICallOwners(filePath, content, language string, lineOffset
 		if apiSymbol.Kind != "API_CALL" { continue }
 		offset, ok := apiSymbol.Metadata["call_offset"].(int)
 		if !ok { continue }
-		bestSpan := len(content)+1
-		var best []frontendFunctionScope
-		for _, scope := range scopes {
-			if offset < scope.bodyStart || offset >= scope.bodyEnd { continue }
-			if frontendHasUnmodeledNestedCallable(content, scope.bodyStart, offset, recognizedBoundaries) { continue }
-			span := scope.bodyEnd-scope.bodyStart
-			if span < bestSpan {
-				bestSpan = span
-				best = []frontendFunctionScope{scope}
-			} else if span == bestSpan {
-				best = append(best, scope)
-			}
-		}
-		if len(best) != 1 { continue }
+		best, ok := frontendInnermostFunctionScope(content, scopes, offset, recognizedBoundaries)
+		if !ok { continue }
 		for i := range apiEdges {
 			if apiEdges[i].edge.RelationType == "DECLARES_API_CALL" && apiEdges[i].edge.TargetKey == apiSymbol.Key {
-				apiEdges[i].edge.SourceKey = best[0].key
+				apiEdges[i].edge.SourceKey = best.key
 				apiEdges[i].edge.Metadata = cloneEdgeMetadata(apiEdges[i].edge.Metadata)
 				apiEdges[i].edge.Metadata["owner_scope"] = "FUNCTION"
-				apiEdges[i].edge.Metadata["owner_symbol"] = best[0].key
+				apiEdges[i].edge.Metadata["owner_symbol"] = best.key
 				break
 			}
 		}
@@ -287,13 +277,13 @@ func frontendFunctionScopes(filePath, content, language string, lineOffset int, 
 		if symbol.Kind == "FUNCTION" && symbol.FilePath == filePath { symbolCounts[symbol.Key]++ }
 	}
 	scopes := make([]frontendFunctionScope, 0)
-	appendScope := func(name string, declarationOffset, boundaryOffset, bodyStart, bodyEnd int, bodyMode string) {
+	appendScope := func(name string, declarationOffset, nameOffset, boundaryOffset, bodyStart, bodyEnd int, bodyMode string) {
 		if bodyStart < 0 || bodyEnd <= bodyStart || boundaryOffset < 0 { return }
 		line := lineAt(content, declarationOffset)+lineOffset
 		key := strings.ToLower(language)+":"+filePath+":FUNCTION:"+name+":"+strconv.Itoa(line)
 		if symbolCounts[key] != 1 { return }
 		scopes = append(scopes, frontendFunctionScope{
-			key:key, name:name, declarationOffset:declarationOffset, boundaryOffset:boundaryOffset,
+			key:key, name:name, declarationOffset:declarationOffset, nameOffset:nameOffset, boundaryOffset:boundaryOffset,
 			bodyStart:bodyStart, bodyEnd:bodyEnd, bodyMode:bodyMode, line:line,
 		})
 	}
@@ -311,7 +301,7 @@ func frontendFunctionScopes(filePath, content, language string, lineOffset int, 
 		if bodyClose < 0 { continue }
 		keywordOffset := strings.Index(content[match[0]:match[1]], "function")
 		if keywordOffset < 0 { continue }
-		appendScope(name, match[0], match[0]+keywordOffset, bodyOpen+1, bodyClose, "BLOCK")
+		appendScope(name, match[0], match[2], match[0]+keywordOffset, bodyOpen+1, bodyClose, "BLOCK")
 	}
 
 	for _, match := range tsArrowPattern.FindAllStringSubmatchIndex(content, -1) {
@@ -324,11 +314,11 @@ func frontendFunctionScopes(filePath, content, language string, lineOffset int, 
 		if bodyStart >= len(content) { continue }
 		if content[bodyStart] == '{' {
 			bodyClose := frontendMatchingDelimiter(content, bodyStart, '{', '}')
-			if bodyClose >= 0 { appendScope(name, match[0], arrowOffset, bodyStart+1, bodyClose, "BLOCK") }
+			if bodyClose >= 0 { appendScope(name, match[0], match[2], arrowOffset, bodyStart+1, bodyClose, "BLOCK") }
 			continue
 		}
 		bodyEnd := frontendArrowExpressionEnd(content, bodyStart)
-		if bodyEnd > bodyStart { appendScope(name, match[0], arrowOffset, bodyStart, bodyEnd, "EXPRESSION") }
+		if bodyEnd > bodyStart { appendScope(name, match[0], match[2], arrowOffset, bodyStart, bodyEnd, "EXPRESSION") }
 	}
 	return scopes
 }
@@ -435,4 +425,91 @@ func frontendHasUnmodeledNestedCallable(content string, start, end int, recogniz
 		}
 	}
 	return false
+}
+
+
+// resolveFrontendLocalFunctionCalls adds same-file direct call edges between named
+// frontend functions. It does not resolve imports, re-exports, properties or dynamic
+// dispatch. Duplicate function names remain AMBIGUOUS and unmodeled callbacks remain
+// outside a confirmed caller scope.
+func resolveFrontendLocalFunctionCalls(filePath, content, language string, lineOffset int, symbols []Symbol) []pendingEdge {
+	scopes := frontendFunctionScopes(filePath, content, language, lineOffset, symbols)
+	if len(scopes) == 0 {
+		return nil
+	}
+
+	byName := make(map[string][]frontendFunctionScope)
+	declarationOffsets := make(map[int]bool, len(scopes))
+	recognizedBoundaries := make(map[int]bool, len(scopes))
+	for _, scope := range scopes {
+		byName[scope.name] = append(byName[scope.name], scope)
+		declarationOffsets[scope.nameOffset] = true
+		recognizedBoundaries[scope.boundaryOffset] = true
+	}
+
+	names := make([]string, 0, len(byName))
+	for name := range byName {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+
+	edges := make([]pendingEdge, 0)
+	for _, targetName := range names {
+		candidates := byName[targetName]
+		for _, offset := range frontendIdentifierCalls(content, targetName) {
+			if declarationOffsets[offset] {
+				continue
+			}
+			caller, ok := frontendInnermostFunctionScope(content, scopes, offset, recognizedBoundaries)
+			if !ok {
+				continue
+			}
+
+			edge := Edge{
+				SourceKey: caller.key,
+				RelationType: "CALLS_FRONTEND_FUNCTION",
+				TargetRef: targetName,
+				Resolution: "UNRESOLVED",
+				LineNumber: lineAt(content, offset) + lineOffset,
+				Metadata: map[string]any{
+					"call_name": targetName,
+					"candidate_count": len(candidates),
+					"resolution_basis": "same_file_named_function_callsite",
+				},
+			}
+			switch len(candidates) {
+			case 1:
+				edge.TargetKey = candidates[0].key
+				edge.Resolution = "RESOLVED"
+			default:
+				edge.Resolution = "AMBIGUOUS"
+			}
+			edges = append(edges, pendingEdge{edge: edge})
+		}
+	}
+	return edges
+}
+
+func frontendInnermostFunctionScope(content string, scopes []frontendFunctionScope, offset int, recognized map[int]bool) (frontendFunctionScope, bool) {
+	bestSpan := len(content) + 1
+	var best []frontendFunctionScope
+	for _, scope := range scopes {
+		if offset < scope.bodyStart || offset >= scope.bodyEnd {
+			continue
+		}
+		if frontendHasUnmodeledNestedCallable(content, scope.bodyStart, offset, recognized) {
+			continue
+		}
+		span := scope.bodyEnd - scope.bodyStart
+		if span < bestSpan {
+			bestSpan = span
+			best = []frontendFunctionScope{scope}
+		} else if span == bestSpan {
+			best = append(best, scope)
+		}
+	}
+	if len(best) != 1 {
+		return frontendFunctionScope{}, false
+	}
+	return best[0], true
 }
