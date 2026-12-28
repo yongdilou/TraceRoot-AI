@@ -502,3 +502,28 @@ func TestAnalyzeKeepsOnlyPreCallbackCallsInNamedArrowScope(t *testing.T) {
 		t.Fatalf("expected exactly one confirmed pre-callback call; callback-internal and post-callback calls must remain unconfirmed, got %d edges=%#v", calls, result.Edges)
 	}
 }
+
+
+func TestAnalyzeDoesNotAttributeCallsInsideNestedAnonymousCallbacks(t *testing.T) {
+	files := []SourceFile{{
+		Path: "frontend/src/api/orders.ts",
+		Content: []byte(
+			"function fetchOrder() {}\n" +
+				"export function loadOrders() {\n" +
+				"  const normalizeOrder = () => {\n" +
+				"    register(() => {\n" +
+				"      register(() => fetchOrder())\n" +
+				"    })\n" +
+				"  }\n" +
+				"  return normalizeOrder()\n" +
+				"}\n",
+		),
+	}}
+	result := Analyze(files)
+
+	for _, edge := range result.Edges {
+		if edge.RelationType == "CALLS_FRONTEND_FUNCTION" && edge.TargetRef == "fetchOrder" {
+			t.Fatalf("calls inside nested anonymous callbacks must not be attributed to the named arrow without modeled callback ownership: %#v", edge)
+		}
+	}
+}
