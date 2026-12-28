@@ -456,3 +456,49 @@ func TestAnalyzeKeepsNamedArrowScopeAfterUnknownCallbackBoundary(t *testing.T) {
 		t.Fatalf("expected exactly one call from the named arrow; outer and callback calls must remain unconfirmed, got %d edges=%#v", calls, result.Edges)
 	}
 }
+
+
+func TestAnalyzeKeepsOnlyPreCallbackCallsInNamedArrowScope(t *testing.T) {
+	files := []SourceFile{{
+		Path: "frontend/src/api/orders.ts",
+		Content: []byte(
+			"function fetchOrder() {}\n" +
+				"export function loadOrders() {\n" +
+				"  const normalizeOrder = () => {\n" +
+				"    fetchOrder()\n" +
+				"    register(() => fetchOrder())\n" +
+				"    return fetchOrder()\n" +
+				"  }\n" +
+				"  return normalizeOrder()\n" +
+				"}\n",
+		),
+	}}
+	result := Analyze(files)
+
+	functionsByName := make(map[string][]Symbol)
+	for _, symbol := range result.Symbols {
+		if symbol.Kind == "FUNCTION" && symbol.FilePath == "frontend/src/api/orders.ts" {
+			functionsByName[symbol.Name] = append(functionsByName[symbol.Name], symbol)
+		}
+	}
+	if len(functionsByName["fetchOrder"]) != 1 || len(functionsByName["loadOrders"]) != 1 ||
+		len(functionsByName["normalizeOrder"]) != 1 {
+		t.Fatalf("expected unique outer, named arrow and target functions: %#v", functionsByName)
+	}
+
+	var calls int
+	for _, edge := range result.Edges {
+		if edge.RelationType != "CALLS_FRONTEND_FUNCTION" || edge.TargetRef != "fetchOrder" {
+			continue
+		}
+		if edge.SourceKey != functionsByName["normalizeOrder"][0].Key ||
+			edge.TargetKey != functionsByName["fetchOrder"][0].Key ||
+			edge.Resolution != "RESOLVED" || edge.LineNumber != 4 {
+			t.Fatalf("only the direct call before the unknown callback may retain proven ownership: %#v", edge)
+		}
+		calls++
+	}
+	if calls != 1 {
+		t.Fatalf("expected exactly one confirmed pre-callback call; callback-internal and post-callback calls must remain unconfirmed, got %d edges=%#v", calls, result.Edges)
+	}
+}
