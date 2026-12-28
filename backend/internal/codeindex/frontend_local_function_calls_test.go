@@ -462,15 +462,15 @@ func TestAnalyzeKeepsOnlyPreCallbackCallsInNamedArrowScope(t *testing.T) {
 	files := []SourceFile{{
 		Path: "frontend/src/api/orders.ts",
 		Content: []byte(
-			"function fetchOrder() {}\\n" +
-				"export function loadOrders() {\\n" +
-				"  const normalizeOrder = () => {\\n" +
-				"    fetchOrder()\\n" +
-				"    register(() => fetchOrder())\\n" +
-				"    return fetchOrder()\\n" +
-				"  }\\n" +
-				"  return normalizeOrder()\\n" +
-				"}\\n",
+			"function fetchOrder() {}\n" +
+				"export function loadOrders() {\n" +
+				"  const normalizeOrder = () => {\n" +
+				"    fetchOrder()\n" +
+				"    register(() => fetchOrder())\n" +
+				"    return fetchOrder()\n" +
+				"  }\n" +
+				"  return normalizeOrder()\n" +
+				"}\n",
 		),
 	}}
 	result := Analyze(files)
