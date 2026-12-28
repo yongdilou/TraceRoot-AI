@@ -527,3 +527,28 @@ func TestAnalyzeDoesNotAttributeCallsInsideNestedAnonymousCallbacks(t *testing.T
 		}
 	}
 }
+
+
+func TestAnalyzeKeepsPostNestedCallbackCallUnconfirmed(t *testing.T) {
+	files := []SourceFile{{
+		Path: "frontend/src/api/orders.ts",
+		Content: []byte(
+			"function fetchOrder() {}\n" +
+				"export function loadOrders() {\n" +
+					"  const normalizeOrder = () => {\n" +
+						"    register(() => {\n" +
+							"      register(() => fetchOrder())\n" +
+						"    })\n" +
+					"    return fetchOrder()\n" +
+					"  }\n" +
+				"}\n",
+		),
+	}}
+	result := Analyze(files)
+
+	for _, edge := range result.Edges {
+		if edge.RelationType == "CALLS_FRONTEND_FUNCTION" && edge.TargetRef == "fetchOrder" {
+			t.Fatalf("a call after nested unmodeled callbacks must remain unconfirmed: %#v", edge)
+		}
+	}
+}
