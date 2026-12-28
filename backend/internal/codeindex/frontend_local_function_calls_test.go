@@ -273,14 +273,14 @@ func TestAnalyzeAssignsThreeLevelNestedCallsToInnermostCallers(t *testing.T) {
 	files := []SourceFile{{
 		Path: "frontend/src/api/orders.ts",
 		Content: []byte(
-			"function fetchOrder() {}\\n" +
-				"export function loadOrders() {\\n" +
-					"  function normalizeOrders() {\\n" +
-						"    function selectOrder() { return fetchOrder() }\\n" +
-						"    return selectOrder()\\n" +
-					"}\\n" +
-				"  return normalizeOrders()\\n" +
-				"}\\n",
+			"function fetchOrder() {}\n" +
+				"export function loadOrders() {\n" +
+					"  function normalizeOrders() {\n" +
+						"    function selectOrder() { return fetchOrder() }\n" +
+						"    return selectOrder()\n" +
+					"}\n" +
+				"  return normalizeOrders()\n" +
+				"}\n",
 		),
 	}}
 	result := Analyze(files)
