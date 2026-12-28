@@ -154,10 +154,10 @@ func TestAnalyzeAssignsAsyncFunctionAPICallsToFunctionScope(t *testing.T) {
 func TestAnalyzeAssignsAsyncArrowAPICallsToFunctionScope(t *testing.T) {
 	files := []SourceFile{
 		{Path: "frontend/src/api/orders.ts", Content: []byte(
-			"import axios from 'axios'\\n" +
-				"export const refreshOrders = async () => {\\n" +
-				"  return axios.get('/api/orders/refresh')\\n" +
-				"}\\n",
+			"import axios from 'axios'\n" +
+				"export const refreshOrders = async () => {\n" +
+				"  return axios.get('/api/orders/refresh')\n" +
+				"}\n",
 		)},
 	}
 	result := Analyze(files)
