@@ -323,7 +323,22 @@ func frontendFunctionScopes(filePath, content, language string, lineOffset int, 
 		bodyEnd := frontendArrowExpressionEnd(content, bodyStart)
 		if bodyEnd > bodyStart { appendScope(name, match[0], match[2], arrowOffset, bodyStart, bodyEnd, "EXPRESSION") }
 	}
-	return scopes
+	// A recognized named function declared inside an unsupported anonymous
+	// callback is not a safe lexical caller: its body is nested in a callable
+	// whose invocation and ownership are not modeled. Filter such scopes while
+	// retaining named scopes declared after the callback has closed.
+	recognizedBoundaries := make(map[int]bool, len(scopes))
+	for _, scope := range scopes {
+		recognizedBoundaries[scope.boundaryOffset] = true
+	}
+	filteredScopes := scopes[:0]
+	for _, scope := range scopes {
+		if frontendScopeInsideUnmodeledCallable(content, scope.declarationOffset, recognizedBoundaries) {
+			continue
+		}
+		filteredScopes = append(filteredScopes, scope)
+	}
+	return filteredScopes
 }
 
 func frontendMatchingDelimiter(content string, open int, opening, closing byte) int {
@@ -408,6 +423,77 @@ func frontendArrowExpressionEnd(content string, start int) int {
 		}
 	}
 	return len(content)
+}
+
+func frontendScopeInsideUnmodeledCallable(content string, declarationOffset int, recognized map[int]bool) bool {
+	if declarationOffset < 0 || declarationOffset > len(content) {
+		return true
+	}
+	for i := 0; i < declarationOffset; {
+		switch {
+		case strings.HasPrefix(content[i:], "//"):
+			i = skipJSLineComment(content, i)
+		case strings.HasPrefix(content[i:], "/*"):
+			i = skipJSBlockComment(content, i)
+		case content[i] == '\'' || content[i] == '"' || content[i] == 96:
+			i = skipJSQuoted(content, i)
+		case strings.HasPrefix(content[i:], "=>"):
+			if !recognized[i] {
+				bodyStart := skipJSWhitespaceAndComments(content, i+2)
+				if bodyStart < declarationOffset && bodyStart < len(content) {
+					bodyEnd := -1
+					if content[bodyStart] == '{' {
+						bodyEnd = frontendMatchingDelimiter(content, bodyStart, '{', '}')
+					} else {
+						bodyEnd = frontendArrowExpressionEnd(content, bodyStart)
+					}
+					if bodyEnd < 0 {
+						return true
+					}
+					if declarationOffset > bodyStart && declarationOffset < bodyEnd {
+						return true
+					}
+				}
+			}
+			i += 2
+		case isJSIdentifierStart(content[i]):
+			start := i
+			i = skipJSIdentifier(content, i)
+			if content[start:i] != "function" || recognized[start] {
+				continue
+			}
+			cursor := skipJSWhitespaceAndComments(content, i)
+			if cursor < len(content) && content[cursor] == '*' {
+				cursor++
+				cursor = skipJSWhitespaceAndComments(content, cursor)
+			}
+			if cursor < len(content) && isJSIdentifierStart(content[cursor]) {
+				cursor = skipJSIdentifier(content, cursor)
+				cursor = skipJSWhitespaceAndComments(content, cursor)
+			}
+			if cursor >= len(content) || content[cursor] != '(' {
+				continue
+			}
+			paramsEnd := frontendMatchingDelimiter(content, cursor, '(', ')')
+			if paramsEnd < 0 {
+				return true
+			}
+			bodyStart := frontendFunctionBodyOpen(content, paramsEnd+1)
+			if bodyStart < 0 {
+				continue
+			}
+			bodyEnd := frontendMatchingDelimiter(content, bodyStart, '{', '}')
+			if bodyEnd < 0 {
+				return true
+			}
+			if declarationOffset > bodyStart && declarationOffset < bodyEnd {
+				return true
+			}
+		default:
+			i++
+		}
+	}
+	return false
 }
 
 func frontendHasUnmodeledNestedCallable(content string, start, end int, recognized map[int]bool) bool {

@@ -572,3 +572,25 @@ func TestAnalyzeDoesNotAttributeNamedFunctionDeclaredInsideUnknownCallback(t *te
 		}
 	}
 }
+
+
+func TestAnalyzeDoesNotAttributeNamedFunctionDeclaredInsideAnonymousFunctionCallback(t *testing.T) {
+	files := []SourceFile{{
+		Path: "frontend/src/api/orders.ts",
+		Content: []byte(
+			"function fetchOrder() {}\\n" +
+				"export function loadOrders() {\\n" +
+				"  register(function () {\\n" +
+				"    function processOrder() { return fetchOrder() }\\n" +
+				"  })\\n" +
+				"}\\n",
+		),
+	}}
+	result := Analyze(files)
+
+	for _, edge := range result.Edges {
+		if edge.RelationType == "CALLS_FRONTEND_FUNCTION" && edge.TargetRef == "fetchOrder" {
+			t.Fatalf("a named function declared inside an anonymous function callback must not create a confirmed call edge: %#v", edge)
+		}
+	}
+}
