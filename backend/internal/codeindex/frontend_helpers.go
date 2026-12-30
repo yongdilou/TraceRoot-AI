@@ -602,3 +602,204 @@ func frontendInnermostFunctionScope(content string, scopes []frontendFunctionSco
 	}
 	return best[0], true
 }
+
+
+// resolveFrontendImportedFunctionCalls links callsites inside named frontend
+// functions to explicitly exported named imports from one unique relative module.
+// It intentionally does not infer re-exports, aliases or dynamic dispatch.
+func resolveFrontendImportedFunctionCalls(result *Result, files []SourceFile) {
+	sourceByPath := make(map[string]SourceFile, len(files))
+	for _, source := range files {
+		sourceByPath[path.Clean(source.Path)] = source
+	}
+
+	for _, source := range files {
+		language := languageForPath(source.Path)
+		switch language {
+		case "TS", "TSX", "JS", "JSX":
+		default:
+			continue
+		}
+
+		content := string(source.Content)
+		scopes := frontendFunctionScopes(source.Path, content, language, 0, result.Symbols)
+		if len(scopes) == 0 {
+			continue
+		}
+		recognizedBoundaries := make(map[int]bool, len(scopes))
+		for _, scope := range scopes {
+			recognizedBoundaries[scope.boundaryOffset] = true
+		}
+
+		for _, match := range namedFrontendImportPattern.FindAllStringSubmatch(content, -1) {
+			specifier := match[3]
+			targetPath := ""
+			if strings.HasPrefix(specifier, ".") {
+				targetPath = path.Clean(path.Join(path.Dir(source.Path), specifier))
+			}
+
+			for _, binding := range strings.Split(match[1], ",") {
+				binding = strings.TrimSpace(binding)
+				// Inline type imports do not establish runtime bindings.
+				if strings.HasPrefix(binding, "type ") || strings.HasPrefix(binding, "type\t") {
+					continue
+				}
+				parts := namedFrontendBindingPattern.FindStringSubmatch(binding)
+				if len(parts) == 0 {
+					continue
+				}
+				exportName, localName := parts[1], parts[1]
+				if parts[2] != "" {
+					localName = parts[2]
+				}
+				// A recognized local declaration or parameter with the same name
+				// may shadow the imported binding. Keep those callsites unlinked.
+				if frontendImportedBindingShadowed(content, localName, scopes) {
+					continue
+				}
+
+				candidates := []SourceFile(nil)
+				if targetPath != "" {
+					candidates = frontendModuleCandidates(targetPath, sourceByPath)
+				}
+				for _, offset := range frontendIdentifierCalls(content, localName) {
+					caller, ok := frontendInnermostFunctionScope(content, scopes, offset, recognizedBoundaries)
+					if !ok {
+						// Top-level calls and calls in unsupported callback bodies
+						// have no proven named function owner.
+						continue
+					}
+
+					edge := Edge{
+						SourceKey: caller.key,
+						RelationType: "CALLS_FRONTEND_FUNCTION",
+						TargetRef: specifier + "#" + exportName,
+						Resolution: "UNRESOLVED",
+						LineNumber: lineAt(content, offset),
+						Metadata: map[string]any{
+							"import_specifier": specifier,
+							"export_name": exportName,
+							"local_name": localName,
+							"call_name": localName,
+							"caller_symbol": caller.key,
+							"caller_scope": "FUNCTION",
+							"module_candidate_count": len(candidates),
+							"resolution_basis": "relative_named_import_function_callsite",
+						},
+					}
+					switch len(candidates) {
+					case 0:
+						// Missing modules and unsupported path aliases stay unresolved.
+					case 1:
+						exports := exportedFrontendFunctions(candidates[0], exportName, result.Symbols)
+						edge.Metadata["export_candidate_count"] = len(exports)
+						switch len(exports) {
+						case 1:
+							edge.TargetKey = exports[0].Key
+							edge.Resolution = "RESOLVED"
+						case 0:
+							// No unique explicitly exported FUNCTION symbol proves the target.
+						default:
+							edge.Resolution = "AMBIGUOUS"
+						}
+					default:
+						edge.Resolution = "AMBIGUOUS"
+					}
+					result.Edges = append(result.Edges, edge)
+				}
+			}
+		}
+	}
+}
+
+func frontendImportedBindingShadowed(content, name string, scopes []frontendFunctionScope) bool {
+	for _, scope := range scopes {
+		if scope.name == name || frontendScopeHasParameter(content, scope, name) {
+			return true
+		}
+	}
+
+	declaration := regexp.MustCompile("(?m)\\b(?:const|let|var|class)\\s+" + regexp.QuoteMeta(name) + "\\b")
+	for _, match := range declaration.FindAllStringIndex(content, -1) {
+		if frontendCodeOffset(content, match[0]) {
+			return true
+		}
+	}
+	return false
+}
+
+func frontendScopeHasParameter(content string, scope frontendFunctionScope, name string) bool {
+	start, end := scope.declarationOffset, scope.bodyStart
+	if start < 0 || end > len(content) || start >= end {
+		return false
+	}
+
+	if scope.boundaryOffset >= 0 && scope.boundaryOffset < len(content) &&
+		strings.HasPrefix(content[scope.boundaryOffset:], "function") {
+		open := strings.IndexByte(content[scope.boundaryOffset:end], '(')
+		if open < 0 {
+			return false
+		}
+		start = scope.boundaryOffset + open
+		close := frontendMatchingDelimiter(content, start, '(', ')')
+		if close < 0 || close > end {
+			return true
+		}
+		return frontendContainsIdentifier(content[start+1:close], name)
+	}
+
+	// Arrow function parameters occur before the recognized => boundary.
+	if scope.boundaryOffset < start || scope.boundaryOffset > len(content) {
+		return false
+	}
+	prefix := content[start:scope.boundaryOffset]
+	open := strings.LastIndexByte(prefix, '(')
+	if open >= 0 {
+		open += start
+		close := frontendMatchingDelimiter(content, open, '(', ')')
+		if close < 0 || close > scope.boundaryOffset {
+			return true
+		}
+		return frontendContainsIdentifier(content[open+1:close], name)
+	}
+
+	// Support the simple single-identifier arrow parameter form.
+	endOffset := scope.boundaryOffset
+	for endOffset > start && (content[endOffset-1] == 32 || content[endOffset-1] == 9) {
+		endOffset--
+	}
+	begin := endOffset
+	for begin > start && frontendIdentifierByte(content[begin-1]) {
+		begin--
+	}
+	return begin < endOffset && content[begin:endOffset] == name
+}
+
+func frontendIdentifierByte(value byte) bool {
+	return value == '_' || value == '$' ||
+		(value >= 'a' && value <= 'z') ||
+		(value >= 'A' && value <= 'Z') ||
+		(value >= '0' && value <= '9')
+}
+
+func frontendContainsIdentifier(content, name string) bool {
+	for i := 0; i < len(content); {
+		switch {
+		case strings.HasPrefix(content[i:], "//"):
+			i = skipJSLineComment(content, i)
+		case strings.HasPrefix(content[i:], "/*"):
+			i = skipJSBlockComment(content, i)
+		case content[i] == 39 || content[i] == 34 || content[i] == 96:
+			i = skipJSQuoted(content, i)
+		case isJSIdentifierStart(content[i]):
+			start := i
+			i = skipJSIdentifier(content, i)
+			if content[start:i] == name {
+				return true
+			}
+		default:
+			i++
+		}
+	}
+	return false
+}

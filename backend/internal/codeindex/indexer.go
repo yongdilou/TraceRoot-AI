@@ -102,6 +102,7 @@ func Analyze(files []SourceFile) Result {
 	resolveAPIRouteMatches(&result)
 	resolveFrontendRouteComponents(&result, files)
 	resolveFrontendFunctionCalls(&result, files)
+	resolveFrontendImportedFunctionCalls(&result, files)
 	return result
 }
 
