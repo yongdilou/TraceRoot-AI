@@ -1,6 +1,6 @@
 package codeindex
 
-const ParserVersion = "go-ast-go-types-v5+sql-operation-analysis-v1+protobuf-grpc-contract-v1+frontend-api-lexical-scan-v2+vue-router-component-links-v1+frontend-api-call-graph-v1+vue-api-helper-links-v1+frontend-function-api-ownership-v1+frontend-local-function-calls-v1+frontend-unmodeled-callback-scope-filter-v1"
+const ParserVersion = "go-ast-go-types-v5+sql-operation-analysis-v1+protobuf-grpc-contract-v1+frontend-api-lexical-scan-v2+vue-router-component-links-v1+frontend-api-call-graph-v1+vue-api-helper-links-v1+frontend-function-api-ownership-v1+frontend-local-function-calls-v1+frontend-unmodeled-callback-scope-filter-v1+frontend-imported-function-call-links-v1"
 
 type SourceFile struct {
 	Path          string
