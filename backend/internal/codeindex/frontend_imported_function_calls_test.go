@@ -154,3 +154,74 @@ func TestAnalyzeDoesNotTreatShadowedImportedHelperAsImportCall(t *testing.T) {
 		}
 	}
 }
+
+
+func TestAnalyzeResolvesInlineTypeAndRuntimeHelperImports(t *testing.T) {
+	files := []SourceFile{
+		{Path: "frontend/src/api/orders.ts", Content: []byte("import { type RequestShape, buildRequest as makeRequest } from \"./request\"\n" +
+			"export function listOrders() { return makeRequest() }\n")},
+		{Path: "frontend/src/api/request.ts", Content: []byte("export function buildRequest() {}\n")},
+	}
+	result := Analyze(files)
+
+	var resolved int
+	for _, edge := range result.Edges {
+		if edge.RelationType != "CALLS_FRONTEND_FUNCTION" || edge.TargetRef != "./request#buildRequest" {
+			continue
+		}
+		if edge.Resolution != "RESOLVED" || edge.TargetKey == "" || edge.Metadata["local_name"] != "makeRequest" {
+			t.Fatalf("inline type-only bindings must not disrupt the runtime imported helper: %#v", edge)
+		}
+		resolved++
+	}
+	if resolved != 1 {
+		t.Fatalf("expected one runtime imported helper edge, got %d: %#v", resolved, result.Edges)
+	}
+}
+
+func TestAnalyzeKeepsImportedHelperPathAliasUnresolved(t *testing.T) {
+	files := []SourceFile{
+		{Path: "frontend/src/api/orders.ts", Content: []byte("import { buildRequest } from \"@/api/request\"\n" +
+			"export function listOrders() { return buildRequest() }\n")},
+		{Path: "frontend/src/api/request.ts", Content: []byte("export function buildRequest() {}\n")},
+	}
+	result := Analyze(files)
+
+	for _, edge := range result.Edges {
+		if edge.RelationType == "CALLS_FRONTEND_FUNCTION" && edge.TargetRef == "@/api/request#buildRequest" {
+			if edge.Resolution != "UNRESOLVED" || edge.TargetKey != "" {
+				t.Fatalf("unconfigured path aliases must not select a helper target: %#v", edge)
+			}
+			return
+		}
+	}
+	t.Fatalf("expected an unresolved path-alias callsite edge: %#v", result.Edges)
+}
+
+func TestAnalyzeResolvesImportedExportedArrowHelper(t *testing.T) {
+	files := []SourceFile{
+		{Path: "frontend/src/api/orders.ts", Content: []byte("import { buildRequest } from \"./request\"\n" +
+			"export function listOrders() { return buildRequest() }\n")},
+		{Path: "frontend/src/api/request.ts", Content: []byte("export const buildRequest = () => ({ path: \"/api/orders\" })\n")},
+	}
+	result := Analyze(files)
+
+	var target string
+	for _, symbol := range result.Symbols {
+		if symbol.FilePath == "frontend/src/api/request.ts" && symbol.Kind == "FUNCTION" && symbol.Name == "buildRequest" {
+			target = symbol.Key
+		}
+	}
+	if target == "" {
+		t.Fatalf("expected an exported arrow FUNCTION symbol: %#v", result.Symbols)
+	}
+	for _, edge := range result.Edges {
+		if edge.RelationType == "CALLS_FRONTEND_FUNCTION" && edge.TargetRef == "./request#buildRequest" {
+			if edge.Resolution != "RESOLVED" || edge.TargetKey != target {
+				t.Fatalf("an explicitly exported named arrow should resolve uniquely: %#v", edge)
+			}
+			return
+		}
+	}
+	t.Fatalf("expected an imported arrow helper edge: %#v", result.Edges)
+}
